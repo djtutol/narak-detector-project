@@ -1,0 +1,78 @@
+# 나락 감지기 (Narak Detector)
+
+본인이 공개할 텍스트·Markdown 콘텐츠의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다. 남의 콘텐츠에서 공격 지점을 찾는 용도로 쓰지 않는다.
+
+- 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
+- 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- 명세에 없던 결정: [`docs/adr/0001-mvp-assumptions.md`](docs/adr/0001-mvp-assumptions.md), [`docs/adr/0002-critical-review-response.md`](docs/adr/0002-critical-review-response.md)
+
+현재 범위는 MVP(M0+M1)의 텍스트 입력이다. 이미지·영상·음성은 M2에서 다룬다. 등급은 실제 논란 확률이 아니며, `no_material_risk_found`도 안전을 보증하지 않는다. 판정 기준은 검증 전 가설이다. 커뮤니티 실시간 여론은 일반 웹 검색으로 잘 잡히지 않는다.
+
+## 설치
+
+Python 3.10 이상이 필요하다. 외부 패키지는 없다.
+
+### Claude Code
+
+이 저장소를 스킬 폴더에 `narak-detector`라는 이름으로 둔다.
+
+```sh
+# 개인 스킬
+git clone https://github.com/djtutol/narak-detector-project ~/.claude/skills/narak-detector
+# 또는 프로젝트 스킬
+git clone https://github.com/djtutol/narak-detector-project .claude/skills/narak-detector
+```
+
+### Codex
+
+Codex도 같은 `SKILL.md` 형식(Agent Skills)을 읽는다. `~/.codex/skills/narak-detector`에 두면 된다. Codex에서의 실행은 아직 확인하지 않았다(ROADMAP 참고).
+
+## 사용
+
+```text
+/narak-detector ./blog-post.md
+/narak-detector ./youtube-script.txt --publish-at 2026-12-10T19:00:00+09:00 --platform youtube
+```
+
+자연어로도 부를 수 있다: "이 글 내일 저녁 7시에 올릴 건데 나락 감지 좀 해 줘: ./blog-post.md"
+
+결과는 현재 디렉터리의 `narak-reports/<파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
+
+예시 보고서: [`examples/spend-10m.report.md`](examples/spend-10m.report.md) (명세 7장의 가상 사례)
+
+## 스크립트만 쓰기
+
+에이전트 없이 결정적 단계만 돌려 볼 수 있다.
+
+```sh
+python scripts/extract_content.py examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 -o work/extract.json --draft-out work/draft.json
+python scripts/calculate_status.py examples/spend-10m.draft.json -o work/report.json
+python scripts/generate_report.py work/report.json -o work/report.md
+```
+
+## 데이터 흐름
+
+- 원문 전체는 스킬을 실행하는 호스트 에이전트의 LLM 제공자(예: Anthropic, OpenAI)에게 전달된다. 엠바고 콘텐츠라면 해당 제공자의 데이터 처리 조건을 먼저 확인한다.
+- 검색 엔진에는 원문이 아닌 주제어만 전달된다(`search_support.py check-queries`로 확인).
+- 스크립트는 로컬에서만 실행되고 네트워크에 접속하지 않는다. 결과는 `narak-reports/`에만 쓴다.
+
+## 테스트
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+`jsonschema`가 설치되어 있으면 스키마 자체의 유효성도 검사한다(CI는 설치해서 돌린다).
+
+## 구조
+
+| 경로 | 내용 |
+|---|---|
+| `SKILL.md` | 스킬 본문(단계와 완료 기준) |
+| `references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계, 과거 사례(M3 자리) |
+| `scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
+| `schemas/report.schema.json` | 보고서 JSON 스키마(v0.2) |
+| `templates/report.md` | Markdown 보고서 틀 |
+| `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
+| `examples/` | 예시 입력, 초안, 보고서 |
+| `docs/` | 명세, 로드맵, ADR, 비즈니스 열린 질문, 브랜딩 |
