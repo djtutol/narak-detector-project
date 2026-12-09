@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test-only dependency
+        run: pip install "jsonschema>=4.18" rfc3339-validator
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Example pipeline
+        run: |
+          python scripts/extract_content.py examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 --platform youtube -o work/extract.json --draft-out work/draft.json
+          python scripts/calculate_status.py work/draft.json -o work/skeleton-report.json
+          python scripts/generate_report.py work/skeleton-report.json -o work/skeleton-report.md
+      - name: Committed example reports are up to date
+        run: |
+          python scripts/calculate_status.py examples/spend-10m.draft.json -o examples/spend-10m.report.json
+          python scripts/generate_report.py examples/spend-10m.report.json -o examples/spend-10m.report.md
+          git diff --exit-code examples/

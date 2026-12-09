@@ -1,0 +1,586 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
+  "title": "Narak Detector report",
+  "description": "나락 감지기 분석 결과(schema_version 0.3). status, grade, max_severity, confidence, manual_review.required, timing.recheck_before_publish는 scripts/calculate_status.py가 계산한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "grade",
+    "max_severity",
+    "confidence",
+    "analyzed_at",
+    "timing",
+    "market",
+    "platform",
+    "audience",
+    "input",
+    "freshness",
+    "dimensions",
+    "findings",
+    "perspectives",
+    "manual_review",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.3"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "no_material_risk_found",
+        "review_required",
+        "hold_recommended",
+        "insufficient_evidence"
+      ]
+    },
+    "grade": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "평온",
+        "눈치 보기",
+        "댓글창 주의",
+        "나락 주의보",
+        "나락 경보",
+        null
+      ],
+      "description": "max_severity의 표시 이름. insufficient_evidence이면 null."
+    },
+    "max_severity": {
+      "type": "string",
+      "enum": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "analyzed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publish_at",
+        "publish_at_assumed",
+        "timezone_assumed",
+        "recheck_before_publish",
+        "related_finding_ids",
+        "suggestion"
+      ],
+      "properties": {
+        "publish_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "publish_at_assumed": {
+          "type": "boolean",
+          "description": "공개 시각이 없어 분석 시점으로 가정했으면 true."
+        },
+        "timezone_assumed": {
+          "type": "boolean",
+          "description": "시간대 없는 공개 시각을 KST로 가정했으면 true."
+        },
+        "recheck_before_publish": {
+          "type": "boolean",
+          "description": "검색 시점이 공개 시각보다 24시간 넘게 이르면 true."
+        },
+        "related_finding_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^F[0-9]{3}$"
+          }
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "공개 시점 조정 제안. 근거 사건이 있을 때만 쓴다."
+        }
+      }
+    },
+    "market": {
+      "type": "string",
+      "minLength": 2
+    },
+    "platform": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audience": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "line_count",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "line_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "web_verified",
+        "as_of",
+        "windows_checked",
+        "queries"
+      ],
+      "properties": {
+        "web_verified": {
+          "type": "boolean"
+        },
+        "as_of": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "windows_checked": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "24h",
+              "72h",
+              "7d",
+              "long_term"
+            ]
+          },
+          "description": "조사한 구간. 24h, 72h, 7d가 모두 있어야 판정한다."
+        },
+        "queries": {
+          "type": "array",
+          "description": "실제로 보낸 검색어. 미공개 원문 문장을 넣지 않는다. 공백만 있는 값은 무시한다.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "search_before": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "과거 시점 평가용 검색 날짜 상한. 이 시각 뒤에 게시된 자료는 판정 근거에서 뺀다."
+        }
+      }
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "social_context",
+        "misinterpretation",
+        "sensitivity",
+        "spread_impact",
+        "factuality",
+        "legal_ethical"
+      ],
+      "properties": {
+        "social_context": {
+          "$ref": "#/$defs/dimension"
+        },
+        "misinterpretation": {
+          "$ref": "#/$defs/dimension"
+        },
+        "sensitivity": {
+          "$ref": "#/$defs/dimension"
+        },
+        "spread_impact": {
+          "$ref": "#/$defs/dimension"
+        },
+        "factuality": {
+          "$ref": "#/$defs/dimension"
+        },
+        "legal_ethical": {
+          "$ref": "#/$defs/dimension"
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "perspectives": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/perspective"
+      }
+    },
+    "manual_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required",
+        "reasons"
+      ],
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "material_false_claim",
+              "personal_information",
+              "legal_judgment_needed",
+              "minor_or_victim_identification",
+              "other_critical"
+            ]
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "confidence",
+        "rationale",
+        "finding_ids"
+      ],
+      "properties": {
+        "level": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 3,
+          "description": "0 없음, 1 낮음, 2 중간, 3 높음(references/scoring-rubric.md 앵커). 검토하지 못했으면 null."
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "finding_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^F[0-9]{3}$"
+          }
+        }
+      }
+    },
+    "excluded_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "title",
+        "reason"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "title",
+        "published_at",
+        "event_date",
+        "retrieved_at",
+        "relevance"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^/?#\\s]+",
+          "description": "호스트가 있는 http(s) URL(scheme 대소문자 무관). 호스트 허용 규칙은 scripts/narak_lib.py url_problem이 검사한다."
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "published_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "날짜만 알면 YYYY-MM-DD."
+        },
+        "event_date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "relevance": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "이 출처가 finding과 어떻게 관련되는지."
+        },
+        "window": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "24h",
+            "72h",
+            "7d",
+            "long_term",
+            "future",
+            null
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "line_start",
+        "line_end"
+      ],
+      "properties": {
+        "line_start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "line_end": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "current_event이면 evidence가 1개 이상, textual_ambiguity이면 alternative_reading이 있어야 한다. 둘 다 없으면 그 finding은 버린다.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "current_event",
+            "textual_ambiguity"
+          ]
+        },
+        "alternative_reading": {
+          "type": "string",
+          "description": "원문이 실제로 허용하는 다른 해석 한 문장."
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "excerpt",
+        "location",
+        "category",
+        "severity",
+        "confidence",
+        "basis",
+        "interpretation",
+        "evidence",
+        "counterargument",
+        "suggested_edit"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[0-9]{3}$"
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location": {
+          "$ref": "#/$defs/location"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "social_context",
+            "misinterpretation",
+            "sensitivity",
+            "spread_impact",
+            "factuality",
+            "legal_ethical"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "basis": {
+          "$ref": "#/$defs/basis"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "simulated_criticism",
+            "verified_issue"
+          ],
+          "description": "simulated_criticism은 가능한 해석의 시뮬레이션이고 실제 반응이 아니다."
+        },
+        "perspective": {
+          "type": "string"
+        },
+        "interpretation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "excluded_evidence": {
+          "type": "array",
+          "description": "형식 검사(URL, 제목, 관련 설명, 날짜 형식, 검색 시각)를 통과하지 못해 판정 근거에서 뺀 출처. calculate_status.py가 채운다.",
+          "items": {
+            "$ref": "#/$defs/excluded_source"
+          }
+        },
+        "counterargument": {
+          "type": "string",
+          "minLength": 1
+        },
+        "suggested_edit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edit_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "perspective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "persona",
+        "summary"
+      ],
+      "properties": {
+        "persona": {
+          "type": "string",
+          "enum": [
+            "general_reader",
+            "critical_reader",
+            "affected_party",
+            "fact_checker",
+            "clip_editor"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "finding_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^F[0-9]{3}$"
+          }
+        }
+      }
+    }
+  }
+}

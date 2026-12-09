@@ -1,0 +1,202 @@
+"""보고서 JSON을 사람용 Markdown으로 바꾼다.
+
+사용:
+    python scripts/generate_report.py report.json -o report.md
+
+입력은 calculate_status.py의 출력이다. 스키마를 통과하지 못하면 종료 코드 1을 낸다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+from string import Template
+
+from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, load_json, validate
+
+TEMPLATE_PATH = ROOT / "templates" / "report.md"
+
+STATUS_TEXT = {
+    "no_material_risk_found": "현재 검토 범위에서 중대한 위험을 찾지 못함",
+    "review_required": "공개 전 해당 표현 검토",
+    "hold_recommended": "공개 보류 및 집중 검증 권장",
+    "insufficient_evidence": "근거 부족, 판단 보류(최신 맥락 확인 후 재검사)",
+}
+
+MANUAL_REASON_TEXT = {
+    "material_false_claim": "중대한 허위 사실 가능성",
+    "personal_information": "개인정보 노출 가능성",
+    "legal_judgment_needed": "법률 검토가 필요한 표현(법률 판단은 제공하지 않음)",
+    "minor_or_victim_identification": "미성년자·피해자 식별 가능성",
+    "other_critical": "기타 중대 사유",
+}
+
+PERSONA_TEXT = {
+    "general_reader": "일반 독자",
+    "critical_reader": "비판적 독자",
+    "affected_party": "당사자",
+    "fact_checker": "팩트체커",
+    "clip_editor": "악마의 편집(문맥 분리)",
+}
+
+KIND_TEXT = {"simulated_criticism": "가능한 해석의 시뮬레이션(실제 반응 아님)", "verified_issue": "확인된 문제"}
+BASIS_TEXT = {"current_event": "실제 사건 근거", "textual_ambiguity": "원문의 중의성"}
+
+
+def cell(text) -> str:
+    return str(text if text not in (None, "") else "-").replace("|", "\\|").replace("\n", " ")
+
+
+def location_text(loc: dict) -> str:
+    if loc["line_start"] == loc["line_end"]:
+        return f"line {loc['line_start']}"
+    return f"line {loc['line_start']}-{loc['line_end']}"
+
+
+def render_timing(report: dict) -> str:
+    t = report["timing"]
+    lines = [f"- 공개 예정 시각: {t['publish_at']}"]
+    if t["publish_at_assumed"]:
+        lines[0] += " (미지정, 분석 시점으로 가정)"
+    elif t["timezone_assumed"]:
+        lines[0] += " (시간대 미지정, KST로 가정)"
+    related = [f for f in report["findings"] if f["id"] in t["related_finding_ids"]]
+    if related:
+        lines.append("- 공개 시점과 겹치는 사건: " + ", ".join(f"{f['id']} ({location_text(f['location'])})" for f in related))
+    else:
+        lines.append("- 공개 시점과 겹치는 사건: 현재 검토 범위에서 찾지 못함")
+    lines.append(f"- 시점 조정 제안: {t['suggestion'] or '없음'}")
+    if t["recheck_before_publish"]:
+        lines.append("- **공개 직전 재검사 필요**: 검색 시점이 공개 예정 시각보다 24시간 넘게 이릅니다.")
+    return "\n".join(lines)
+
+
+def render_findings(findings: list[dict]) -> str:
+    if not findings:
+        return "현재 검토 범위에서 기록한 발견 사항이 없습니다."
+    parts = []
+    for f in findings:
+        basis = f["basis"]
+        lines = [
+            f"### {f['id']} · {DIMENSION_LABELS[f['category']]} · 심각도 {f['severity']} · 신뢰도 {f['confidence']}",
+            "",
+            f"- 위치: {location_text(f['location'])}",
+            f"- 원문: \"{f['excerpt']}\"",
+            f"- 근거 유형: {BASIS_TEXT[basis['type']]}",
+        ]
+        if basis.get("alternative_reading"):
+            lines.append(f"- 다른 해석: {basis['alternative_reading']}")
+        if f.get("kind"):
+            lines.append(f"- 성격: {KIND_TEXT[f['kind']]}")
+        if f.get("perspective"):
+            lines.append(f"- 관점: {f['perspective']}")
+        lines += [
+            f"- 가능한 해석: {f['interpretation']}",
+            f"- 합리적 반론: {f['counterargument']}",
+            f"- 최소 수정안: {f['suggested_edit'] or '수정 제안 없음'}",
+        ]
+        if f.get("edit_reason"):
+            lines.append(f"- 수정 이유: {f['edit_reason']}")
+        if f["evidence"]:
+            lines.append("- 출처:")
+            for ev in f["evidence"]:
+                dates = f"게시 {ev.get('published_at') or '미확인'}, 사건 {ev.get('event_date') or '미확인'}"
+                lines.append(
+                    f"  - [{ev['title']}]({ev['url']}) ({dates}, 확인 {ev['retrieved_at']}): {ev['relevance']}"
+                )
+                for w in ev.get("warnings", []):
+                    lines.append(f"    - 주의: {w}")
+        if f.get("excluded_evidence"):
+            # 형식 검사를 통과하지 못한 값이라 링크로 만들지 않고 글자 그대로 보인다.
+            lines.append("- 판정 근거에서 뺀 출처:")
+            for ex in f["excluded_evidence"]:
+                url = ex["url"].replace("`", "'") or "URL 없음"
+                lines.append(f"  - `{url}` {ex['title']}: {ex['reason']}")
+        parts.append("\n".join(lines))
+    return "\n\n".join(parts)
+
+
+def render(report: dict) -> str:
+    template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
+    fr = report["freshness"]
+    if fr["web_verified"]:
+        windows = ", ".join(fr["windows_checked"]) or "구간 미기록"
+        freshness_text = f"수행 (기준 {fr['as_of'] or '미기록'}, 구간 {windows}, 검색어 {len(fr['queries'])}개)"
+    else:
+        freshness_text = "**수행하지 못함** (최신 맥락 미확인)"
+
+    mr = report["manual_review"]
+    if mr["required"]:
+        reasons = "\n".join(f"- {MANUAL_REASON_TEXT[r]}" for r in mr["reasons"])
+        manual_section = f"## ⚠ 수동 검토 필요\n\n등급과 별개로 사람이 확인해야 합니다.\n\n{reasons}\n"
+    else:
+        manual_section = ""
+
+    rows = []
+    for key, label in DIMENSION_LABELS.items():
+        d = report["dimensions"][key]
+        level = "검토 못 함" if d["level"] is None else f"{d['level']} ({LEVEL_LABELS[d['level']]})"
+        rows.append(
+            f"| {label} | {level} | {d['confidence']} | {cell(', '.join(d['finding_ids']))} | {cell(d['rationale'])} |"
+        )
+
+    perspectives = report["perspectives"]
+    if perspectives:
+        persp = "\n".join(f"- **{PERSONA_TEXT[p['persona']]}**: {p['summary']}" for p in perspectives)
+        persp += "\n\n관점별 검토는 가능한 해석의 시뮬레이션이며 집단 전체의 반응을 대표하지 않습니다."
+    else:
+        persp = "기록한 관점별 검토가 없습니다."
+
+    limitations = report["limitations"]
+    lim = "\n".join(f"- {x}" for x in limitations) if limitations else "- 기록된 한계 없음"
+
+    grade_text = "-" if report["grade"] is None else f"{report['grade']} (`{report['max_severity']}`)"
+
+    text = template.substitute(
+        status=report["status"],
+        status_text=STATUS_TEXT[report["status"]],
+        grade_text=grade_text,
+        confidence=report["confidence"],
+        manual_text="**필요**" if mr["required"] else "해당 없음",
+        input_path=report["input"]["path"],
+        line_count=report["input"]["line_count"],
+        analyzed_at=report["analyzed_at"],
+        market=report["market"],
+        platform=report["platform"],
+        audience=report["audience"] or "미지정",
+        freshness_text=freshness_text,
+        timing_section=render_timing(report),
+        manual_review_section=manual_section,
+        dimension_rows="\n".join(rows),
+        findings_section=render_findings(report["findings"]),
+        perspectives_section=persp,
+        limitations_section=lim,
+    )
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("report", help="보고서 JSON 경로")
+    parser.add_argument("-o", "--output", default="-", help="Markdown 경로(기본: 표준 출력)")
+    args = parser.parse_args(argv)
+
+    report = load_json(args.report)
+    errors = validate(report)
+    if errors:
+        for e in errors:
+            print(f"schema: {e}", file=sys.stderr)
+        return 1
+    data = render(report).encode("utf-8")
+    if args.output == "-":
+        sys.stdout.buffer.write(data)
+    else:
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_bytes(data)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

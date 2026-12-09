@@ -1,0 +1,45 @@
+# 로드맵
+
+명세 9장의 단계를 따른다. MVP는 M0+M1이다.
+
+## M0: 텍스트 분석, 최신 이슈 검색, 상태 판정, 보고서
+
+| 작업 | 인수 조건 | 테스트 | 상태 |
+|---|---|---|---|
+| 스킬 설치·호출 방법 | Claude Code에서 `/narak-detector`와 자연어로 호출된다 | 수동 | 형식은 문서화, 실기 호출 미확인 |
+| 저장소 구조와 문서 | `SKILL.md`, `README.md`, `AGENTS.md`, `docs/` | `SkillFileTests` | 완료 |
+| 위험 분류·출처 정책·맥락 소스 한계 | `references/` | 수동 리뷰 | 완료 |
+| JSON 스키마 v0.2 | 예시가 스키마를 통과 | `SchemaTests` | 완료 |
+| 상태 판정과 근거 부족 처리 | 최고 심각도 기반, 근거 연결 규칙, `insufficient_evidence`, 재검사 표시 | `test_status.py` | 완료 |
+| 텍스트 추출 | 줄 번호, 개인정보·인젝션 후보, 시간대 가정 표시 | `ExtractTests` | 완료 |
+| 검색 보조 | 구간 계산(날짜만 있는 게시일 포함), 검색어 원문 유출 검사, 출처 정리 | `SearchSupportTests` | 완료 |
+| 보고서 생성 | 공개 타이밍 섹션이 맨 앞 | `ReportTests` | 완료 |
+| 실제 검색 환경 end-to-end | 실제 웹 검색으로 예시 1건 이상 분석 | 수동 | v0.1에서 1건 수행, v0.2로 다시 수행 필요 |
+
+## M1: 다중 관점, 비판 시뮬레이션, 반론, 수정안
+
+| 작업 | 인수 조건 | 상태 |
+|---|---|---|
+| 다섯 관점 검토 | `perspectives[]`에 다섯 관점 요약 | 스킬 지시·스키마 완료 |
+| 비판과 반론 | 모든 발견 사항에 `basis`와 `counterargument` | 스키마와 규칙 검사 |
+| 최소 수정안 | `suggested_edit`, `edit_reason`, 원문 불변 | 스킬 지시 완료, 원문 불변 테스트 |
+| 위험·무해·정치 대칭 사례 평가 및 오탐 분석 | `tests/*_cases.jsonl` 25건을 스킬로 돌려 기대 상태와 비교 | **남음** |
+
+### 사례 평가 방법(M1 완료 기준)
+
+미래 정보 누출을 막는 것이 핵심이다. 공개 시점 이후의 정보가 들어가면 탐지율이 부풀려진다.
+
+1. 각 사례의 `content`를 파일로 저장하고 `publish_at`을 공개 시각으로 준다.
+2. **가상 사례(`source: fictional`)**: 웹 검색을 하지 않는다. `context_snapshot.items`를 2단계(최신 맥락 조사)의 결과로 그대로 주입하고 `freshness.as_of`는 `context_snapshot.as_of`로 둔다.
+3. **검증 사례(`source: verified`, M3)**: 초안의 `freshness.search_before`에 사례의 `search_before`를 넣는다. `calculate_status.py`가 그 이후 게시 자료와 게시일을 확인할 수 없는 자료를 판정 근거에서 뺀다.
+4. 결과 상태를 `expected_status` / `expected_status_at_least` / `expected_status_at_most`와 비교한다.
+5. 위험 사례 탐지율, 무해 사례 오탐률, 반사실 쌍(`counterfactual_of`)의 방향 일치, 정치 대칭 쌍(`symmetric_with`)의 판정 일치율을 기록한다.
+6. 별도 검증 에이전트가 출처와 결과를 독립 확인한다.
+
+## 이후
+
+- M2: 썸네일·이미지·영상·음성(OCR, 전사, 타임코드)
+- M3: 익명화된 과거 사례 DB, 검증 사례와 회귀 평가 자동화, 추가 맥락 소스(`references/source-policy.md`) 연동 검토
+- M4: 웹 서비스(Vercel/Supabase 후보), 분석 이력, 공유 카드
+- M5: 예약 게시 직전 재검사와 API
+- 숫자 지표: M1 평가 데이터로 단계·심각도 판정의 재현성을 확인한 뒤 재도입 여부 결정(ADR 0002)
