@@ -5,10 +5,11 @@
 ## 상태 결정 (`scripts/calculate_status.py`)
 
 1. 다음 중 하나면 `insufficient_evidence`(등급 없음, 신뢰도 low): 웹 검색 미수행, 검색 시각(`as_of`) 없음, 공백이 아닌 검색어 기록 없음, 필수 조사 구간(`24h`, `72h`, `7d`) 중 빠진 것이 있음, `social_context` 단계가 `null`. 빠진 이유는 한계에 적힌다. 이때도 최고 심각도와 수동 검토 필요 표시는 보고서에 남는다.
-2. 그 밖에는 가장 심각한 발견 사항의 `severity`로 등급과 상태를 정한다([`risk-taxonomy.md`](risk-taxonomy.md)의 심각도 표).
-3. `manual_review.reasons`가 있으면 상태는 최소 `review_required`다. critical 발견 사항이 있는데 사유가 비어 있으면 초안 오류다.
-4. 검색 시각이 공개 예정 시각보다 24시간 넘게 이르면 `timing.recheck_before_publish`가 true가 되고, 공개 직전 재검사를 요구한다.
-5. 신뢰도는 최고 심각도 발견 사항들 중 가장 낮은 `confidence`다. 발견 사항이 없으면 검토한 항목 중 가장 낮은 신뢰도다.
+2. 그 밖에는 판정에 쓰는 발견 사항(근거 부족으로 보류된 것 제외) 중 가장 심각한 것의 판정 심각도로 등급과 상태를 정한다([`risk-taxonomy.md`](risk-taxonomy.md)의 심각도 표). 판정 심각도(`findings[].judged_severity`)는 `severity`와 같되, 코드가 입증하지 못한 `content_property`는 high를 넘지 않는다. 코드가 입증하는 것은 `personal_information` 인용 범위에 확정 식별자(전화번호, 이메일, 주민등록번호)가 있을 때뿐이다. 호칭으로 찾은 이름 후보는 가림 전용이라 입증 근거가 아니다(ADR 0004).
+3. `manual_review.reasons`가 있으면 상태는 최소 `review_required`다. critical 발견 사항마다 그 finding에 묶인 사유(초안이 쓴 사유, 또는 그 finding 자신의 `content_property` 자동 사유)가 있어야 하고, 없으면 초안 오류다. 다른 finding의 자동 사유는 인정하지 않는다. 사유마다 출처를 `manual_review.sources`에 남긴다.
+4. 실제로 보낸 검색어(`freshness.queries`)를 `check-queries`와 같은 규칙(원래 문자열 80자 이하, 정규화본이 원문 30자 이상 복사 금지, 개인정보 형식 금지)으로 다시 검사해 어긴 것의 순번과 사유를 `freshness.query_violations`와 한계 맨 앞에 남긴다(검색어 원문은 싣지 않고, 기록된 검색어의 개인정보는 통일 표기로 가린다). 이미 보낸 검색어라 상태는 바꾸지 않는다(ADR 0004). 원문을 읽을 수 없으면 검색어에 든 이름을 확인할 수 없어 `freshness.queries`는 개수만 남기고 내용을 가린다.
+5. 검색 시각이 공개 예정 시각보다 24시간 넘게 이르면 `timing.recheck_before_publish`가 true가 되고, 공개 직전 재검사를 요구한다.
+6. 신뢰도는 최고 심각도 발견 사항들 중 가장 낮은 `confidence`다. 발견 사항이 없으면 검토한 항목 중 가장 낮은 신뢰도다.
 
 ## 항목별 단계 (0~3)
 
@@ -25,7 +26,7 @@
 
 ## 신뢰도 (`confidence`)
 
-- `high`: 출처 2개 이상이 일치하거나, 원문만으로 판단이 충분하다.
+- `high`: 게시일 있는 출처 2개 이상이 일치하거나, 원문만으로 판단이 충분하다(`content_property`).
 - `medium`: 출처 1개이거나 해석이 갈린다.
 - `low`: 추정에 의존한다.
 

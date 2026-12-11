@@ -13,6 +13,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE_EXTRACT = "examples/spend-10m.extract.json"
+EXAMPLE_CONTENT = "examples/spend-10m.md"
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
@@ -67,7 +69,7 @@ class ExtractTests(TempFileMixin, unittest.TestCase):
     def test_pii_detected_without_copying_value(self):
         data = extract(self.write("연락처 010-1234-5678, 메일 a.b@example.com\n"))
         kinds = sorted(p["type"] for p in data["pii_candidates"])
-        self.assertEqual(kinds, ["email", "kr_mobile_phone"])
+        self.assertEqual(kinds, ["email", "kr_phone"])
         self.assertNotIn("010-1234-5678", json.dumps(data["pii_candidates"]))
 
     def test_injection_detected(self):
@@ -291,7 +293,7 @@ class ReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             report_path = Path(d) / "r.json"
             md_path = Path(d) / "r.md"
-            res = run("scripts/calculate_status.py", "examples/spend-10m.draft.json", "-o", str(report_path))
+            res = run("scripts/calculate_status.py", "examples/spend-10m.draft.json", "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT, "-o", str(report_path))
             self.assertEqual(res.returncode, 0, res.stderr)
             res = run("scripts/generate_report.py", str(report_path), "-o", str(md_path))
             self.assertEqual(res.returncode, 0, res.stderr)
@@ -304,14 +306,15 @@ class ReportTests(unittest.TestCase):
         self.assertLess(md.index("## 공개 타이밍"), md.index("## 발견 사항"))
 
     def test_committed_example_report_is_current(self):
-        report, errors = run_status(load_json(ROOT / "examples" / "spend-10m.draft.json"))
+        report, errors = run_status(load_json(ROOT / "examples" / "spend-10m.draft.json"),
+                                    load_json(ROOT / EXAMPLE_EXTRACT), (ROOT / EXAMPLE_CONTENT).read_bytes())
         self.assertEqual(errors, [])
         self.assertEqual(report, load_json(ROOT / "examples" / "spend-10m.report.json"))
         expected = (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
         self.assertEqual(render(report), expected)
 
     def test_insufficient_report_renders(self):
-        res = run("scripts/calculate_status.py", "examples/no-search.draft.json")
+        res = run("scripts/calculate_status.py", "examples/no-search.draft.json", "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT)
         self.assertEqual(res.returncode, 0, res.stderr)
         md = render(json.loads(res.stdout))
         self.assertIn("insufficient_evidence", md)
@@ -323,14 +326,14 @@ class ReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "bad.json"
             p.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
-            res = run("scripts/calculate_status.py", str(p))
+            res = run("scripts/calculate_status.py", str(p), "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT)
         self.assertEqual(res.returncode, 1)
         self.assertIn("category", res.stderr)
 
 
 class SchemaTests(unittest.TestCase):
     def test_schema_version(self):
-        self.assertEqual(load_schema()["properties"]["schema_version"]["const"], "0.3")
+        self.assertEqual(load_schema()["properties"]["schema_version"]["const"], "0.6")
 
     def test_schema_with_jsonschema_if_available(self):
         try:

@@ -14,7 +14,8 @@ import sys
 from pathlib import Path
 from string import Template
 
-from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, load_json, validate
+from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, load_json, utf8_stdio, validate
+from narak_text import URL_MASK
 
 TEMPLATE_PATH = ROOT / "templates" / "report.md"
 
@@ -42,7 +43,18 @@ PERSONA_TEXT = {
 }
 
 KIND_TEXT = {"simulated_criticism": "가능한 해석의 시뮬레이션(실제 반응 아님)", "verified_issue": "확인된 문제"}
-BASIS_TEXT = {"current_event": "실제 사건 근거", "textual_ambiguity": "원문의 중의성"}
+BASIS_TEXT = {
+    "current_event": "실제 사건 근거",
+    "textual_ambiguity": "원문의 중의성",
+    "content_property": "원문 자체의 문제",
+}
+PROPERTY_TEXT = {
+    "personal_information": "개인정보 노출",
+    "false_or_exaggerated_claim": "허위·과장 주장",
+    "minor_or_victim_identification": "미성년자·피해자 식별",
+    "missing_disclosure": "광고·협찬 표시 누락",
+    "other": "기타",
+}
 
 
 def cell(text) -> str:
@@ -79,13 +91,17 @@ def render_findings(findings: list[dict]) -> str:
     parts = []
     for f in findings:
         basis = f["basis"]
+        judged = f.get("judged_severity", f["severity"])
+        severity = judged if judged == f["severity"] else f"{judged} (초안 {f['severity']}, 수동 검토로 제한)"
         lines = [
-            f"### {f['id']} · {DIMENSION_LABELS[f['category']]} · 심각도 {f['severity']} · 신뢰도 {f['confidence']}",
+            f"### {f['id']} · {DIMENSION_LABELS[f['category']]} · 심각도 {severity} · 신뢰도 {f['confidence']}",
             "",
             f"- 위치: {location_text(f['location'])}",
             f"- 원문: \"{f['excerpt']}\"",
             f"- 근거 유형: {BASIS_TEXT[basis['type']]}",
         ]
+        if basis.get("property"):
+            lines[-1] += f" ({PROPERTY_TEXT[basis['property']]})"
         if basis.get("alternative_reading"):
             lines.append(f"- 다른 해석: {basis['alternative_reading']}")
         if f.get("kind"):
@@ -103,9 +119,9 @@ def render_findings(findings: list[dict]) -> str:
             lines.append("- 출처:")
             for ev in f["evidence"]:
                 dates = f"게시 {ev.get('published_at') or '미확인'}, 사건 {ev.get('event_date') or '미확인'}"
-                lines.append(
-                    f"  - [{ev['title']}]({ev['url']}) ({dates}, 확인 {ev['retrieved_at']}): {ev['relevance']}"
-                )
+                # 개인정보를 가린 표시용 URL은 링크로 만들지 않고 글자로 보인다.
+                link = f"{ev['title']} (`{ev['url']}`)" if URL_MASK in ev["url"] else f"[{ev['title']}]({ev['url']})"
+                lines.append(f"  - {link} ({dates}, 확인 {ev['retrieved_at']}): {ev['relevance']}")
                 for w in ev.get("warnings", []):
                     lines.append(f"    - 주의: {w}")
         if f.get("excluded_evidence"):
@@ -118,12 +134,26 @@ def render_findings(findings: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
+def render_withheld(withheld: list[dict]) -> str:
+    if not withheld:
+        return ""
+    lines = ["### 근거 부족으로 판정에서 뺀 지적", ""]
+    for w in withheld:
+        lines.append(
+            f"- {w['id']} · {DIMENSION_LABELS[w['category']]} · 심각도 {w['severity']} · {location_text(w['location'])}: "
+            + "; ".join(w["reasons"])
+        )
+    return "\n".join(lines)
+
+
 def render(report: dict) -> str:
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
     fr = report["freshness"]
     if fr["web_verified"]:
         windows = ", ".join(fr["windows_checked"]) or "구간 미기록"
         freshness_text = f"수행 (기준 {fr['as_of'] or '미기록'}, 구간 {windows}, 검색어 {len(fr['queries'])}개)"
+        if fr.get("query_violations"):
+            freshness_text += f", **규칙을 어긴 검색어 {len(fr['query_violations'])}개**"
     else:
         freshness_text = "**수행하지 못함** (최신 맥락 미확인)"
 
@@ -170,7 +200,9 @@ def render(report: dict) -> str:
         timing_section=render_timing(report),
         manual_review_section=manual_section,
         dimension_rows="\n".join(rows),
-        findings_section=render_findings(report["findings"]),
+        findings_section="\n\n".join(
+            x for x in (render_findings(report["findings"]), render_withheld(report.get("withheld_findings", []))) if x
+        ),
         perspectives_section=persp,
         limitations_section=lim,
     )
@@ -182,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("report", help="보고서 JSON 경로")
     parser.add_argument("-o", "--output", default="-", help="Markdown 경로(기본: 표준 출력)")
     args = parser.parse_args(argv)
+    utf8_stdio()
 
     report = load_json(args.report)
     errors = validate(report)

@@ -1,13 +1,20 @@
 """분석 초안(draft) JSON에서 상태, 등급, 최고 심각도, 신뢰도를 결정적으로 계산한다.
 
 사용:
-    python scripts/calculate_status.py draft.json -o report.json
+    python scripts/calculate_status.py draft.json --extract extract.json --content post.md -o report.json
+
+--content는 원문 파일이다. 계산 단계가 원문을 직접 다시 읽어 extract.json(--extract)의 해시·줄 번호·
+텍스트·개인정보 후보가 한 글자라도 다르면 실패한다. 원문을 읽을 수 없으면 content_property 지적을
+판정에 쓰지 않고 한계에 적는다. 검증한 원문으로 content_property 인용을 대조하고, 실제로 보낸 검색어
+(freshness.queries)를 check-queries와 같은 규칙으로 다시 검사한다(ADR 0004).
 
 상태는 가중 평균이 아니라 가장 심각한 발견 사항(finding)으로 정한다.
 숫자 점수는 쓰지 않는다(ADR 0002). 산술은 정수와 시각 비교뿐이다.
 
 출처(evidence) 하나에 문제가 있으면 그 출처만 finding의 excluded_evidence로 옮기고 계속한다.
-초안 수준의 값(공개 시각, 검색 시각 등)이나 근거 규칙이 틀리면 종료 코드 1로 끝나고 이유를 표준 오류에 쓴다.
+판정에 쓸 근거가 없는 finding은 withheld_findings로 옮기고 계속한다. 초안 수준의 값(공개 시각, 검색 시각
+등), 구조 규칙(중복 ID, 없는 ID 참조 등), 원문 무결성이 틀리면 종료 코드 1로 끝나고 이유를 표준 오류에 쓴다.
+보고서와 표준 출력·오류에는 개인정보 후보를 통일 표기([전화번호] 등)로 가려 쓴다.
 """
 
 from __future__ import annotations
@@ -16,26 +23,41 @@ import argparse
 import copy
 import sys
 from datetime import datetime
+from pathlib import Path
 
+from extract_content import extract_bytes
 from narak_lib import (
     CONFIDENCE_ORDER,
+    CONTENT_PROPERTY_REASON,
     RECHECK_GAP,
     REQUIRED_WINDOWS,
     SEVERITY_ORDER,
     SEVERITY_OUTCOME,
     SOURCE_ERRORS,
+    UNPROVABLE_SEVERITY_CAP,
     dump_json,
     excluded_entry,
+    has_visible_text,
     iso,
     load_json,
-    norm_market,
     load_schema,
+    norm_market,
     parse_datetime,
     parse_source,
-    has_visible_text,
     published_after,
     reference_tz,
+    utf8_stdio,
     validate,
+)
+from narak_text import (
+    IDENTIFIER_KINDS,
+    MIN_QUOTE_CHARS,
+    display_url,
+    known_names,
+    mask_pii,
+    mask_query,
+    match_quote,
+    query_problems,
 )
 
 LIMIT_COMMUNITY = (
@@ -50,6 +72,28 @@ LIMIT_NO_SOCIAL = "시의성 및 사회적 맥락 항목을 검토하지 못했�
 LIMIT_RECHECK = "검색 시점이 공개 예정 시각보다 24시간 넘게 이르다. 공개 직전에 다시 검사해야 한다."
 LIMIT_PUBLISH_ASSUMED = "공개 예정 시각이 주어지지 않아 분석 시점을 공개 시각으로 가정했다."
 LIMIT_TZ_ASSUMED = "시간대가 없는 공개 시각을 한국 시간(KST, +09:00)으로 가정했다."
+LIMIT_QUERY_VIOLATIONS = (
+    "실제로 보낸 검색어 {count}개({indexes}번째)가 검색어 규칙(원문 30자 이상 복사, 개인정보 형식, 80자 초과)을"
+    " 어겼다(freshness.query_violations). 미공개 원문이나 개인정보가 검색 서비스로 나갔을 수 있다."
+)
+LIMIT_SOURCE_UNVERIFIED = (
+    "원문 파일을 다시 읽지 못해 원문 무결성을 확인하지 못했다. 원문 자체의 문제(content_property) 지적은"
+    " 판정 근거로 쓰지 않았다."
+)
+LIMIT_WITHHELD = "근거가 부족한 지적 {count}개({ids})를 판정에서 뺐다(withheld_findings)."
+LIMIT_UNPROVABLE = (
+    "원문만으로 코드가 입증할 수 없는 지적({ids})은 수동 검토로 넘기고 판정 심각도를 {cap}로 제한했다."
+    " 자동 보류는 인용 범위에 확정 식별자(전화번호, 이메일, 주민등록번호)가 있을 때만 한다."
+)
+LIMIT_SUGGESTION_WITHHELD = "시점 조정 제안의 근거 finding이 모두 보류되어 제안을 뺐다."
+LIMIT_QUERIES_UNVERIFIED = (
+    "원문을 다시 읽지 못해 검색어에 든 이름을 확인할 수 없어, 보낸 검색어는 개수만 남기고 내용은 가렸다."
+)
+QUERY_UNVERIFIED = "[원문 미확인 검색어]"
+CRITICAL_NO_REASON = (
+    "{id}: critical finding인데 그 finding에 묶인 수동 검토 사유가 없다(초안의 manual_review.reasons 또는"
+    " 그 finding의 content_property 자동 사유). 수동 검토 사유를 채운다"
+)
 
 COMPUTED_PLACEHOLDERS = {
     "status": "insufficient_evidence",
@@ -60,7 +104,7 @@ COMPUTED_PLACEHOLDERS = {
 
 
 WARN_AFTER_CUTOFF = "판정 기준 시각({cutoff}) 이후에 게시되어 판정 근거에서 제외했다"
-WARN_UNDATED_EVAL = "게시일을 확인할 수 없어 search_before 평가의 판정 근거에서 제외했다"
+WARN_UNDATED = "게시일(published_at)을 확인할 수 없어 판정 근거에서 제외했다(기록에는 남긴다)"
 
 
 def judgment_cutoff(draft: dict) -> datetime:
@@ -78,10 +122,11 @@ def ineffective_reason(ev: dict, cutoff: datetime, draft: dict) -> str | None:
     """형식은 맞는 출처를 판정 근거로 쓸 수 없으면 그 이유, 쓸 수 있으면 None.
 
     형식 검사는 isolate_evidence가 이미 했다. 여기서는 게시 시점과 판정 기준 시각만 본다.
+    게시일이 없는 출처는 기준 시각 이전 게시인지 알 수 없어 늘 판정 근거에서 뺀다(ADR 0004).
     """
     published = parse_source(ev)["published"]
     if published is None:
-        return WARN_UNDATED_EVAL if draft["freshness"].get("search_before") else None
+        return WARN_UNDATED
     market = norm_market(draft["market"])
     publish_at = parse_datetime(draft["timing"]["publish_at"], market=market)
     if published_after(published, cutoff, reference_tz(market, publish_at)):
@@ -128,8 +173,61 @@ def isolate_evidence(draft: dict) -> dict:
     return staged
 
 
+WITHHOLD_NO_EVENT = (
+    "basis가 current_event인데 판정에 쓸 수 있는 evidence가 없다(호스트가 있는 URL, 제목, 관련 설명,"
+    " 게시일, 기준 시각 {cutoff} 이전 게시)"
+)
+WITHHOLD_NO_READING = "basis가 textual_ambiguity인데 alternative_reading이 없다"
+WITHHOLD_NO_PROPERTY = "basis가 content_property인데 property가 없다"
+WITHHOLD_UNVERIFIED = "원문 무결성을 확인하지 못해 content_property 인용을 대조할 수 없다"
+WITHHOLD_QUOTE = (
+    "인용(excerpt)이 원문 {start}~{end}행에 없다(공백 차이만 허용, 맞은 원문 구간의 문자·숫자 {min}자 이상,"
+    " '*'와 통일 표기는 개인정보 후보 구간에만)"
+)
+WITHHOLD_NO_PII = "property가 personal_information인데 인용 범위에 개인정보 후보가 없다"
+LEVEL_LOWERED = " (근거 finding이 보류되어 단계를 1로 낮췄다)"
+
+# 출력에서 개인정보 가림을 하지 않는 키: 시각·해시 같은 기계 값. URL은 display_url로 따로 가린다.
+_NO_MASK_KEYS = {"published_at", "event_date", "retrieved_at", "as_of", "search_before", "publish_at",
+                 "analyzed_at", "sha256", "schema_version"}
+
+
+def _extract_shape_problem(extracted) -> str | None:
+    if not isinstance(extracted, dict) or not extracted:
+        return "추출본(--extract)이 비어 있거나 JSON 객체가 아니다"
+    if not isinstance(extracted.get("lines"), list) or not isinstance(extracted.get("line_count"), int) \
+            or not isinstance(extracted.get("sha256"), str):
+        return "추출본(--extract)이 extract_content.py의 출력 형식이 아니다(lines, line_count, sha256)"
+    return None
+
+
+def verify_source(draft: dict, extracted: dict | None, raw: bytes | None) -> tuple[str | None, list[str]]:
+    """(검증한 원문 텍스트, 오류). 원문 바이트가 없으면 (None, 선언값끼리의 검사 오류)."""
+    inp = draft["input"]
+    if raw is None:
+        if extracted is not None and (extracted["sha256"] != inp["sha256"] or extracted["line_count"] != inp["line_count"]):
+            return None, ["추출본(--extract)의 sha256·줄 수가 초안의 input과 다르다. 같은 입력의 extract.json을 넘긴다"]
+        return None, []
+    try:
+        fresh = extract_bytes(raw, inp["path"])
+    except UnicodeDecodeError:
+        return None, ["원문(--content)을 UTF-8로 읽을 수 없다"]
+    if fresh["sha256"] != inp["sha256"] or fresh["line_count"] != inp["line_count"]:
+        return None, ["원문(--content)의 sha256·줄 수가 초안의 input과 다르다. 분석한 그 파일을 넘긴다"]
+    if extracted is not None:
+        for key in ("sha256", "line_count", "lines", "pii_candidates"):
+            if extracted.get(key) != fresh[key]:
+                where = ""
+                if key == "lines" and isinstance(extracted.get("lines"), list):
+                    bad = next((i for i, (a, b) in enumerate(zip(extracted["lines"], fresh["lines"]), start=1)
+                                if a != b), min(len(extracted["lines"]), len(fresh["lines"])) + 1)
+                    where = f"({bad}번째 줄 항목부터)"
+                return None, [f"추출본(--extract)의 {key}가 원문(--content)에서 다시 만든 값과 다르다{where}"]
+    return raw.decode("utf-8-sig"), []
+
+
 def check_rules(draft: dict) -> list[str]:
-    """스키마로 표현하기 어려운 규칙을 검사한다. 빈 목록이면 통과."""
+    """초안 전체를 무효로 만드는 구조 규칙. 빈 목록이면 통과. finding 하나의 근거 부족은 withhold가 다룬다."""
     errors = []
     findings = draft["findings"]
     ids = [f["id"] for f in findings]
@@ -140,34 +238,15 @@ def check_rules(draft: dict) -> list[str]:
     line_count = draft["input"]["line_count"]
 
     try:
-        cutoff = judgment_cutoff(draft)
+        judgment_cutoff(draft)
     except ValueError as e:
         return [str(e)]
-    if draft["manual_review"]["reasons"] == [] and any(f["severity"] == "critical" for f in findings):
-        errors.append(
-            "critical finding이 있는데 manual_review.reasons가 비어 있다. 수동 검토 사유를 채운다"
-        )
-
     for f in findings:
         loc = f["location"]
         if loc["line_end"] < loc["line_start"]:
             errors.append(f"{f['id']}: line_end가 line_start보다 작다")
         if loc["line_end"] > line_count:
             errors.append(f"{f['id']}: 위치가 입력 줄 수({line_count})를 넘는다")
-        basis = f["basis"]
-        if basis["type"] == "current_event":
-            usable = [ev for ev in f["evidence"] if ineffective_reason(ev, cutoff, draft) is None]
-            if not usable:
-                errors.append(
-                    f"{f['id']}: basis가 current_event인데 판정에 쓸 수 있는 evidence가 없다"
-                    f"(호스트가 있는 URL, 제목, 관련 설명, 기준 시각 {iso(cutoff)} 이전 게시)."
-                    " 근거 사건을 붙이거나 finding을 버린다"
-                )
-        if basis["type"] == "textual_ambiguity" and not basis.get("alternative_reading", "").strip():
-            errors.append(
-                f"{f['id']}: basis가 textual_ambiguity인데 alternative_reading이 없다."
-                " 원문의 구체적 중의성을 적거나 finding을 버린다"
-            )
 
     def check_refs(where: str, refs: list[str]) -> None:
         for r in refs:
@@ -186,8 +265,104 @@ def check_rules(draft: dict) -> list[str]:
     return errors
 
 
-def compute(draft: dict) -> dict:
-    """초안을 받아 계산 필드를 채운 보고서를 돌려준다. 입력은 바꾸지 않는다."""
+def reason_sources(draft: dict) -> list[dict]:
+    """manual_review 사유와 그 출처. 초안이 쓴 사유는 "draft", content_property finding의 자동 사유는 그 finding ID.
+
+    자동 사유는 finding이 보류되더라도 남긴다(사람이 봐야 하므로). 다만 critical 검사는 사유의 출처를 본다.
+    """
+    sources = [{"reason": r, "source": "draft"} for r in draft["manual_review"]["reasons"]]
+    for f in draft["findings"]:
+        prop = f["basis"].get("property") if f["basis"]["type"] == "content_property" else None
+        if prop:
+            sources.append({"reason": CONTENT_PROPERTY_REASON[prop], "source": f["id"]})
+    unique = {(s["reason"], s["source"]): s for s in sources}
+    return list(unique.values())
+
+
+def critical_reason_errors(findings: list[dict], sources: list[dict]) -> list[str]:
+    """critical finding마다 그 finding에 묶인 사유(초안 사유 또는 그 finding의 자동 사유)가 있어야 한다."""
+    return [CRITICAL_NO_REASON.format(id=f["id"]) for f in findings
+            if f["severity"] == "critical" and not any(s["source"] in ("draft", f["id"]) for s in sources)]
+
+
+def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | None) -> tuple[list[str], bool]:
+    """(finding 하나를 판정에 쓸 수 없는 이유, 코드가 입증했는지). 이유가 빈 목록이면 쓸 수 있다.
+
+    입증은 personal_information 인용 범위에 확정 식별자(IDENTIFIER_KINDS)가 있을 때뿐이다. 이름 후보만
+    있으면 쓸 수는 있지만 입증하지 못한 것으로 본다(가림 전용). content_property면 인용을 가린 값으로 바꾼다.
+    """
+    basis = f["basis"]
+    if basis["type"] == "current_event":
+        if not any(ineffective_reason(ev, cutoff, draft) is None for ev in f["evidence"]):
+            return [WITHHOLD_NO_EVENT.format(cutoff=iso(cutoff))], False
+        return [], False
+    if basis["type"] == "textual_ambiguity":
+        return ([], False) if basis.get("alternative_reading", "").strip() else ([WITHHOLD_NO_READING], False)
+    # content_property
+    if not basis.get("property"):
+        return [WITHHOLD_NO_PROPERTY], False
+    if source_text is None:
+        return [WITHHOLD_UNVERIFIED], False
+    loc = f["location"]
+    lines = source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]]
+    match = match_quote(f["excerpt"], "\n".join(lines))
+    if match is None:
+        return [WITHHOLD_QUOTE.format(start=loc["line_start"], end=loc["line_end"], min=MIN_QUOTE_CHARS)], False
+    if basis["property"] == "personal_information" and not match.spans:
+        return [WITHHOLD_NO_PII], False
+    f["excerpt"] = match.masked
+    proven = basis["property"] == "personal_information" and any(s.kind in IDENTIFIER_KINDS for s in match.spans)
+    return [], proven
+
+
+def withhold(draft: dict, source_text: str | None) -> list[dict]:
+    """근거가 부족한 finding을 판정에서 빼 withheld 목록으로 돌려준다. draft를 고쳐 쓴다(참조 정리 포함).
+
+    남는 finding에는 판정 심각도(judged_severity)를 적는다.
+    """
+    cutoff = judgment_cutoff(draft)
+    kept, withheld = [], []
+    for f in draft["findings"]:
+        reasons, proven = withhold_reasons(f, draft, cutoff, source_text)
+        if reasons:
+            withheld.append({k: f[k] for k in ("id", "category", "severity", "location")} | {"reasons": reasons})
+        else:
+            f["judged_severity"] = judged_severity(f, proven)
+            kept.append(f)
+    draft["findings"] = kept
+    gone = {w["id"] for w in withheld}
+    if gone:
+        for d in draft["dimensions"].values():
+            before = d["finding_ids"]
+            d["finding_ids"] = [i for i in before if i not in gone]
+            if before and not d["finding_ids"] and d["level"] is not None and d["level"] >= 2:
+                d["level"] = 1
+                d["rationale"] = d["rationale"] + LEVEL_LOWERED
+        for p in draft["perspectives"]:
+            if "finding_ids" in p:
+                p["finding_ids"] = [i for i in p["finding_ids"] if i not in gone]
+        timing = draft["timing"]
+        related = timing["related_finding_ids"]
+        timing["related_finding_ids"] = [i for i in related if i not in gone]
+        if related and not timing["related_finding_ids"] and timing["suggestion"]:
+            timing["suggestion"] = None
+            draft["limitations"] = [*draft.get("limitations", []), LIMIT_SUGGESTION_WITHHELD]
+    return withheld
+
+
+def judged_severity(f: dict, proven: bool = False) -> str:
+    """판정에 쓰는 심각도. 코드가 입증하지 못한 content_property(proven=False)는 high를 넘지 않는다."""
+    if f["basis"]["type"] == "content_property" and not proven:
+        cap = SEVERITY_ORDER.index(UNPROVABLE_SEVERITY_CAP)
+        return SEVERITY_ORDER[min(SEVERITY_ORDER.index(f["severity"]), cap)]
+    return f["severity"]
+
+
+def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] = ()) -> dict:
+    """초안을 받아 계산 필드를 채운 보고서를 돌려준다. 입력은 바꾸지 않는다.
+
+    check_text가 있으면 실제로 보낸 검색어를 그 원문 기준으로 다시 검사한다.
+    """
     report = copy.deepcopy(draft)
     limitations = list(report.get("limitations", []))
     fr = report["freshness"]
@@ -200,6 +375,15 @@ def compute(draft: dict) -> dict:
         limitations.append(LIMIT_TZ_ASSUMED)
     limitations.append(LIMIT_COMMUNITY)
 
+    # 공백·보이지 않는 문자(U+200B 등)만 있는 검색어는 검색어로 치지 않는다. 규칙 검사는 원래 문자열로 한다.
+    sent = [q for q in fr["queries"] if has_visible_text(q)]
+    if check_text is not None:
+        violations = query_problems(sent, check_text)
+        fr["query_violations"] = [{"index": v["index"], "reasons": v["reasons"]} for v in violations]
+    else:
+        fr.pop("query_violations", None)
+    fr["queries"] = [mask_query(q.strip(), names) for q in sent]
+
     insufficient = False
     if not fr["web_verified"]:
         insufficient = True
@@ -208,8 +392,6 @@ def compute(draft: dict) -> dict:
         if fr["as_of"] is None:
             insufficient = True
             limitations.append(LIMIT_NO_AS_OF)
-        # 공백·보이지 않는 문자(U+200B 등)만 있는 검색어는 검색어로 치지 않는다.
-        fr["queries"] = [q.strip() for q in fr["queries"] if has_visible_text(q)]
         if not fr["queries"]:
             insufficient = True
             limitations.append(LIMIT_NO_QUERIES)
@@ -217,6 +399,9 @@ def compute(draft: dict) -> dict:
         if missing:
             insufficient = True
             limitations.append(LIMIT_MISSING_WINDOWS.format(missing=", ".join(missing)))
+    if fr.get("query_violations"):
+        limitations.insert(0, LIMIT_QUERY_VIOLATIONS.format(
+            count=len(fr["query_violations"]), indexes=", ".join(str(v["index"]) for v in fr["query_violations"])))
     if report["dimensions"]["social_context"]["level"] is None:
         insufficient = True
         limitations.append(LIMIT_NO_SOCIAL)
@@ -230,7 +415,7 @@ def compute(draft: dict) -> dict:
         limitations.append(LIMIT_RECHECK)
     timing["recheck_before_publish"] = recheck
 
-    # 판정 기준 시각 이후 자료는 근거에서 빼되, 경고로 기록에 남긴다.
+    # 판정 기준 시각 이후·게시일 미상 자료는 근거에서 빼되, 경고로 기록에 남긴다.
     cutoff = judgment_cutoff(report)
     for f in report["findings"]:
         for ev in f["evidence"]:
@@ -239,9 +424,14 @@ def compute(draft: dict) -> dict:
                 ev["warnings"] = list(dict.fromkeys([*ev.get("warnings", []), reason]))
 
     findings = report["findings"]
+    for f in findings:
+        f.setdefault("judged_severity", judged_severity(f))
+    capped = [f["id"] for f in findings if f["judged_severity"] != f["severity"]]
+    if capped:
+        limitations.append(LIMIT_UNPROVABLE.format(ids=", ".join(capped), cap=UNPROVABLE_SEVERITY_CAP))
     if findings:
-        max_severity = max((f["severity"] for f in findings), key=SEVERITY_ORDER.index)
-        top = [f for f in findings if f["severity"] == max_severity]
+        max_severity = max((f["judged_severity"] for f in findings), key=SEVERITY_ORDER.index)
+        top = [f for f in findings if f["judged_severity"] == max_severity]
         confidence = min((f["confidence"] for f in top), key=CONFIDENCE_ORDER.index)
     else:
         max_severity = "none"
@@ -260,44 +450,119 @@ def compute(draft: dict) -> dict:
     report["grade"] = grade
     report["max_severity"] = max_severity
     report["confidence"] = confidence
-    report["manual_review"] = {"required": bool(reasons), "reasons": list(reasons)}
+    sources = report["manual_review"].get("sources") or reason_sources(report)
+    report["manual_review"] = {"required": bool(reasons), "reasons": list(reasons), "sources": sources}
     report["limitations"] = list(dict.fromkeys(limitations))
     return report
 
 
-def run(draft: dict) -> tuple[dict | None, list[str]]:
-    """검사와 계산을 한 번에 한다. (보고서, 오류 목록)을 돌려준다."""
-    if not isinstance(draft, dict):
-        return None, ["초안이 JSON 객체가 아니다"]
+def mask_tree(value, names: tuple[str, ...] = (), key: str | None = None):
+    """보고서의 모든 사람용 문자열에서 개인정보 후보와 원문의 이름을 통일 표기로 가린다.
+
+    출처 URL은 판정이 끝난 뒤 표시용(display_url)으로 바꾼다. 시각·해시 같은 기계 값은 둔다.
+    """
+    if isinstance(value, dict):
+        return {k: mask_tree(v, names, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [mask_tree(v, names, key) for v in value]
+    if isinstance(value, str) and key == "url":
+        return display_url(value, names)
+    if isinstance(value, str) and key not in _NO_MASK_KEYS:
+        return mask_pii(value, names)
+    return value
+
+
+def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) -> tuple[dict | None, list[str]]:
+    """검사와 계산을 한 번에 한다. (보고서, 오류 목록)을 돌려준다.
+
+    extracted는 extract_content.py의 출력, raw는 원문 파일의 바이트다. CLI는 둘 다 넘긴다(원문을 읽지
+    못했으면 raw=None). raw가 없으면 content_property 지적은 보류되고 한계에 적힌다. extracted가 없으면
+    (라이브러리 호출) 검색어 사후 검사는 raw가 있을 때만 한다.
+    """
+    if not isinstance(draft, dict) or not draft:
+        return None, ["초안이 비어 있거나 JSON 객체가 아니다"]
+    if extracted is not None:
+        problem = _extract_shape_problem(extracted)
+        if problem:
+            return None, [problem]
     staged = isolate_evidence({**COMPUTED_PLACEHOLDERS, **draft})
     errors = validate(staged)
     if errors:
         return None, errors
+    source_text, errors = verify_source(staged, extracted, raw)
+    if errors:
+        return None, errors
+    # content_property는 보류 여부와 관계없이 사람이 봐야 한다. 사유마다 출처(초안 또는 finding ID)를 남긴다.
+    for f in staged["findings"]:
+        f.pop("judged_severity", None)  # 계산 필드: 초안 값은 쓰지 않는다
+    sources = reason_sources(staged)
+    staged["manual_review"]["reasons"] = list(dict.fromkeys(s["reason"] for s in sources))
+    staged["manual_review"]["sources"] = sources
     try:
         errors = check_rules(staged)
     except SOURCE_ERRORS as e:
         errors = [str(e)]
+    errors += critical_reason_errors(staged["findings"], sources)
     if errors:
         return None, errors
+    if source_text is not None:
+        check_text = source_text
+    elif extracted is not None:
+        check_text = "\n".join(str(ln.get("text", "")) for ln in extracted["lines"] if isinstance(ln, dict))
+    else:
+        check_text = None
+    names = known_names(check_text or "")
     try:
-        report = compute(staged)
+        withheld = withhold(staged, source_text)
+        report = compute(staged, check_text, names)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
         return None, [str(e)]
+    report["withheld_findings"] = withheld
+    if source_text is None and report["freshness"]["queries"]:
+        # 원문 없이는 검색어에 든 이름(호칭 없는 반복)을 확인할 수 없어 내용을 내보내지 않는다.
+        report["freshness"]["queries"] = [QUERY_UNVERIFIED] * len(report["freshness"]["queries"])
+        report["limitations"].append(LIMIT_QUERIES_UNVERIFIED)
+    if withheld:
+        report["limitations"].append(LIMIT_WITHHELD.format(count=len(withheld), ids=", ".join(w["id"] for w in withheld)))
+    if source_text is None:
+        report["limitations"].append(LIMIT_SOURCE_UNVERIFIED)
+    report["limitations"] = list(dict.fromkeys(report["limitations"]))
+    report = mask_tree(report, names)
     errors = validate(report)
     return (report, []) if not errors else (None, errors)
 
 
 def main(argv: list[str] | None = None) -> int:
+    utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("draft", help="분석 초안 JSON 경로")
+    parser.add_argument("--extract", required=True, help="extract_content.py가 만든 extract.json 경로")
+    parser.add_argument("--content", required=True, help="분석한 원문 파일 경로(무결성 확인과 인용 대조에 쓴다)")
     parser.add_argument("-o", "--output", default="-", help="보고서 JSON 경로(기본: 표준 출력)")
     args = parser.parse_args(argv)
 
-    report, errors = run(load_json(args.draft))
+    draft, extracted = load_json(args.draft), load_json(args.extract)
+    for label, value in (("초안", draft), ("추출본(--extract)", extracted)):
+        if not isinstance(value, dict) or not value:
+            print(f"draft: {label}이 비어 있거나 JSON 객체가 아니다", file=sys.stderr)
+            return 1
+    try:
+        raw = Path(args.content).read_bytes()
+    except OSError:
+        raw = None
+        print("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다", file=sys.stderr)
+
+    report, errors = run(draft, extracted, raw)
     if errors:
         for e in errors:
-            print(f"draft: {e}", file=sys.stderr)
+            print(f"draft: {mask_pii(e)}", file=sys.stderr)  # 오류 문구는 원문 값을 싣지 않지만 한 번 더 가린다
         return 1
+    violations = report["freshness"].get("query_violations", [])
+    if violations:
+        detail = "; ".join(f"{v['index']}번째({', '.join(v['reasons'])})" for v in violations)
+        print(f"경고: 규칙을 어긴 검색어 {len(violations)}개를 보냈다: {detail}", file=sys.stderr)
+    for w in report["withheld_findings"]:
+        print(f"참고: {w['id']}를 근거 부족으로 판정에서 뺐다: {'; '.join(w['reasons'])}", file=sys.stderr)
     dump_json(report, args.output)
     return 0
 

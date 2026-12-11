@@ -3,7 +3,7 @@
   "grade": "나락 주의보",
   "max_severity": "high",
   "confidence": "medium",
-  "schema_version": "0.3",
+  "schema_version": "0.6",
   "analyzed_at": "2026-12-09T10:00:00+09:00",
   "market": "KR",
   "platform": "youtube",
@@ -25,7 +25,8 @@
       "가계 부채 생활고 보도",
       "고물가 서민 경제 뉴스",
       "유튜버 소비 콘텐츠 논란"
-    ]
+    ],
+    "query_violations": []
   },
   "dimensions": {
     "social_context": {
@@ -107,7 +108,8 @@
       "confidence": "medium",
       "basis": {
         "type": "current_event"
-      }
+      },
+      "judged_severity": "high"
     },
     {
       "id": "F002",
@@ -129,7 +131,8 @@
       "basis": {
         "type": "textual_ambiguity",
         "alternative_reading": "구독자 이벤트 준비 과정의 솔직한 감상이 아니라, 돈 걱정하는 사람들을 내려다보는 자랑으로 읽힌다."
-      }
+      },
+      "judged_severity": "medium"
     }
   ],
   "perspectives": [
@@ -167,7 +170,8 @@
   ],
   "manual_review": {
     "required": false,
-    "reasons": []
+    "reasons": [],
+    "sources": []
   },
   "limitations": [
     "이 예시는 명세 7장의 가상 사례이며 출처는 실제 기사가 아니다.",
@@ -184,5 +188,6 @@
       "F001"
     ],
     "suggestion": "[가상 가정] 생활고 보도가 집중되는 기간이면 제목을 수정하거나, 보도가 잦아든 뒤 공개하는 것을 고려한다."
-  }
+  },
+  "withheld_findings": []
 }
