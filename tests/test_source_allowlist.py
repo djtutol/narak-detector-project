@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from calculate_status import run  # noqa: E402
+from test_status import rejection  # noqa: E402
 from generate_report import render  # noqa: E402
 from narak_lib import (  # noqa: E402
     KST,
@@ -168,8 +169,8 @@ class UrlAllowlistTests(unittest.TestCase):
                     self.assertEqual(errors, [])
                     self.assertEqual(report["status"], "hold_recommended")
                 else:
-                    self.assertIsNone(report)
-                    self.assertTrue(any("current_event" in e for e in errors), errors)
+                    self.assertEqual(report["findings"], [])
+                    self.assertIn("current_event", rejection(with_findings(event_finding(ev, severity="critical"))))
 
 
 class DateAllowlistTests(unittest.TestCase):
@@ -210,9 +211,7 @@ class DateAllowlistTests(unittest.TestCase):
 
     def assert_calculate_drops(self, key, value):
         # 계산 단계도 같은 값을 받은 단독 critical 근거를 빼서, 공개 보류가 아니라 근거 없음 오류가 된다.
-        report, errors = run(with_findings(event_finding({**source(), key: value}, severity="critical")))
-        self.assertIsNone(report)
-        self.assertTrue(any("current_event" in e for e in errors), errors)
+        self.assertIn("current_event", rejection(with_findings(event_finding({**source(), key: value}, severity="critical"))))
 
     def test_draft_level_time_rejects_out_of_range_year(self):
         for value in ("0001-01-01T00:00:00+01:00", "3000-01-01T00:00:00Z", "1899-12-31"):
@@ -229,9 +228,7 @@ class DateAllowlistTests(unittest.TestCase):
                 draft["timing"]["publish_at"] = "2026-12-12T19:00:00-05:00"
                 draft["freshness"]["as_of"] = "2026-12-12T18:00:00-05:00"
                 draft["freshness"]["search_before"] = "2026-12-10T02:00:00Z"
-                report, errors = run(draft)
-                self.assertIsNone(report)
-                self.assertTrue(any("current_event" in e for e in errors), errors)
+                self.assertIn("current_event", rejection(draft))
 
 
 # 출처 하나만 깨진 경우들. 좋은 출처와 섞어 넣으면 깨진 것만 빠져야 한다.
@@ -301,9 +298,7 @@ class PerSourceIsolationTests(unittest.TestCase):
         for key, value in BROKEN_REPORT_FIELDS:
             with self.subTest(key=key, value=value):
                 draft = with_findings(event_finding({**source(), key: value}, severity="critical"))
-                report, errors = run(draft)
-                self.assertIsNone(report)
-                self.assertTrue(any("current_event" in e for e in errors), errors)
+                self.assertIn("current_event", rejection(draft))
 
     def test_draft_level_fields_still_fail_whole_run(self):
         cases = [
@@ -344,7 +339,9 @@ class PerSourceIsolationTests(unittest.TestCase):
                     calc_path = Path(d) / "calc.json"
                     calc_path.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
                     res = subprocess.run(
-                        [sys.executable, "scripts/calculate_status.py", str(calc_path)],
+                        [sys.executable, "scripts/calculate_status.py", str(calc_path),
+                         "--extract", "examples/spend-10m.extract.json",
+                         "--content", "examples/spend-10m.md"],
                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env=env)
                     self.assertEqual(res.returncode, 0, res.stderr)
                     report = json.loads(res.stdout)

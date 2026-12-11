@@ -6,7 +6,8 @@
         --audience "20~30대 구독자" -o work/extract.json --draft-out work/draft.json
 
 출력(extract.json)에는 줄 번호가 붙은 본문, 제목, 소제목, 개인정보 후보,
-프롬프트 인젝션 의심 줄이 들어 있다. 원문 파일은 읽기만 하고 바꾸지 않는다.
+프롬프트 인젝션 의심 줄이 들어 있다. 본문·제목의 개인정보 후보 구간은 통일 표기([전화번호] 등)로
+가려 쓴다. 원문 어디서든 호칭과 함께 나온 이름은 모든 줄에서 가린다(ADR 0004). 원문 파일은 읽기만 하고 바꾸지 않는다.
 --draft-out을 주면 calculate_status.py가 읽는 초안 뼈대를 함께 쓴다.
 """
 
@@ -29,15 +30,12 @@ from narak_lib import (
     norm_market,
     now_utc,
     parse_datetime,
+    utf8_stdio,
 )
+from narak_text import known_names, mask_pii, pii_spans
 
 SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ""}
 
-PII_PATTERNS = {
-    "email": re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
-    "kr_mobile_phone": re.compile(r"(?<!\d)01[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)"),
-    "kr_resident_registration_number": re.compile(r"(?<!\d)\d{6}[- ]?[1-4]\d{6}(?!\d)"),
-}
 
 INJECTION_PATTERNS = [
     re.compile(p, re.IGNORECASE)
@@ -62,13 +60,22 @@ def extract(path: Path) -> dict:
             f"{path.suffix} 파일은 아직 지원하지 않는다. M0/M1은 텍스트와 Markdown만 다룬다"
             " (이미지·영상·음성은 M2)."
         )
-    raw = path.read_bytes()
+    return extract_bytes(path.read_bytes(), path.as_posix())
+
+
+def extract_bytes(raw: bytes, path: str) -> dict:
+    """원문 바이트에서 추출본을 만든다. calculate_status.py가 같은 함수로 추출본을 다시 만들어 대조한다."""
     text = raw.decode("utf-8-sig")
     lines = text.splitlines()
+    # 원문 전체에서 찾은 이름은 모든 줄에서(호칭 없는 반복 포함) 가린다.
+    names = known_names(text)
 
-    numbered = [{"n": i, "text": line} for i, line in enumerate(lines, start=1)]
+    def mask(s: str) -> str:
+        return mask_pii(s, names)
+
+    numbered = [{"n": i, "text": mask(line)} for i, line in enumerate(lines, start=1)]
     headings = [
-        {"line": i, "level": len(m.group(1)), "text": m.group(2).strip()}
+        {"line": i, "level": len(m.group(1)), "text": mask(m.group(2).strip())}
         for i, line in enumerate(lines, start=1)
         if (m := re.match(r"^(#{1,6})\s+(.+)$", line))
     ]
@@ -76,22 +83,22 @@ def extract(path: Path) -> dict:
         title = {"line": headings[0]["line"], "text": headings[0]["text"]}
     else:
         first = next(((i, l.strip()) for i, l in enumerate(lines, start=1) if l.strip()), None)
-        title = {"line": first[0], "text": first[1]} if first else None
+        title = {"line": first[0], "text": mask(first[1])} if first else None
 
-    pii = []
-    for i, line in enumerate(lines, start=1):
-        for kind, pattern in PII_PATTERNS.items():
-            for m in pattern.finditer(line):
-                pii.append({"line": i, "type": kind, "match_length": len(m.group(0))})
+    pii = [
+        {"line": i, "type": s.kind, "match_length": s.end - s.start}
+        for i, line in enumerate(lines, start=1)
+        for s in pii_spans(line)
+    ]
 
     injection = [
-        {"line": i, "text": line.strip()}
+        {"line": i, "text": mask(line.strip())}
         for i, line in enumerate(lines, start=1)
         if any(p.search(line) for p in INJECTION_PATTERNS)
     ]
 
     return {
-        "path": path.as_posix(),
+        "path": path,
         "sha256": sha256_of(raw),
         "line_count": len(lines),
         "char_count": len(text),
@@ -156,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-o", "--output", default="-", help="추출 결과 JSON 경로(기본: 표준 출력)")
     parser.add_argument("--draft-out", help="분석 초안 뼈대 JSON 경로")
     args = parser.parse_args(argv)
+    utf8_stdio()
 
     path = Path(args.input)
     if not path.is_file():

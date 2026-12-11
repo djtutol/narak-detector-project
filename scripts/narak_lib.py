@@ -3,7 +3,7 @@
 표준 라이브러리만 쓴다. 스키마 검사는 schemas/report.schema.json이 쓰는
 JSON Schema 기능의 부분집합(type, enum, const, required, properties,
 additionalProperties, items, minimum, maximum, minLength, minItems, pattern,
-format date-time, 로컬 $ref)만 지원한다.
+format date-time, 로컬 $ref, allOf, if/then/else, not)만 지원한다.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
-SCHEMA_VERSION = "0.3"
+SCHEMA_VERSION = "0.6"
 
 KST = timezone(timedelta(hours=9))
 
@@ -48,6 +48,19 @@ SEVERITY_OUTCOME = {
 }
 
 CONFIDENCE_ORDER = ["low", "medium", "high"]
+
+# content_property finding의 property → 계산 단계가 manual_review.reasons에 자동으로 넣는 사유(ADR 0004).
+# 코드가 입증하는 것은 personal_information 중 인용 범위에 확정 식별자(전화번호·이메일·주민등록번호)가
+# 있는 경우뿐이다. 이름 후보만 있거나 다른 property면 사람이 확인해야 해서 그 finding만으로는
+# hold_recommended를 만들지 못한다(판정 심각도 상한 high).
+CONTENT_PROPERTY_REASON = {
+    "personal_information": "personal_information",
+    "false_or_exaggerated_claim": "material_false_claim",
+    "minor_or_victim_identification": "minor_or_victim_identification",
+    "missing_disclosure": "legal_judgment_needed",
+    "other": "other_critical",
+}
+UNPROVABLE_SEVERITY_CAP = "high"
 
 # 검색 시점이 공개 시각보다 이만큼 넘게 이르면 공개 직전 재검사를 요구한다.
 RECHECK_GAP = timedelta(hours=24)
@@ -384,6 +397,15 @@ def excluded_entry(src, reason: str) -> dict:
     return {"url": str(src.get("url") or ""), "title": str(src.get("title") or ""), "reason": reason}
 
 
+def utf8_stdio() -> None:
+    """CLI의 표준 출력·오류를 UTF-8로 고정한다(Windows 기본 인코딩에서도 한국어가 깨지지 않게)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
 def iso(dt: datetime) -> str:
     return dt.isoformat()
 
@@ -440,6 +462,19 @@ def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> 
     if "$ref" in schema:
         _validate(value, _resolve(schema["$ref"], root), root, path, errors)
         return
+    for sub in schema.get("allOf", []):
+        _validate(value, sub, root, path, errors)
+    if "if" in schema:
+        probe: list[str] = []
+        _validate(value, schema["if"], root, path, probe)
+        branch = schema.get("then") if not probe else schema.get("else")
+        if branch is not None:
+            _validate(value, branch, root, path, errors)
+    if "not" in schema:
+        probe = []
+        _validate(value, schema["not"], root, path, probe)
+        if not probe:
+            errors.append(f"{path}: 허용되지 않는 형태다({schema.get('description', 'not')})")
 
     types = schema.get("type")
     if types is not None:

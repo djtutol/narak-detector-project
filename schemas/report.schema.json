@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
   "title": "Narak Detector report",
-  "description": "나락 감지기 분석 결과(schema_version 0.3). status, grade, max_severity, confidence, manual_review.required, timing.recheck_before_publish는 scripts/calculate_status.py가 계산한다.",
+  "description": "나락 감지기 분석 결과(schema_version 0.6). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.3"
+      "const": "0.6"
     },
     "status": {
       "type": "string",
@@ -190,7 +190,7 @@
         },
         "queries": {
           "type": "array",
-          "description": "실제로 보낸 검색어. 미공개 원문 문장을 넣지 않는다. 공백만 있는 값은 무시한다.",
+          "description": "실제로 보낸 검색어 문자열(check-queries를 통과한 문자열을 그대로 보내고, 바꿨으면 다시 검사한다). 보고서에는 개인정보 후보를 통일 표기로 가려 남는다. 공백만 있는 값은 무시한다.",
           "items": {
             "type": "string"
           }
@@ -202,6 +202,31 @@
           ],
           "format": "date-time",
           "description": "과거 시점 평가용 검색 날짜 상한. 이 시각 뒤에 게시된 자료는 판정 근거에서 뺀다."
+        },
+        "query_violations": {
+          "type": "array",
+          "description": "calculate_status.py가 채운다. freshness.queries 중 검색어 규칙(원문 30자 이상 복사, 개인정보 형식, 80자 초과)을 어긴 것의 순번(1부터)과 이유. 검색어 원문은 싣지 않는다.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "reasons"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reasons": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -272,6 +297,34 @@
               "other_critical"
             ]
           }
+        },
+        "sources": {
+          "type": "array",
+          "description": "사유마다 출처: 초안이 쓴 사유는 \"draft\", content_property finding의 자동 사유는 그 finding ID. calculate_status.py가 채운다. critical finding은 초안 사유나 자기 자동 사유가 있어야 한다.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reason",
+              "source"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "material_false_claim",
+                  "personal_information",
+                  "legal_judgment_needed",
+                  "minor_or_victim_identification",
+                  "other_critical"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },
@@ -279,6 +332,13 @@
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "withheld_findings": {
+      "type": "array",
+      "description": "판정에 쓸 근거가 없어 판정에서 뺀 지적과 그 이유. calculate_status.py가 채운다.",
+      "items": {
+        "$ref": "#/$defs/withheld_finding"
       }
     }
   },
@@ -432,20 +492,59 @@
       "required": [
         "type"
       ],
-      "description": "current_event이면 evidence가 1개 이상, textual_ambiguity이면 alternative_reading이 있어야 한다. 둘 다 없으면 그 finding은 버린다.",
+      "description": "current_event이면 게시일 있는 기준 시각 이전 evidence가 1개 이상, textual_ambiguity이면 alternative_reading, content_property이면 property가 있어야 하고 excerpt가 location의 원문 줄에 실제로 있어야 한다(calculate_status.py가 원문과 대조). 조건을 채우지 못한 finding은 withheld_findings로 옮겨진다. property는 content_property에만 쓴다.",
       "properties": {
         "type": {
           "type": "string",
           "enum": [
             "current_event",
-            "textual_ambiguity"
+            "textual_ambiguity",
+            "content_property"
           ]
         },
         "alternative_reading": {
           "type": "string",
           "description": "원문이 실제로 허용하는 다른 해석 한 문장."
+        },
+        "property": {
+          "type": "string",
+          "enum": [
+            "personal_information",
+            "false_or_exaggerated_claim",
+            "minor_or_victim_identification",
+            "missing_disclosure",
+            "other"
+          ],
+          "description": "content_property의 종류. personal_information만 코드가 입증한다(인용 범위에 개인정보 후보). 나머지는 계산 단계가 대응 수동 검토 사유(material_false_claim, minor_or_victim_identification, legal_judgment_needed, other_critical)를 넣고, 그 finding만으로는 판정 심각도가 high를 넘지 않는다."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "content_property"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "property"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "property"
+              ]
+            },
+            "description": "property는 content_property에만 쓴다"
+          }
+        }
+      ]
     },
     "finding": {
       "type": "object",
@@ -470,7 +569,8 @@
         },
         "excerpt": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "원문 인용. content_property이면 location의 줄에 그대로 있어야 한다(공백 차이만 허용, 문자·숫자 6자 이상). 개인정보는 개인정보 후보 글자 한 글자당 '*' 하나나 통일 표기로 가린다. 보고서에는 개인정보 후보가 통일 표기로 가려져 남는다."
         },
         "location": {
           "$ref": "#/$defs/location"
@@ -544,6 +644,16 @@
             "null"
           ]
         },
+        "judged_severity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "description": "판정에 쓴 심각도. calculate_status.py가 채운다. 코드가 입증하지 못한 content_property는 high를 넘지 않는다."
+        },
         "edit_reason": {
           "type": [
             "string",
@@ -578,6 +688,53 @@
           "items": {
             "type": "string",
             "pattern": "^F[0-9]{3}$"
+          }
+        }
+      }
+    },
+    "withheld_finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "category",
+        "severity",
+        "location",
+        "reasons"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[0-9]{3}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "social_context",
+            "misinterpretation",
+            "sensitivity",
+            "spread_impact",
+            "factuality",
+            "legal_ethical"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "location": {
+          "$ref": "#/$defs/location"
+        },
+        "reasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
           }
         }
       }

@@ -4,7 +4,8 @@
 이 스크립트는 그 앞뒤의 세 가지만 한다.
 
     windows        공개 시각 기준 조사 구간(24h, 72h, 7d)을 계산한다.
-    check-queries  검색어가 미공개 원문을 그대로 담고 있지 않은지 검사한다.
+    check-queries  검색어가 미공개 원문이나 개인정보 형식을 담고 있지 않은지 검사한다.
+                   통과한 문자열을 그대로 보낸다. 바꾸면(날짜 추가 포함) 다시 검사한다.
     normalize      호스트 검색으로 찾은 출처 목록을 evidence 형식으로 정리하고 경고를 붙인다.
 
 사용:
@@ -34,13 +35,11 @@ from narak_lib import (
     parse_source,
     published_after,
     reference_tz,
+    utf8_stdio,
 )
+from narak_text import known_names, mask_query, query_problems
 
 WINDOWS = [("24h", timedelta(hours=24)), ("72h", timedelta(hours=72)), ("7d", timedelta(days=7))]
-
-# 검색어가 원문에서 이만큼 이상 연속으로 가져온 글자를 담으면 막는다.
-MAX_COPIED_CHARS = 30
-MAX_QUERY_CHARS = 80
 
 WARN_DATE_ONLY = "게시 시각 미상(날짜만 있음). 그날의 가장 늦은 시각 기준으로 구간을 정했다"
 WARN_NO_PUBLISHED = "게시일을 확인하지 못했다"
@@ -56,26 +55,13 @@ def windows(publish_at: datetime) -> list[dict]:
     ]
 
 
-def _squash(text: str) -> str:
-    return "".join(text.split())
-
-
 def check_queries(queries: list[str], content: str) -> list[dict]:
-    """문제가 있는 검색어 목록을 돌려준다. 빈 목록이면 모두 통과."""
-    body = _squash(content)
-    problems = []
-    for q in queries:
-        reasons = []
-        if len(q) > MAX_QUERY_CHARS:
-            reasons.append(f"검색어가 {MAX_QUERY_CHARS}자를 넘는다")
-        sq = _squash(q)
-        for start in range(0, len(sq) - MAX_COPIED_CHARS + 1):
-            if sq[start : start + MAX_COPIED_CHARS] in body:
-                reasons.append(f"원문을 {MAX_COPIED_CHARS}자 이상 그대로 담고 있다")
-                break
-        if reasons:
-            problems.append({"query": q, "reasons": reasons})
-    return problems
+    """문제가 있는 검색어 목록({index, query, reasons})을 돌려준다. 빈 목록이면 모두 통과.
+
+    규칙은 narak_text.query_problems다. 출력의 query는 개인정보를 가린 값이다(원래 값은 사용자가 이미 안다).
+    """
+    names = known_names(content)
+    return [{**p, "query": mask_query(p["query"], names)} for p in query_problems(queries, content)]
 
 
 def _latest_moment(published: date | datetime, publish_at: datetime, market: str) -> datetime:
@@ -187,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     p_norm.add_argument("-o", "--output", default="-")
 
     args = parser.parse_args(argv)
+    utf8_stdio()
     now = now_utc()
 
     try:

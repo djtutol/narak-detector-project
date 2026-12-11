@@ -46,7 +46,7 @@ Codex도 같은 `SKILL.md` 형식(Agent Skills)을 읽는다. `~/.codex/skills/n
 
 ```sh
 python scripts/extract_content.py examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 -o work/extract.json --draft-out work/draft.json
-python scripts/calculate_status.py examples/spend-10m.draft.json -o work/report.json
+python scripts/calculate_status.py examples/spend-10m.draft.json --extract examples/spend-10m.extract.json --content examples/spend-10m.md -o work/report.json
 python scripts/generate_report.py work/report.json -o work/report.md
 ```
 

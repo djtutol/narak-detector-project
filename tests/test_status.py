@@ -75,6 +75,14 @@ def event_finding(*evidence: dict, severity="high") -> dict:
     return f
 
 
+def rejection(draft, *args) -> str:
+    """초안이 받아들여지지 않은 이유: 실행 오류, 또는 근거 부족으로 보류된 finding의 사유(ADR 0004)."""
+    report, errors = run(draft, *args)
+    if report is None:
+        return " ".join(errors)
+    return " ".join(r for w in report["withheld_findings"] for r in w["reasons"])
+
+
 class MaxSeverityTests(unittest.TestCase):
     CASES = [
         ((), "none", "평온", "no_material_risk_found"),
@@ -243,9 +251,7 @@ class SourceValidityTests(unittest.TestCase):
     """이슈 #2-2, #2-3: 검증할 수 없거나 판정 시점 이후의 출처는 근거가 되지 못한다."""
 
     def errors_for(self, draft):
-        report, errors = run(draft)
-        self.assertIsNone(report)
-        return " ".join(errors)
+        return rejection(draft)
 
     def test_empty_source_cannot_support_critical(self):
         # 재현: url="https://", 제목·관련 설명 공백인 출처 하나로 hold_recommended가 나왔다.
@@ -319,15 +325,14 @@ class SearchRecordTests(unittest.TestCase):
         draft = base_draft()
         draft["freshness"]["queries"] = ["  ", " 화재 참사 "]
         report, _ = run(draft)
-        self.assertEqual(report["freshness"]["queries"], ["화재 참사"])
+        # 원문 없이 부르면 검색어 내용은 확인할 수 없어 개수만 남긴다(ADR 0004).
+        self.assertEqual(report["freshness"]["queries"], ["[원문 미확인 검색어]"])
         self.assertEqual(report["status"], "no_material_risk_found")
 
 
 class EvidenceRuleTests(unittest.TestCase):
     def errors_for(self, draft):
-        report, errors = run(draft)
-        self.assertIsNone(report)
-        return " ".join(errors)
+        return rejection(draft)
 
     def test_current_event_without_evidence_rejected(self):
         f = finding("F001", "high", basis="current_event")
@@ -419,9 +424,7 @@ class RecheckRegressionTests(unittest.TestCase):
     """6a6cd1d 재검증(Codex)에서 다시 뚫린 입력의 변형."""
 
     def errors_for(self, draft):
-        report, errors = run(draft)
-        self.assertIsNone(report, report and report["status"])
-        return " ".join(errors)
+        return rejection(draft)
 
     # 1. 출처 URL
     BAD_URLS = [

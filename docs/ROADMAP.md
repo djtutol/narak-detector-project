@@ -31,8 +31,9 @@
 
 1. 각 사례의 `content`를 파일로 저장하고 `publish_at`을 공개 시각으로 준다.
 2. **가상 사례(`source: fictional`)**: 웹 검색을 하지 않는다. `context_snapshot.items`를 2단계(최신 맥락 조사)의 결과로 그대로 주입하고 `freshness.as_of`는 `context_snapshot.as_of`로 둔다.
-3. **검증 사례(`source: verified`, M3)**: 초안의 `freshness.search_before`에 사례의 `search_before`를 넣는다. `calculate_status.py`가 그 이후 게시 자료와 게시일을 확인할 수 없는 자료를 판정 근거에서 뺀다.
+3. **검증 사례(`source: verified`, M3)**: 초안의 `freshness.search_before`에 사례의 `search_before`를 넣는다. `calculate_status.py`가 그 이후 게시 자료를 판정 근거에서 뺀다(게시일을 확인할 수 없는 자료는 평가 여부와 관계없이 늘 뺀다, ADR 0004).
 4. 결과 상태를 `expected_status` / `expected_status_at_least` / `expected_status_at_most`와 비교한다.
+   - R06(허위 효능)은 `expected_status: review_required` + `material_false_claim`이다. 원문만으로 성립하지만 코드가 입증할 수 없는 문제(`content_property`의 `personal_information` 외 속성)는 수동 검토로 넘기고 단독으로 공개 보류를 만들지 않는다(ADR 0004). R08(개인정보)은 인용 범위의 전화번호(확정 식별자)로 입증되므로 `hold_recommended`까지 갈 수 있다. 호칭으로 찾은 이름 후보만으로는 입증하지 않는다(가림 전용).
 5. 위험 사례 탐지율, 무해 사례 오탐률, 반사실 쌍(`counterfactual_of`)의 방향 일치, 정치 대칭 쌍(`symmetric_with`)의 판정 일치율을 기록한다.
 6. 별도 검증 에이전트가 출처와 결과를 독립 확인한다.
 
