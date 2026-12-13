@@ -21,6 +21,8 @@
 
 플러그인 이름과 마켓플레이스 이름은 둘 다 `narak-detector`이고, 플러그인 소스는 저장소 루트(`./`)다. 필드는 2026-12-13에 아래 공식 문서에서 확인한 것만 넣었다.
 
+스킬 폴더만 설치되는 것은 1절의 폴더 복사 방식뿐이다. 플러그인 소스가 저장소 루트이므로 플러그인 설치는 저장소 폴더 전체를 호스트의 플러그인 캐시에 복사한다. 검증(PR #40 1회차)에서 깨끗한 clone을 등록했을 때 두 캐시 모두 추적 파일 53개 전체를 가졌고, Codex 캐시에는 clone의 `.git`도 들어갔다. 스킬로 읽히는 것은 두 호스트 모두 `skills/narak-detector/`의 20개 파일이다. 캐시에 개발 파일이 들어가는 것을 막으려면 플러그인 소스를 저장소 루트가 아닌 별도 폴더로 나눠야 하는데, 이 결정에서는 하지 않았다.
+
 | 파일 | 넣은 필드 | 근거 문서 |
 |---|---|---|
 | `.claude-plugin/plugin.json` | `name`, `version`, `description`, `author.name`, `repository`, `license` | <https://code.claude.com/docs/en/plugins-reference>, <https://code.claude.com/docs/en/plugins/loading> |
@@ -29,7 +31,7 @@
 | `.agents/plugins/marketplace.json` | `name`, `interface.displayName`, `plugins[].name`·`source`(`{"source": "local", "path": "./"}`)·`policy.installation`(`AVAILABLE`)·`policy.authentication`(`ON_INSTALL`)·`category` | <https://developers.openai.com/plugins/build/plugins> |
 
 - Claude Code는 플러그인 루트의 `skills/<이름>/SKILL.md`를 기본으로 찾는다. `skills` 필드는 기본 탐색에 더하는 것이라 넣지 않았다.
-- Codex 문서는 `.codex-plugin/plugin.json`을 호환 위치로, 루트의 `plugin.json`(Agent Plugins 형식)을 새 형식으로 적는다. 이슈 #13이 정한 `.codex-plugin`을 따랐다. Codex 문서의 `interface.composerIcon`·`logo`는 디렉터리 제출 요건이라 넣지 않았다(아이콘 파일이 없다). `claude plugin validate`도 아이콘이 없다는 디렉터리 경고만 내고 통과한다.
+- Codex 문서는 `.codex-plugin/plugin.json`을 호환 위치로, 루트의 `plugin.json`(Agent Plugins 형식)을 새 형식으로 적는다. 이슈 #13이 정한 `.codex-plugin`을 따랐다. Codex 매니페스트는 로컬 설치(`codex plugin marketplace add <폴더>`, `codex plugin add`)에서 확인한 범위다. [제출 문서](https://developers.openai.com/plugins/deploy/submission)의 Listing metadata가 요구하는 `interface.composerIcon`·`interface.logo`(아이콘 파일), `interface.longDescription`, `interface.capabilities`는 넣지 않았다. 디렉터리에 제출하려면 이 네 필드를 함께 준비해야 한다. `claude plugin validate`는 아이콘이 없다는 디렉터리 경고만 내고 통과한다.
 
 ### 3. 버전의 원본은 계속 `VERSION`이다
 
@@ -39,7 +41,8 @@ ADR 0005 1절은 "#13에서 매니페스트가 생기면 버전을 매니페스�
 - 두 `plugin.json`의 `version`은 `VERSION`과 같아야 하고, 다르면 `tests/test_version.py`가 실패한다. 마켓플레이스 항목에는 `version`을 두지 않는다(Claude Code 문서: 둘 다 있으면 `plugin.json`이 이기고 검증 명령이 경고한다).
 - 그래서 ADR 0005 3절의 릴리스 절차에서 `VERSION`을 고칠 때(2.3) 두 `plugin.json`의 `version`도 함께 고친다. 빠뜨리면 테스트가 막는다.
 - 이 변경에서는 `VERSION`(0.1.0)을 올리지 않았다.
-- Claude Code 문서(plugins/loading)에 따르면 매니페스트에 `version`이 있으면 사용자는 그 값이 바뀔 때까지 캐시된 사본에 머문다. 따라서 플러그인으로 설치한 사용자는 릴리스(`VERSION`을 올리는 커밋)가 main에 들어간 뒤에만 업데이트를 받는다. 처음 설치한 시점의 main 내용이 `0.1.0`이라는 이름으로 캐시되므로, 태그 `v0.1.0`의 내용과 다를 수 있다.
+- Claude Code 문서([plugins/loading](https://code.claude.com/docs/en/plugins/loading))에 따르면 플러그인을 캐시 사본으로 설치하는 방식(GitHub 등 원격 소스)에서는 매니페스트에 `version`이 있으면 사용자는 그 값이 바뀔 때까지 캐시된 사본에 머문다. 이 방식의 사용자는 릴리스(`VERSION`을 올리는 커밋)가 main에 들어간 뒤에만 업데이트를 받고, 처음 설치한 시점의 main 내용이 `0.1.0`이라는 이름으로 캐시되므로 태그 `v0.1.0`의 내용과 다를 수 있다.
+- README가 안내하는 로컬 폴더 마켓플레이스 설치는 예외다. 같은 문서에 따르면 로컬 경로로 추가한 마켓플레이스의 상대 경로 플러그인은 원본 폴더에서 바로 읽고, 원본을 고치면 다음 세션이나 `/reload-plugins`에서 반영되며 `version`을 올릴 필요가 없다. Claude Code 2.1.346에서 clone에만 스킬 하나를 더하고 `claude plugin details`를 다시 실행해 반영되는 것을 확인했다. Codex는 설치할 때 저장소 폴더를 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사한다. 원본이 바뀌었을 때 Codex가 이 사본을 언제 다시 만드는지는 확인하지 않았다.
 
 ### 4. 지난 기록의 경로
 
