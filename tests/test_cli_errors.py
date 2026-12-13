@@ -459,6 +459,88 @@ class BrokenPipeTests(unittest.TestCase):
                 self.assert_write_error(res.returncode, res.stderr.decode("utf-8"))
 
 
+def open_fds(limit: int = 256) -> set[int]:
+    """이 프로세스에서 열린 fd 번호(0..limit-1)."""
+    fds = set()
+    for fd in range(limit):
+        try:
+            os.fstat(fd)
+        except OSError:
+            continue
+        fds.add(fd)
+    return fds
+
+
+class InProcessStdoutTests(unittest.TestCase):
+    """이슈 #37: 같은 프로세스에서 불러도 호출자의 표준 출력 객체를 닫지 않고, 임시 fd를 남기지 않는다."""
+
+    def test_captured_stdout_without_buffer_is_not_closed(self):
+        # io.StringIO에는 바이트 층이 없다. 이전에는 진단이 "표준 출력이 없다"였고 캡처 객체가 닫혔다.
+        captured, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdout", captured), contextlib.redirect_stderr(err):
+            code = extract_content.main([str(CONTENT)])
+        self.assertEqual(code, 2)
+        self.assertFalse(captured.closed)
+        self.assertEqual(captured.getvalue(), "")
+        self.assertEqual(err.getvalue().splitlines(), [f"{WRITE_ERROR}- (표준 출력에 바이트를 쓸 수 없다)"])
+
+    def test_text_summary_to_captured_stdout_still_works(self):
+        from narak_cli import print_stdout
+
+        captured = io.StringIO()
+        with mock.patch.object(sys, "stdout", captured):
+            print_stdout("요약\n")
+        self.assertEqual(captured.getvalue(), "요약\n")
+        self.assertFalse(captured.closed)
+
+    def test_no_stdout_does_not_leak_fds(self):
+        # 이전에는 os.devnull을 연 뒤 fileno()에서 실패해 부를 때마다 fd가 하나씩 남았다.
+        from narak_cli import FileWriteError, print_stdout, write_stdout
+
+        before = open_fds()
+        with mock.patch.object(sys, "stdout", None):
+            for write in (print_stdout, write_stdout) * 3:
+                with self.assertRaises(FileWriteError) as cm:
+                    write("a" if write is print_stdout else b"a")
+                self.assertEqual(str(cm.exception), "파일을 쓸 수 없다: - (표준 출력이 없다)")
+        self.assertEqual(open_fds(), before)
+
+    def broken_stdout(self, fd: int):
+        stream = mock.Mock()
+        stream.write.side_effect = OSError(32, "Broken pipe")
+        stream.buffer.write.side_effect = OSError(32, "Broken pipe")
+        stream.fileno.return_value = fd
+        return stream
+
+    def test_recovery_closes_temporary_fd(self):
+        # 실제 스트림에 쓰다 실패하면 대상 fd를 os.devnull로 돌리고, 임시 fd는 닫는다(이전: 남았다).
+        from narak_cli import FileWriteError, write_stdout
+
+        target = os.open(os.devnull, os.O_WRONLY)
+        self.addCleanup(os.close, target)
+        stream = self.broken_stdout(target)
+        before = open_fds()
+        with mock.patch.object(sys, "stdout", stream), self.assertRaises(FileWriteError) as cm:
+            write_stdout(b"a")
+        self.assertEqual(str(cm.exception), "파일을 쓸 수 없다: - (Broken pipe)")
+        self.assertEqual(open_fds(), before)
+        stream.close.assert_not_called()
+
+    def test_failed_recovery_closes_temporary_fd(self):
+        # os.dup2가 실패하면 표준 출력 객체를 닫고, 임시 fd도 닫는다.
+        from narak_cli import FileWriteError, print_stdout
+
+        target = os.open(os.devnull, os.O_WRONLY)
+        self.addCleanup(os.close, target)
+        stream = self.broken_stdout(target)
+        before = open_fds()
+        with mock.patch.object(sys, "stdout", stream), mock.patch.object(os, "dup2", side_effect=OSError(9, "Bad")), \
+                self.assertRaises(FileWriteError):
+            print_stdout("a")
+        self.assertEqual(open_fds(), before)
+        stream.close.assert_called_once()
+
+
 class SummaryBytesTests(unittest.TestCase):
     """이슈 #34: generate_report -o 파일의 요약은 공용 쓰기 처리를 거쳐도 print와 같은 바이트다(Windows는 CRLF)."""
 

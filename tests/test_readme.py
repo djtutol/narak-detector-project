@@ -44,6 +44,12 @@ def sh_blocks(text: str) -> list[list[str]]:
     return [[line for line in b.splitlines() if line.strip() and not line.lstrip().startswith("#")] for b in blocks]
 
 
+def command_after(text: str, comment: str) -> list[str]:
+    """주석 줄(`comment`와 같은 줄) 바로 다음 줄들. 상세 설치 절에서 설치 방식별 명령을 찾을 때 쓴다."""
+    lines = text.splitlines()
+    return [lines[i + 1] for i, line in enumerate(lines[:-1]) if line.strip() == comment]
+
+
 def without_and(line: str) -> str:
     """줄 끝의 연결 기호 `&&`만 뗀다(명령끼리 비교할 때)."""
     line = line.rstrip()
@@ -121,7 +127,11 @@ class QuickInstallTests(unittest.TestCase):
         detailed = [without_and(line) for block in sh_blocks(section(readme(), "설치")) for line in block]
         self.assertTrue(clone.startswith("git clone "), clone)
         self.assertIn(clone, detailed, "빠른 설치의 clone 줄이 상세 설치 절에 없다")
-        self.assertIn(copy, detailed, "빠른 설치의 복사 줄이 상세 설치 절에 없다")
+        # 이슈 #50: 복사 줄은 상세 절의 다른 설치 방식(프로젝트 스킬 등)이 아니라 "Claude Code 개인 스킬" 줄과 같아야 한다.
+        personal = command_after(section(readme(), "설치"), "# Claude Code 개인 스킬")
+        self.assertEqual(len(personal), 1, "상세 설치 절에 '# Claude Code 개인 스킬' 주석 다음 명령이 하나 있어야 한다")
+        self.assertEqual(copy, without_and(personal[0]), "빠른 설치의 복사 줄이 상세 절의 Claude Code 개인 스킬 줄과 다르다")
+        self.assertTrue(copy.endswith(' "$HOME/.claude/skills/narak-detector/"'), copy)
 
     def test_copy_runs_only_after_clone_succeeds(self):
         # 검증 1회차 발견 1: 이미 clone한 폴더가 있으면 clone이 실패하는데, 줄이 이어져 있지 않으면 예전 clone의
