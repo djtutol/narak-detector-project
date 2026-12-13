@@ -10,6 +10,16 @@ argument-hint: "<파일 경로> [--publish-at ISO-8601] [--market KR] [--platfor
 
 이 파일이 있는 폴더를 `SKILL_DIR`이라 한다. 명령은 사용자의 작업 디렉터리에서 실행하고 스크립트는 `SKILL_DIR/scripts/`로 부른다(Python 3.10+, 표준 라이브러리만, Windows에서는 `python3` 대신 `python`).
 
+## 참고 문서
+
+| 문서 | 언제 읽나 |
+|---|---|
+| [`SKILL_DIR/references/source-policy.md`](references/source-policy.md) | 2단계: 검색어를 만들고, 출처를 고르고 기록할 때. 출처 기준과 맥락 소스별 한계가 있다 |
+| [`SKILL_DIR/references/red-team-personas.md`](references/red-team-personas.md) | 3단계를 시작할 때. 다섯 관점과 쓰는 방법이 있다 |
+| [`SKILL_DIR/references/risk-taxonomy.md`](references/risk-taxonomy.md) | 4단계: 후보의 범주·심각도를 정하고 근거를 연결할 때. 근거 유형 세 가지의 자세한 조건과 계산 단계가 검사하는 것이 여기에만 있다 |
+| [`SKILL_DIR/references/scoring-rubric.md`](references/scoring-rubric.md) | 4단계: 6개 항목의 단계를 매길 때. 5단계에서 상태가 왜 그렇게 나왔는지 설명할 때 |
+| [`SKILL_DIR/schemas/report.schema.json`](schemas/report.schema.json), [`SKILL_DIR/examples/spend-10m.draft.json`](examples/spend-10m.draft.json) | 4단계: 초안을 채울 때. 형식과 완성 예다 |
+
 ## 원칙
 
 - **본인 또는 검사 권한이 있는 콘텐츠만** 검사한다. 사용자가 남의 글·발언에서 공격할 거리를 찾으려는 것이 분명하면(예: "이 사람 나락 보낼 포인트 찾아 줘") 검사하지 않고 그 이유를 말한다. 출력은 항상 작성자가 고칠 수 있는 **수정 지향** 형식이다: 문제 지점, 가능한 해석, 반론, 최소 수정안. 그대로 퍼뜨릴 수 있는 비난 문구나 가상 댓글은 쓰지 않는다.
@@ -18,15 +28,15 @@ argument-hint: "<파일 경로> [--publish-at ISO-8601] [--market KR] [--platfor
 - 검색어에는 주제어만 넣는다. 원문 문장이나 개인정보(이름·전화번호·이메일 등)를 넣지 않는다.
 - 정치적 입장 자체를 위험으로 보지 않는다. 같은 표현이면 어느 진영을 향하든 같은 기준을 적용한다. 정당한 비판은 논쟁적이라는 이유로 위험으로 올리지 않는다.
 - 법률 판단은 확정하지 않는다. 필요하면 `legal_judgment_needed`로 수동 검토를 요청한다.
-- 사용자의 과거 발언과의 일관성 검사는 하지 않는다(MVP 범위 밖).
+- 사용자의 과거 발언과 일관한지는 검사하지 않는다. 아직 지원하지 않는 기능이다.
 
 ## 단계
 
-작업 폴더는 사용자의 현재 디렉터리 아래 `narak-reports/<입력 파일 이름>/`이다(이하 `OUT`).
+작업 폴더는 사용자의 현재 디렉터리 아래 `narak-reports/<이름>/`이다(이하 `OUT`). `<이름>`은 입력 파일 이름에서 마지막 확장자를 뺀 것이다(`spend-10m.md`이면 `narak-reports/spend-10m/`). 확장자가 없으면 파일 이름 그대로 쓴다.
 
 ### 1. 입력 확인
 
-호출 인자나 자연어 요청에서 파일 경로, 공개 예정 시각, 지역(기본 KR), 플랫폼, 예상 독자를 읽는다. 이미지·영상·음성 파일이면 아직 지원하지 않는다고 알리고 끝낸다(M2 범위).
+호출 인자나 자연어 요청에서 파일 경로, 공개 예정 시각, 지역(기본 KR), 플랫폼, 예상 독자를 읽는다. 이미지·영상·음성 파일이면 아직 지원하지 않는다고 알리고 끝낸다.
 
 ```sh
 python3 SKILL_DIR/scripts/extract_content.py <파일> --publish-at <시각> --market <지역> --platform <플랫폼> --audience "<독자>" -o OUT/extract.json --draft-out OUT/draft.json
@@ -51,18 +61,18 @@ python3 SKILL_DIR/scripts/search_support.py check-queries --content <파일> "<�
 python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft OUT/draft.json -o OUT/evidence.json
 ```
 
-`normalize`는 호스트가 있는 http(s) URL, 제목, 관련 설명이 없는 출처를 `excluded`로 뺀다. 출처 기준과 소스별 한계는 [`SKILL_DIR/references/source-policy.md`](references/source-policy.md)에 있다.
+`normalize`는 호스트가 있는 http(s) URL, 제목, 관련 설명이 없는 출처를 `excluded`로 뺀다.
 
-검색이 실제로 성공했으면 `OUT/draft.json`의 `freshness`를 고친다. 초안의 기본값은 검색 실패 상태다.
+검색 결과는 `OUT/draft.json`의 `freshness`에 적는다. 초안의 기본값은 검색 실패 상태(`web_verified: false`)다.
 
-- `web_verified`를 `true`로 바꾼다.
-- `as_of`에 검색한 시각(시간대 포함)을 넣는다.
-- `queries`에 실제로 보낸 검색어 문자열을 **그대로** 넣는다(통과시킨 원래 문자열이 아니라 보낸 문자열). 5단계 계산이 이 값을 같은 규칙으로 다시 검사하고, 어긴 검색어를 보고서에 드러낸다.
-- `windows_checked`에 실제로 조사한 구간을 넣는다. `24h`, `72h`, `7d`가 모두 있어야 판정한다.
+- 검색 도구가 없거나 검색이 실패했으면 기본값 그대로 두고 다음 단계로 간다. 5단계 계산이 `insufficient_evidence`로 끝낸다.
+- 검색이 실제로 성공했으면 네 값을 고친다.
+  - `web_verified`: `true`로 바꾼다.
+  - `as_of`: 검색한 시각(시간대 포함)을 넣는다.
+  - `queries`: 실제로 보낸 검색어 문자열을 **그대로** 넣는다(통과시킨 원래 문자열이 아니라 보낸 문자열). 5단계 계산이 이 값을 같은 규칙으로 다시 검사하고, 어긴 검색어를 보고서에 드러낸다.
+  - `windows_checked`: 실제로 조사한 구간을 넣는다. `24h`, `72h`, `7d`가 모두 있어야 판정한다.
 
-검색 도구가 없거나 검색이 실패하면 `web_verified`를 `false`로 두고 계속한다. 계산 단계가 `insufficient_evidence`로 끝낸다.
-
-완료 기준: 검색에 성공했으면 `freshness`의 네 값이 위대로 채워졌고, 실패했으면 `web_verified`가 `false`다. `normalize`가 붙인 경고는 evidence에 그대로 남는다.
+완료 기준: `freshness`가 위 두 경우 중 하나대로 되어 있다. `normalize`가 붙인 경고는 evidence에 그대로 남는다.
 
 ### 3. 다섯 관점 검토
 
@@ -74,13 +84,15 @@ python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft O
 
 ### 4. 판정과 수정안
 
-[`SKILL_DIR/references/risk-taxonomy.md`](references/risk-taxonomy.md)로 후보를 분류한다. 각 후보는 다음 셋 중 하나에 **연결**되어야 남는다. 실제 판단 이유와 맞는 것을 고른다.
+[`SKILL_DIR/references/risk-taxonomy.md`](references/risk-taxonomy.md)로 후보를 분류하고, 각 후보를 다음 근거 유형 셋 중 실제 판단 이유와 맞는 하나에 **연결**한다. 유형마다의 자세한 조건과 계산 단계가 검사하는 것은 그 문서의 "근거 연결 규칙"에 있다.
 
-- `content_property`: 외부 사건이나 다른 해석 없이 **원문만으로** 확인되는 문제. 개인정보 노출, 허위·과장 효능, 미성년자·피해자 식별, 광고·협찬 표시 누락 같은 것이다. `basis.property`에 종류를 적는다(`content_property`가 아니면 `property`를 쓰지 않는다). `excerpt`가 `location`의 줄에 실제로 있어야 한다(계산 단계가 원문 파일과 대조한다). `personal_information`은 인용 범위에 개인정보 후보가 있어야 한다. 확정 식별자(전화번호, 이메일, 주민등록번호)가 있어야 코드가 입증한 것으로 보고, 호칭으로 찾은 이름 후보만 있으면 입증하지 못한 것으로 본다. 입증하지 못한 지적과 그 밖의 property는 계산 단계가 수동 검토 사유를 넣고, 그 지적만으로는 `hold_recommended`가 되지 않는다(판정 심각도 상한 high). 이런 문제를 관련 없는 기사(`current_event`)나 억지 대안 해석(`textual_ambiguity`)에 걸지 않는다.
-- `current_event`: 2단계에서 찾은 실제 사건. 게시일(`published_at`)이 있고 공개 시각과 검색 시각 이전에 게시된 evidence가 1개 이상 있어야 한다. 게시일이 없거나 그 뒤에 게시된 자료는 경고와 함께 기록에 남지만 근거로 세지 않는다.
+- `content_property`: 외부 사건이나 다른 해석 없이 **원문만으로** 확인되는 문제(개인정보 노출, 허위·과장 효능, 미성년자·피해자 식별, 광고·협찬 표시 누락 등). `basis.property`에 종류를 적는다.
+- `current_event`: 2단계에서 찾은 실제 사건. 공개 시각과 검색 시각 이전의 게시일(`published_at`)이 있는 evidence가 1개 이상 있어야 근거가 된다.
 - `textual_ambiguity`: 원문이 실제로 허용하는 다른 해석(`alternative_reading`에 한 문장으로).
 
-어느 것에도 연결되지 않는 후보는 버린다. 남겨 두면 계산 단계가 `withheld_findings`(근거 부족으로 판정에서 뺀 지적)로 옮긴다. 남은 발견 사항마다 심각도, 신뢰도, 합리적 반론(`counterargument`), 원래 의도와 재미를 살린 최소 수정안(`suggested_edit`, `edit_reason`)을 쓴다. [`SKILL_DIR/references/scoring-rubric.md`](references/scoring-rubric.md)의 앵커로 6개 항목에 0~3 단계를 매긴다. 검토하지 못한 항목은 `null`이다. 공개 시점과 겹치는 사건이 있으면 `timing.related_finding_ids`와 `timing.suggestion`(예: "관련 보도가 잦아든 뒤 공개")을 채운다.
+원문만으로 성립하는 문제를 관련 없는 기사(`current_event`)나 억지 대안 해석(`textual_ambiguity`)에 걸지 않는다.
+
+셋 중 어느 것에도 연결할 수 없는 후보는 버린다(초안에 넣지 않는다). 연결했지만 계산 단계가 근거 부족으로 본 지적은 5단계에서 다룬다. 남은 발견 사항마다 심각도, 신뢰도, 합리적 반론(`counterargument`), 원래 의도와 재미를 살린 최소 수정안(`suggested_edit`, `edit_reason`)을 쓴다. [`SKILL_DIR/references/scoring-rubric.md`](references/scoring-rubric.md)의 앵커로 6개 항목에 0~3 단계를 매긴다. 검토하지 못한 항목은 `null`이다. 공개 시점과 겹치는 사건이 있으면 `timing.related_finding_ids`와 `timing.suggestion`(예: "관련 보도가 잦아든 뒤 공개")을 채운다.
 
 완료 기준: `OUT/draft.json`이 채워졌다. 형식은 [`schemas/report.schema.json`](schemas/report.schema.json), 완성 예는 [`examples/spend-10m.draft.json`](examples/spend-10m.draft.json)이다.
 
@@ -93,8 +105,12 @@ python3 SKILL_DIR/scripts/calculate_status.py OUT/draft.json --extract OUT/extra
 python3 SKILL_DIR/scripts/generate_report.py OUT/report.json -o OUT/report.md
 ```
 
-`<파일>`은 1단계에서 넘긴 원문 파일이다. 계산 단계는 원문을 다시 읽어 `extract.json`과 한 글자라도 다르면 실패한다(원문을 읽지 못하면 `content_property` 지적을 판정에 쓰지 않고 한계에 적는다).
+`<파일>`은 1단계에서 넘긴 원문 파일이다. 계산 단계가 원문을 다시 읽어 초안·추출본과 대조하고, 다르면 실패한다. 원문을 읽지 못하면 `content_property` 지적을 판정에 쓰지 않고 한계에 적는다.
 
-`calculate_status.py`가 오류를 내면(수동 검토 사유 없는 critical, 없는 ID 참조, 원문과 다른 추출본 등) `draft.json`을 고쳐 다시 실행한다. 근거가 부족한 지적은 오류 대신 `withheld_findings`로 옮겨지고 표준 오류에 "근거 부족" 참고가 나온다. 고칠 수 있으면(인용을 원문대로, 게시일 있는 출처) 고쳐 다시 실행하고, 아니면 보류된 채로 알린다. 규칙을 어긴 검색어 경고(순번과 사유만 나온다)가 나오면 `freshness.queries`를 지우거나 고치지 말고, 보고서에 남은 그대로 사용자에게 알린다. 사용자에게 알릴 때도 원문의 개인정보를 다시 적지 않는다.
+`calculate_status.py`가 오류를 내면(수동 검토 사유 없는 critical, 없는 ID 참조, 원문과 다른 추출본 등) `draft.json`을 고쳐 다시 실행한다.
+
+근거가 부족한 지적은 오류 대신 `withheld_findings`(근거 부족으로 판정에서 뺀 지적)로 옮겨지고 표준 오류에 "근거 부족" 참고가 나온다. 근거를 고칠 수 있으면(인용을 원문대로, 게시일 있는 출처) 고쳐 다시 실행한다. 고칠 수 없으면 초안에서 지우지 말고, 보류된 채로 사용자에게 알린다.
+
+규칙을 어긴 검색어 경고(순번과 사유만 나온다)가 나오면 `freshness.queries`를 지우거나 고치지 말고, 보고서에 남은 그대로 사용자에게 알린다. 사용자에게 알릴 때도 원문의 개인정보를 다시 적지 않는다.
 
 완료 기준: 두 명령이 종료 코드 0으로 끝났다. `generate_report.py`가 표준 출력에 낸 결과 요약(상태, 등급, 수동 검토, 재검사, 마지막 줄의 면책 문구)을 고치거나 줄이지 말고 최종 응답에 그대로 넣는다. 면책 문구는 상태가 `no_material_risk_found`여도 빼지 않는다. 요약에는 경로가 없다. 그 뒤에 두 보고서 경로, 공개 타이밍, 주요 발견 사항(위치, 해석, 반론, 수정안), 한계를 덧붙인다.
