@@ -4,6 +4,9 @@
     python scripts/generate_report.py report.json -o report.md
 
 입력은 calculate_status.py의 출력이다. 스키마를 통과하지 못하면 종료 코드 1을 낸다.
+
+성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 재검사, 보고서 경로, 면책 문구)을
+표준 출력에 낸다. Markdown을 표준 출력으로 내면(-o 생략) 요약은 표준 오류로 낸다.
 """
 
 from __future__ import annotations
@@ -18,6 +21,12 @@ from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, load_json, utf8_stdi
 from narak_text import URL_MASK
 
 TEMPLATE_PATH = ROOT / "templates" / "report.md"
+
+# 보고서 Markdown 머리와 결과 요약에 늘 들어가는 면책 문구. 에이전트가 기억해서 적게 두지 않는다(이슈 #17).
+DISCLAIMER = (
+    "등급은 가장 심각한 발견 사항을 기준으로 한 표시이며 실제 논란 확률이 아닙니다. "
+    "`no_material_risk_found`도 안전을 보증하지 않으며, 공개 여부는 사람이 결정합니다."
+)
 
 STATUS_TEXT = {
     "no_material_risk_found": "현재 검토 범위에서 중대한 위험을 찾지 못함",
@@ -146,6 +155,25 @@ def render_withheld(withheld: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def grade_text(report: dict) -> str:
+    return "-" if report["grade"] is None else f"{report['grade']} (`{report['max_severity']}`)"
+
+
+def summary(report: dict, report_path: str, markdown_path: str) -> str:
+    """사용자에게 그대로 전할 결과 요약. 면책 문구는 상태와 관계없이 늘 마지막 줄에 들어간다."""
+    lines = [
+        "나락 감지기 결과",
+        f"- 상태: `{report['status']}` {STATUS_TEXT[report['status']]}",
+        f"- 등급 (최고 심각도): {grade_text(report)}",
+        f"- 수동 검토: {'필요' if report['manual_review']['required'] else '해당 없음'}",
+        f"- 공개 직전 재검사: {'필요' if report['timing']['recheck_before_publish'] else '필요 없음'}",
+        f"- 보고서: {report_path}, {markdown_path}",
+        "",
+        DISCLAIMER,
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def render(report: dict) -> str:
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
     fr = report["freshness"]
@@ -182,12 +210,11 @@ def render(report: dict) -> str:
     limitations = report["limitations"]
     lim = "\n".join(f"- {x}" for x in limitations) if limitations else "- 기록된 한계 없음"
 
-    grade_text = "-" if report["grade"] is None else f"{report['grade']} (`{report['max_severity']}`)"
-
     text = template.substitute(
         status=report["status"],
         status_text=STATUS_TEXT[report["status"]],
-        grade_text=grade_text,
+        disclaimer=DISCLAIMER,
+        grade_text=grade_text(report),
         confidence=report["confidence"],
         manual_text="**필요**" if mr["required"] else "해당 없음",
         input_path=report["input"]["path"],
@@ -225,9 +252,12 @@ def main(argv: list[str] | None = None) -> int:
     data = render(report).encode("utf-8")
     if args.output == "-":
         sys.stdout.buffer.write(data)
+        sys.stdout.flush()
+        print(summary(report, args.report, "(표준 출력)"), end="", file=sys.stderr)
     else:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_bytes(data)
+        print(summary(report, args.report, args.output), end="")
     return 0
 
 

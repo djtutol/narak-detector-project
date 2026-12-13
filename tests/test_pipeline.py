@@ -20,7 +20,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from calculate_status import run as run_status  # noqa: E402
 from extract_content import extract  # noqa: E402
-from generate_report import render  # noqa: E402
+from generate_report import DISCLAIMER, render  # noqa: E402
 from narak_lib import is_strict_datetime, load_json, load_schema, parse_datetime, validate  # noqa: E402
 from search_support import (  # noqa: E402
     WARN_AFTER_SEARCH,
@@ -400,6 +400,53 @@ class ReportTests(unittest.TestCase):
             res = run("scripts/calculate_status.py", str(p), "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT)
         self.assertEqual(res.returncode, 1)
         self.assertIn("category", res.stderr)
+
+
+class ReportSummaryTests(unittest.TestCase):
+    """이슈 #17: generate_report.py가 사용자에게 전할 요약과 면책 문구를 늘 출력한다."""
+
+    STATUSES = ["no_material_risk_found", "review_required", "hold_recommended", "insufficient_evidence"]
+
+    def report_with_status(self, d: str, status: str) -> Path:
+        report = load_json(ROOT / "examples" / "spend-10m.report.json")
+        report["status"] = status
+        if status == "insufficient_evidence":
+            report["grade"] = None  # calculate_status.py가 insufficient_evidence에 내는 값
+        p = Path(d) / f"{status}.json"
+        p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        return p
+
+    def test_template_uses_single_disclaimer(self):
+        template = (ROOT / "templates" / "report.md").read_text(encoding="utf-8")
+        self.assertIn("$disclaimer", template)
+        self.assertNotIn("안전을 보증하지 않으며", template)  # 문구는 generate_report.DISCLAIMER 한 곳에만
+        self.assertIn(DISCLAIMER, (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8"))
+
+    def test_stdout_summary_has_disclaimer_for_every_status(self):
+        for status in self.STATUSES:
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as d:
+                rp, md = self.report_with_status(d, status), Path(d) / "report.md"
+                res = run("scripts/generate_report.py", str(rp), "-o", str(md))
+                self.assertEqual(res.returncode, 0, res.stderr)
+                out = res.stdout
+                self.assertEqual(out.strip().splitlines()[-1], DISCLAIMER)
+                self.assertIn(f"`{status}`", out)
+                self.assertIn(str(rp), out)
+                self.assertIn(str(md), out)
+                self.assertIn(DISCLAIMER, md.read_text(encoding="utf-8"))
+
+    def test_summary_goes_to_stderr_when_markdown_on_stdout(self):
+        res = run("scripts/generate_report.py", "examples/spend-10m.report.json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(res.stdout.startswith("# 나락 감지기 보고서"))
+        self.assertNotIn("나락 감지기 결과", res.stdout)
+        self.assertEqual(res.stderr.strip().splitlines()[-1], DISCLAIMER)
+
+    def test_skill_md_tells_agent_to_relay_summary_verbatim(self):
+        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        step5 = text[text.index("### 5."):]
+        self.assertIn("표준 출력에 낸 결과 요약", step5)
+        self.assertIn("그대로 넣는다", step5)
 
 
 class SchemaTests(unittest.TestCase):
