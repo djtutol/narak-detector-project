@@ -14,6 +14,14 @@
 
 - **동작 변경**: `search_support.py`에서 입력 파일(`--content`, `--draft`, 출처 JSON)을 읽을 수 없으면 트레이스백과 종료 코드 1 대신 `오류: 파일을 읽을 수 없다: <경로> (<사유>)` 한 줄과 종료 코드 2로 끝난다. 종료 코드 1은 `check-queries`의 검색어 거절에만 쓴다. 2의 원인은 표준 오류 첫머리(`오류: 파일을 읽을 수 없다: `, `usage:`, 그 밖의 `오류: `)로 가린다. 한글이 든 인자 오류도 UTF-8로 나온다. 보장 범위는 `check-queries` 전체와 세 하위 명령의 입력 파일 읽기이고, 나머지 경로는 [#28]에서 다룬다. ([#22], [#26], ADR 0006)
 - **동작 변경**: `generate_report.py -o <파일>`이 표준 출력에 위 결과 요약을 낸다(이전에는 아무것도 내지 않았다). `-o`를 생략하거나 `-o -`이면 표준 출력은 이전과 같은 Markdown뿐이고 요약은 표준 오류로 나온다. ([#17], [#26])
+- README와 ROADMAP의 옛 내용을 고쳤다. 보고서 스키마 버전은 손으로 적지 않고 스키마 파일의 `schema_version`을 가리킨다. Codex 설치 위치는 2026-12-09 E2E에서 확인한 프로젝트의 `.agents/skills/narak-detector`로 고치고 실행 확인 사실을 적었다. ADR 목록은 `docs/adr/` 폴더 링크로 바꿨다. ROADMAP의 호출 확인과 E2E 상태도 그 기록에 맞췄다. ([#18])
+- **지침 변경**: `SKILL.md`의 중복과 어긋난 지시를 정리했다. 작업 폴더 이름은 입력 파일 이름에서 마지막 확장자를 뺀 것으로 정했다(`spend-10m.md` → `narak-reports/spend-10m/`). 근거 유형 셋 중 어느 것에도 연결할 수 없는 후보는 초안에 넣지 않고, 연결했지만 계산 단계가 근거 부족으로 보류한 지적은 고칠 수 없으면 지우지 말고 보류된 채로 알린다. 근거 유형의 자세한 조건은 `references/risk-taxonomy.md`에만 두고, 검색 실패 처리를 한 곳으로 모으면서 검색이 실패해도 실제로 보낸 검색어는 `freshness.queries`에 그대로 기록하게 하고(보낸 검색어가 없을 때만 빈 목록), 참고 문서마다 읽을 시점을 표로 적었다. "MVP 범위 밖", "M2 범위" 같은 내부 용어를 뺐다. ([#19])
+- README와 `SKILL.md`(description과 원칙)에 한국어 콘텐츠·한국 공개 환경 기준임을 밝혔다. 개인정보 후보 감지는 이메일 말고는 한국 형식만 알고, 기준 시간대를 아는 지역은 KR 하나다. KR이 아닌 `--market`일 때 보고서에 한계를 남기는 스크립트 변경은 아직 하지 않았다. ([#21])
+- **지침 변경**: `SKILL.md` description 끝에 쓰지 않는 경우(남의 글·발언에서 공격할 거리를 찾는 용도, 이미지·영상·음성 파일)를 넣었다. 지금까지는 본문에만 있어 스킬이 불린 뒤에야 읽혔다. 불러야 할 요청 3개와 부르지 말아야 할 요청 3개로 Claude Code의 호출 여부를 확인한 기록은 `docs/eval/skill-trigger-2026-12-13.md`에 있다. ([#20])
+
+### 삭제
+
+- 내용 없는 자리 표시 파일 `references/historical-cases.md`를 뺐다. M3 과거 사례 DB에서 정할 것은 `docs/ROADMAP.md`로, 비슷한 과거 사례를 찾을 때의 기록 규칙(유형만 쓰고 개인을 특정하지 않음)은 `references/source-policy.md`로 옮겼다. ([#24])
 
 ## [0.1.0] - 2026-12-11
 
@@ -64,6 +72,11 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
 [#17]: https://github.com/djtutol/narak-detector-project/issues/17
+[#18]: https://github.com/djtutol/narak-detector-project/issues/18
+[#19]: https://github.com/djtutol/narak-detector-project/issues/19
+[#20]: https://github.com/djtutol/narak-detector-project/issues/20
+[#21]: https://github.com/djtutol/narak-detector-project/issues/21
 [#22]: https://github.com/djtutol/narak-detector-project/issues/22
+[#24]: https://github.com/djtutol/narak-detector-project/issues/24
 [#26]: https://github.com/djtutol/narak-detector-project/pull/26
 [#28]: https://github.com/djtutol/narak-detector-project/issues/28
