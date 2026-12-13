@@ -11,6 +11,7 @@
 - `generate_report.py`가 성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 공개 직전 재검사, 마지막 줄의 면책 문구)을 낸다. 요약에는 경로 같은 자유 입력을 넣지 않는다. `SKILL.md` 5단계는 이 요약을 고치지 말고 최종 응답에 넣게 한다. 면책 문구는 `generate_report.DISCLAIMER` 한 곳에 두고 Markdown 보고서도 같은 문장을 쓴다(보고서 내용은 그대로다). ([#17], [#26], ADR 0006)
 - Claude Code·Codex 플러그인 매니페스트(`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`)를 더했다. 저장소를 받은 폴더를 마켓플레이스로 추가해 `claude plugin install narak-detector@narak-detector`나 `codex plugin add narak-detector@narak-detector`로 설치한다. 플러그인으로 설치하면 스킬 이름은 `narak-detector:narak-detector`로 보인다. 두 매니페스트의 `version`은 `VERSION`과 같아야 하고 `tests/test_version.py`가 확인한다. 버전의 원본은 ADR 0005의 계획과 달리 계속 `VERSION`이다. 설치와 스킬 목록은 격리한 설정 폴더에서 확인했고, 에이전트가 플러그인의 스킬을 골라 실행하는 것은 확인하지 않았다. ([#13], ADR 0008)
 - `tests/test_skill_folder.py`가 스킬 폴더에 허용한 폴더와 파일만 있는지, 스킬 폴더만 복사해도 스크립트가 보고서까지 만드는지 검사한다. ([#13])
+- M2(미디어 입력)의 원칙을 ADR 0009에 적었다: 음성 인식과 장면 추출은 스킬 밖의 도구가 하고 스킬은 그 결과(시간 정보가 붙은 전사, 장면 이미지)만 받는다, 스킬은 공개 전 미디어를 클라우드 인식 서비스에 보내지 않는다, 화면을 보고 낸 지적은 수동 검토로 보내고 단독으로 공개 보류를 만들지 않는다, 단계 순서는 자막 파일 → 이미지 → 오디오 → 자막 없는 영상이다. `docs/ROADMAP.md`의 M2를 작업·인수 조건 표(#44~#49)와 단계별 미지원 안내 표로 풀어 썼다. 문서만 바뀌었고, 스킬은 여전히 이미지·영상·음성 파일을 지원하지 않는다. ([#43])
 
 ### 변경
 
@@ -116,4 +117,5 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#37]: https://github.com/djtutol/narak-detector-project/issues/37
 [#39]: https://github.com/djtutol/narak-detector-project/issues/39
 [#41]: https://github.com/djtutol/narak-detector-project/issues/41
+[#43]: https://github.com/djtutol/narak-detector-project/issues/43
 [#50]: https://github.com/djtutol/narak-detector-project/issues/50
