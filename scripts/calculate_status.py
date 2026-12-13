@@ -81,6 +81,11 @@ LIMIT_NO_SOCIAL = "시의성 및 사회적 맥락 항목을 검토하지 못했�
 LIMIT_RECHECK = "검색 시점이 공개 예정 시각보다 24시간 넘게 이르다. 공개 직전에 다시 검사해야 한다."
 LIMIT_PUBLISH_ASSUMED = "공개 예정 시각이 주어지지 않아 분석 시점을 공개 시각으로 가정했다."
 LIMIT_TZ_ASSUMED = "시간대가 없는 공개 시각을 한국 시간(KST, +09:00)으로 가정했다."
+# 지원 범위는 README와 SKILL.md의 "한국어 콘텐츠를 한국에 공개하는 경우" 문구와 같은 뜻으로 적는다(이슈 #21).
+LIMIT_MARKET_NOT_KR = (
+    "대상 지역(market)이 KR이 아니다. 개인정보 후보 감지(이메일 말고는 한국 형식만)와 맥락 조사 기준은 한국 기준이고,"
+    " 지정한 지역의 기준으로 바뀌지 않았다."
+)
 LIMIT_QUERY_VIOLATIONS = (
     "실제로 보낸 검색어 {count}개({indexes}번째)가 검색어 규칙(원문 30자 이상 복사, 개인정보 형식, 80자 초과)을"
     " 어겼다(freshness.query_violations). 미공개 원문이나 개인정보가 검색 서비스로 나갔을 수 있다."
@@ -382,6 +387,8 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
         limitations.append(LIMIT_PUBLISH_ASSUMED)
     if timing["timezone_assumed"]:
         limitations.append(LIMIT_TZ_ASSUMED)
+    if market != "KR":
+        limitations.append(LIMIT_MARKET_NOT_KR)
     limitations.append(LIMIT_COMMUNITY)
 
     # 공백·보이지 않는 문자(U+200B 등)만 있는 검색어는 검색어로 치지 않는다. 규칙 검사는 원래 문자열로 한다.

@@ -453,6 +453,22 @@ class ReportTests(unittest.TestCase):
         expected = (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
         self.assertEqual(render(report), expected)
 
+    def test_non_kr_market_limitation(self):
+        # 이슈 #21: market이 KR이 아니면 지원 범위의 한계를 보고서(JSON, Markdown)에 남긴다. KR이면 남기지 않는다.
+        from calculate_status import LIMIT_MARKET_NOT_KR
+
+        base = load_json(ROOT / "examples" / "spend-10m.draft.json")
+        extract_json, content = load_json(ROOT / EXAMPLE_EXTRACT), (ROOT / EXAMPLE_CONTENT).read_bytes()
+        for market, expected in (("US", True), ("jp", True), ("KR", False), (" kr ", False)):
+            with self.subTest(market=market):
+                report, errors = run_status({**base, "market": market}, extract_json, content)
+                self.assertEqual(errors, [])
+                self.assertEqual(LIMIT_MARKET_NOT_KR in report["limitations"], expected)
+                self.assertEqual(f"- {LIMIT_MARKET_NOT_KR}" in render(report), expected)
+                if expected:  # 다른 한계는 그대로이고 이 한계 하나만 더해진다
+                    kr, _ = run_status(base, extract_json, content)
+                    self.assertEqual([x for x in report["limitations"] if x != LIMIT_MARKET_NOT_KR], kr["limitations"])
+
     def test_insufficient_report_renders(self):
         res = run("scripts/calculate_status.py", "examples/no-search.draft.json", "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT)
         self.assertEqual(res.returncode, 0, res.stderr)
