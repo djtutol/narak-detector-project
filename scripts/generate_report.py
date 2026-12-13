@@ -5,8 +5,9 @@
 
 입력은 calculate_status.py의 출력이다. 스키마를 통과하지 못하면 종료 코드 1을 낸다.
 
-성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 재검사, 보고서 경로, 면책 문구)을
-표준 출력에 낸다. Markdown을 표준 출력으로 내면(-o 생략) 요약은 표준 오류로 낸다.
+성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 재검사, 면책 문구)을 표준 출력에 낸다.
+Markdown을 표준 출력으로 내면(-o 생략 또는 -o -) 요약은 표준 오류로 낸다(ADR 0006).
+요약은 보고서의 열거값·불리언에 따른 고정 문구와 면책 문구만으로 만든다. 경로 같은 자유 입력은 넣지 않는다.
 """
 
 from __future__ import annotations
@@ -159,15 +160,18 @@ def grade_text(report: dict) -> str:
     return "-" if report["grade"] is None else f"{report['grade']} (`{report['max_severity']}`)"
 
 
-def summary(report: dict, report_path: str, markdown_path: str) -> str:
-    """사용자에게 그대로 전할 결과 요약. 면책 문구는 상태와 관계없이 늘 마지막 줄에 들어간다."""
+def summary(report: dict) -> str:
+    """사용자에게 그대로 전할 결과 요약. 면책 문구는 상태와 관계없이 늘 마지막 줄에 들어간다.
+
+    값은 스키마 열거값(상태, 등급, 최고 심각도)과 불리언에 따른 고정 문구뿐이다. 파일 이름에 개인정보가
+    있을 수 있어 경로는 넣지 않는다(PR #26 검증 1회차). 보고서 위치는 에이전트가 따로 알린다.
+    """
     lines = [
         "나락 감지기 결과",
         f"- 상태: `{report['status']}` {STATUS_TEXT[report['status']]}",
         f"- 등급 (최고 심각도): {grade_text(report)}",
         f"- 수동 검토: {'필요' if report['manual_review']['required'] else '해당 없음'}",
         f"- 공개 직전 재검사: {'필요' if report['timing']['recheck_before_publish'] else '필요 없음'}",
-        f"- 보고서: {report_path}, {markdown_path}",
         "",
         DISCLAIMER,
     ]
@@ -236,12 +240,24 @@ def render(report: dict) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
+def _utf8_stdio() -> None:
+    """표준 입출력을 UTF-8로 고정하고, 표준 오류는 짝 없는 surrogate 같은 문자를 \\udc80처럼 적는다.
+
+    utf8_stdio()는 표준 오류를 strict로 바꿔, 그런 문자가 든 경로·인자 오류가 트레이스백과 1로 끝났다.
+    """
+    utf8_stdio()
+    try:
+        sys.stderr.reconfigure(errors="backslashreplace")
+    except (AttributeError, ValueError):
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("report", help="보고서 JSON 경로")
     parser.add_argument("-o", "--output", default="-", help="Markdown 경로(기본: 표준 출력)")
     args = parser.parse_args(argv)
-    utf8_stdio()
 
     report = load_json(args.report)
     errors = validate(report)
@@ -253,11 +269,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.output == "-":
         sys.stdout.buffer.write(data)
         sys.stdout.flush()
-        print(summary(report, args.report, "(표준 출력)"), end="", file=sys.stderr)
+        print(summary(report), end="", file=sys.stderr)
     else:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_bytes(data)
-        print(summary(report, args.report, args.output), end="")
+        print(summary(report), end="")
     return 0
 
 

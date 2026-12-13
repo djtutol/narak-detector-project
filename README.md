@@ -50,7 +50,7 @@ python scripts/calculate_status.py examples/spend-10m.draft.json --extract examp
 python scripts/generate_report.py work/report.json -o work/report.md
 ```
 
-`scripts/search_support.py`의 종료 코드는 0 성공(`check-queries`는 모두 통과), 1 `check-queries` 검색어 거절, 2 실행 오류다. 2이면 표준 오류의 첫머리로 종류를 가린다: `오류: 파일을 읽을 수 없다: <경로> (<사유>)`는 파일 없음·폴더·권한·UTF-8 아님, `usage:`는 인자 오류, 그 밖의 `오류:`는 파일 내용(JSON·날짜 형식) 오류다.
+`scripts/search_support.py`의 종료 코드는 0 성공, 1 검색어 거절, 2 실행 오류다([ADR 0006](docs/adr/0006-cli-exit-codes-and-summary.md)). 보장 범위는 `check-queries` 전체와 세 하위 명령의 입력 파일 읽기다. 1을 거절로 읽는 것은 하위 명령이 `check-queries`이고 표준 출력이 `ok: false`와 `problems`를 가진 JSON일 때뿐이다. 2이면 표준 출력은 비어 있고 표준 오류의 첫머리로 종류를 가린다: `오류: 파일을 읽을 수 없다: `로 시작하는 한 줄은 파일 없음·폴더·권한·UTF-8 아님, `usage:`는 인자 오류, 그 밖의 `오류: `로 시작하는 한 줄은 입력값이나 내용의 오류(`--publish-at` 형식, JSON 형식, 날짜 등)다. `windows`·`normalize`에서 초안의 키가 없거나 출처 JSON이 배열이 아니거나 `-o`에 쓸 수 없으면 아직 트레이스백과 1로 끝날 수 있다(이슈 #28).
 
 ## 데이터 흐름
 
