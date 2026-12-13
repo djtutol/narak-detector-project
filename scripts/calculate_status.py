@@ -19,14 +19,15 @@
     0  보고서를 썼다.
     1  초안 검증 실패. 초안·추출본의 형식(스키마), 초안 수준의 값(공개 시각, 검색 시각 등), 구조 규칙(중복 ID,
        없는 ID 참조 등), 원문 무결성이 틀렸다. 표준 오류에 "draft: "로 시작하는 줄로 이유를 쓴다. 초안을 고친다.
-    2  실행 오류. 인자("usage:"), 초안·추출본 파일을 읽을 수 없음("오류: 파일을 읽을 수 없다: "),
-       JSON 형식이 아님, -o에 쓸 수 없음("오류: 파일을 쓸 수 없다: ")은 "오류: "로 시작하는 한 줄이다.
-원문(--content)을 읽을 수 없는 것은 오류가 아니다. 경고를 쓰고 계속한다(ADR 0004).
+    2  실행 오류. 인자 오류는 "usage:"로 시작하는 여러 줄이다. 초안·추출본 파일을 읽을 수 없음
+       ("오류: 파일을 읽을 수 없다: "), JSON 형식이 아님, -o에 쓸 수 없음("오류: 파일을 쓸 수 없다: ")은
+       표준 오류 전체가 "오류: "로 시작하는 한 줄이다.
+원문(--content)을 읽을 수 없는 것은 오류가 아니다. 경고를 쓰고 계속한다(ADR 0004). 이 경고와 검색어·보류 참고는
+보고서를 쓴 뒤에만 낸다. 그래서 1이면 표준 오류의 모든 줄이 "draft: "로, 2이면 "오류: "나 "usage:"로 시작한다.
 """
 
 from __future__ import annotations
 
-import argparse
 import copy
 import sys
 from datetime import datetime
@@ -54,7 +55,7 @@ from narak_lib import (
     utf8_stdio,
     validate,
 )
-from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, error_line, read_json_file, run_guarded, write_json
+from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, ArgumentParser, error_line, read_json_file, run_guarded, write_json
 from narak_text import (
     IDENTIFIER_KINDS,
     MIN_QUOTE_CHARS,
@@ -540,7 +541,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
 
 def main(argv: list[str] | None = None) -> int:
     utf8_stdio()
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("draft", help="분석 초안 JSON 경로")
     parser.add_argument("--extract", required=True, help="extract_content.py가 만든 extract.json 경로")
     parser.add_argument("--content", required=True, help="분석한 원문 파일 경로(무결성 확인과 인용 대조에 쓴다)")
@@ -555,11 +556,12 @@ def _run(args) -> int:
         if not isinstance(value, dict) or not value:
             print(f"draft: {label}이 비어 있거나 JSON 객체가 아니다", file=sys.stderr)
             return EXIT_CHECK_FAILED
+    notes = []  # 경고·참고는 보고서를 쓴 뒤에만 낸다(실패하면 진단 줄만 남게)
     try:
         raw = Path(args.content).read_bytes()
     except (OSError, ValueError):
         raw = None
-        print("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다", file=sys.stderr)
+        notes.append("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다")
 
     report, errors = run(draft, extracted, raw)
     if errors:
@@ -567,6 +569,8 @@ def _run(args) -> int:
             print(f"draft: {error_line(e)}", file=sys.stderr)  # 오류 문구는 원문 값을 싣지 않지만 한 번 더 가린다
         return EXIT_CHECK_FAILED
     write_json(report, args.output)  # 쓰지 못하면 아래 경고·참고 없이 한 줄 오류로 끝난다
+    for note in notes:
+        print(note, file=sys.stderr)
     violations = report["freshness"].get("query_violations", [])
     if violations:
         detail = "; ".join(f"{v['index']}번째({', '.join(v['reasons'])})" for v in violations)

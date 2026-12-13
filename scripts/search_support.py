@@ -16,10 +16,11 @@
        - "오류: 파일을 읽을 수 없다: "로 시작하는 한 줄: 파일이 없거나, 폴더이거나, 권한이 없거나,
          UTF-8이 아니다. 세 하위 명령의 입력 파일(--content, --draft, 출처 JSON)에 같다.
        - "오류: 파일을 쓸 수 없다: "로 시작하는 한 줄: normalize -o에 쓸 수 없다(폴더, 권한 등).
-       - "usage:"로 시작: 인자가 잘못됐다(argparse).
+       - "usage:"로 시작하는 여러 줄: 인자가 잘못됐다(argparse의 사용법과 error 줄).
        - 그 밖의 "오류: "로 시작하는 한 줄: 입력값이나 내용이 잘못됐다(--publish-at 형식, JSON 형식, 날짜,
          초안에 market·timing.publish_at이 없음, 출처 JSON이 배열이 아님 등).
-    "오류: " 줄은 개인정보 후보를 통일 표기로 가리고, 줄바꿈 문자를 \\n처럼 이스케이프해 한 줄로 유지한다.
+    "오류: " 줄과 argparse의 error 줄은 개인정보 후보(이메일, 전화번호 등)를 통일 표기로 가리고, 줄바꿈 문자를 \\n처럼
+    이스케이프해 한 줄로 유지한다. 그 밖의 입력값(잘못된 시각 문자열 등)은 오류 줄에 실릴 수 있다.
 
 check-queries는 검색어 목록 앞에 --를 넣는다. 없으면 "--help"처럼 -로 시작하는 검색어를 argparse가 옵션으로
 읽어 검사하지 않고 도움말과 0으로 끝난다. 통과는 0이고 표준 출력이 위 JSON일 때뿐이다.
@@ -32,7 +33,6 @@ check-queries는 검색어 목록 앞에 --를 넣는다. 없으면 "--help"처�
 
 from __future__ import annotations
 
-import argparse
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -51,6 +51,7 @@ from narak_lib import (
     utf8_stdio,
 )
 from narak_cli import (
+    ArgumentParser,
     EXIT_CHECK_FAILED,
     EXIT_ERROR,
     EXIT_OK,
@@ -194,7 +195,7 @@ def resolve_target(args, now: datetime) -> tuple[datetime, str]:
 
 def main(argv: list[str] | None = None) -> int:
     utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     def target_args(p):

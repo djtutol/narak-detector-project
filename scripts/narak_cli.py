@@ -4,23 +4,28 @@
     0  성공.
     1  그 스크립트가 맡은 검사에서 걸림. search_support.py check-queries의 검색어 거절,
        calculate_status.py의 초안 검증 실패("draft: "), generate_report.py의 보고서 스키마 실패("schema: ")뿐이다.
-    2  실행 오류. 인자(argparse의 "usage:"), 파일 읽기·쓰기, JSON 형식, 입력값.
-       표준 오류는 "오류: "로 시작하는 한 줄이다. 첫머리로 종류를 가린다:
-       "오류: 파일을 읽을 수 없다: ", "오류: 파일을 쓸 수 없다: ", 그 밖의 "오류: ".
+    2  실행 오류. 표준 출력에는 아무것도 쓰지 않는다(표준 출력에 쓰다가 실패하면 이미 넘어간 바이트는 되돌릴 수 없다).
+       - 인자 오류: argparse가 "usage:"로 시작하는 사용법과 "<prog>: error: " 줄을 쓴다(여러 줄).
+       - 그 밖: 표준 오류 전체가 "오류: "로 시작하는 한 줄이다. 첫머리로 종류를 가린다:
+         "오류: 파일을 읽을 수 없다: ", "오류: 파일을 쓸 수 없다: ", 그 밖의 "오류: ".
 
-오류 줄은 개인정보 후보를 통일 표기로 가리고(narak_text.mask_pii), 줄바꿈 문자를 이스케이프해 한 줄로 쓴다.
-입력 파일의 내용은 싣지 않는다. 예상하지 못한 예외도 트레이스백 대신 예외 이름과 위치만 적고 2로 끝낸다.
+"오류: " 줄, argparse의 "error: " 줄, calculate_status의 "draft: ", generate_report의 "schema: " 진단은 개인정보
+후보(이메일, 전화번호, 주민등록번호, 호칭이 붙은 이름)를 통일 표기로 가리고(narak_text.mask_pii) 줄바꿈 문자를
+이스케이프한다. 가림은 개인정보 후보에만 적용된다. 그 밖의 입력값(잘못된 시각 문자열, 허용값 밖의 값 등)은
+진단에 실릴 수 있다. JSON 형식 오류는 위치(행, 열)만 적는다. 예상하지 못한 예외는 트레이스백 대신 예외 이름과
+위치만 적고 2로 끝낸다. 사용자 중단(Ctrl+C)은 받지 않는다.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import sys
 import traceback
 from pathlib import Path
 from typing import Callable
 
-from narak_lib import dump_json
 from narak_text import mask_pii
 
 EXIT_OK = 0
@@ -108,12 +113,66 @@ def check_output_path(path) -> None:
         raise FileWriteError(path, "폴더다")
 
 
-def write_json(data, path) -> None:
-    """JSON을 파일(상위 폴더를 만든다) 또는 표준 출력("-", None)에 쓴다. 쓸 수 없으면 FileWriteError."""
+def is_stdout(path) -> bool:
+    return path is None or str(path) == "-"
+
+
+def json_bytes(data) -> bytes:
+    return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def write_stdout(data: bytes) -> None:
+    """표준 출력에 쓰고 비운다. 실패하면(파이프 끊김 등) FileWriteError("-").
+
+    실패한 뒤에는 표준 출력을 os.devnull로 돌려, 종료할 때 같은 스트림을 다시 비우다 나는 오류를 막는다.
+    이미 파이프로 넘어간 바이트는 되돌릴 수 없다.
+    """
     try:
-        dump_json(data, path)
+        sys.stdout.buffer.write(data)
+        sys.stdout.flush()
     except (OSError, ValueError) as e:
-        raise FileWriteError(path, _os_reason(path, e)) from e
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except (OSError, ValueError, AttributeError):
+            pass
+        raise FileWriteError("-", getattr(e, "strerror", None) or type(e).__name__) from e
+
+
+def write_output(path, data: bytes) -> None:
+    """파일(상위 폴더를 만든다) 또는 표준 출력("-", None)에 쓴다. 쓸 수 없으면 FileWriteError."""
+    if is_stdout(path):
+        write_stdout(data)
+    else:
+        write_bytes_file(path, data)
+
+
+def write_json(data, path) -> None:
+    """JSON을 파일 또는 표준 출력("-", None)에 쓴다. 쓸 수 없으면 FileWriteError."""
+    write_output(path, json_bytes(data))
+
+
+def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
+    """출력 여러 개를 쓴다. 각 항목은 (옵션 이름, 경로, 내용)이다.
+
+    표준 출력은 하나만 받고, 같은 파일을 두 번 받지 않는다(CliError). 이미 있는 폴더는 아무것도 쓰기 전에 거절한다.
+    파일을 모두 쓴 뒤에 표준 출력을 쓴다. 그래서 파일 하나라도 쓰지 못하면 표준 출력은 비어 있다
+    (먼저 쓴 파일은 남을 수 있다).
+    """
+    to_stdout = [name for name, path, _ in outputs if is_stdout(path)]
+    if len(to_stdout) > 1:
+        raise CliError(f"{'와 '.join(to_stdout)}을 둘 다 표준 출력(-)으로 쓸 수 없다. 하나는 파일 경로를 준다")
+    seen = {}
+    for name, path, _ in outputs:
+        if is_stdout(path):
+            continue
+        check_output_path(path)
+        key = os.path.normcase(os.path.abspath(path))
+        if key in seen:
+            raise CliError(f"{seen[key]}와 {name}이 같은 파일이다: {path}")
+        seen[key] = name
+    for _, path, data in sorted(outputs, key=lambda o: is_stdout(o[1])):
+        write_output(path, data)
 
 
 def write_bytes_file(path, data: bytes) -> None:
@@ -141,5 +200,13 @@ def run_guarded(body: Callable[[], int]) -> int:
     except Exception as e:  # noqa: BLE001 - 종료 코드 1을 검사 결과에만 쓰려고 모두 받는다
         frames = traceback.extract_tb(e.__traceback__)
         where = f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
-        print_error(f"처리하지 못한 오류: {type(e).__name__}{where}. 입력 파일의 구조를 확인한다")
+        print_error(f"처리하지 못한 오류: {type(e).__name__}{where}")
         return EXIT_ERROR
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    """인자 오류의 "error: " 줄도 개인정보 후보를 가리고 한 줄로 쓰는 argparse 파서(하위 명령 파서에도 이어진다)."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_ERROR, f"{self.prog}: error: {error_line(message)}\n")

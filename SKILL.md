@@ -10,7 +10,7 @@ argument-hint: "<파일 경로> [--publish-at ISO-8601] [--market KR] [--platfor
 
 이 파일이 있는 폴더를 `SKILL_DIR`이라 한다. 명령은 사용자의 작업 디렉터리에서 실행하고 스크립트는 `SKILL_DIR/scripts/`로 부른다(Python 3.10+, 표준 라이브러리만, Windows에서는 `python3` 대신 `python`).
 
-스크립트의 종료 코드는 모두 같다. 0은 성공, 1은 그 스크립트가 맡은 검사에서 걸림(`check-queries`의 검색어 거절, `calculate_status.py`의 초안 검증 실패, `generate_report.py`의 보고서 형식 오류), 2는 실행 오류다. 2이면 표준 출력은 비어 있고 표준 오류가 `usage:`(인자 오류) 또는 `오류: `로 시작하는 한 줄이다. 그 줄을 보고 경로·인자나 입력 파일을 고쳐 다시 실행한다.
+스크립트의 종료 코드는 모두 같다. 0은 성공, 1은 그 스크립트가 맡은 검사에서 걸림(`check-queries`의 검색어 거절, `calculate_status.py`의 초안 검증 실패, `generate_report.py`의 보고서 형식 오류), 2는 실행 오류다. 2이면 표준 출력은 비어 있고, 표준 오류는 `usage:`로 시작하는 사용법과 `error:` 줄(인자 오류)이거나 `오류: `로 시작하는 한 줄이다. 그 줄을 보고 경로·인자나 입력 파일을 고쳐 다시 실행한다.
 
 ## 원칙
 
