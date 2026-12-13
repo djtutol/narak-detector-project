@@ -18,6 +18,14 @@
 - **동작 변경**: `search_support.py normalize`는 출처 JSON이 배열이 아니면(`{}`, `{"a": 42}` 포함) 빈 결과나 제외 목록으로 성공하지 않고 종료 코드 2로 끝난다. ([#28])
 - `extract_content.py`의 오류 문구가 다른 스크립트와 같은 첫머리로 바뀌었다(`입력 파일이 없다: `, `추출 실패: `, `공개 시각 오류: ` → `오류: 파일을 읽을 수 없다: `, `오류: 공개 시각(--publish-at)을 읽을 수 없다: ` 등). 이 경우의 종료 코드는 이전에도 2였다. `-o`나 `--draft-out`에 이미 있는 폴더를 주면 아무것도 쓰기 전에 끝난다. 파일 출력을 모두 쓴 뒤에 표준 출력을 쓰므로, 한 출력이 표준 출력이고 다른 파일을 쓰지 못하면 표준 출력은 비어 있다(이전에는 JSON을 표준 출력에 쓴 뒤 실패할 수 있었다). **동작 변경**: 두 출력이 둘 다 표준 출력이거나(`--draft-out -`만 준 경우) 같은 파일이면 종료 코드 2로 거절한다. 이전에는 JSON 두 개를 이어 쓰거나 한쪽을 덮어쓰고 0으로 끝났다. 한글이 든 인자 오류도 UTF-8로 나온다. ([#28])
 - `SKILL.md` 2단계의 `check-queries` 예시가 검색어 목록 앞에 `--`를 넣는다. 없으면 `--help`처럼 `-`로 시작하는 검색어를 argparse가 옵션으로 읽어, 검사하지 않고 도움말과 종료 코드 0으로 끝났다. 통과 조건을 "종료 코드 0이고 표준 출력이 `{"ok": true, "problems": []}`"로 적었다. ([#30])
+- README와 ROADMAP의 옛 내용을 고쳤다. 보고서 스키마 버전은 손으로 적지 않고 스키마 파일의 `schema_version`을 가리킨다. Codex 설치 위치는 2026-12-09 E2E에서 확인한 프로젝트의 `.agents/skills/narak-detector`로 고치고 실행 확인 사실을 적었다. ADR 목록은 `docs/adr/` 폴더 링크로 바꿨다. ROADMAP의 호출 확인과 E2E 상태도 그 기록에 맞췄다. ([#18])
+- **지침 변경**: `SKILL.md`의 중복과 어긋난 지시를 정리했다. 작업 폴더 이름은 입력 파일 이름에서 마지막 확장자를 뺀 것으로 정했다(`spend-10m.md` → `narak-reports/spend-10m/`). 근거 유형 셋 중 어느 것에도 연결할 수 없는 후보는 초안에 넣지 않고, 연결했지만 계산 단계가 근거 부족으로 보류한 지적은 고칠 수 없으면 지우지 말고 보류된 채로 알린다. 근거 유형의 자세한 조건은 `references/risk-taxonomy.md`에만 두고, 검색 실패 처리를 한 곳으로 모으면서 검색이 실패해도 실제로 보낸 검색어는 `freshness.queries`에 그대로 기록하게 하고(보낸 검색어가 없을 때만 빈 목록), 참고 문서마다 읽을 시점을 표로 적었다. "MVP 범위 밖", "M2 범위" 같은 내부 용어를 뺐다. ([#19])
+- README와 `SKILL.md`(description과 원칙)에 한국어 콘텐츠·한국 공개 환경 기준임을 밝혔다. 개인정보 후보 감지는 이메일 말고는 한국 형식만 알고, 기준 시간대를 아는 지역은 KR 하나다. KR이 아닌 `--market`일 때 보고서에 한계를 남기는 스크립트 변경은 아직 하지 않았다. ([#21])
+- **지침 변경**: `SKILL.md` description 끝에 쓰지 않는 경우(남의 글·발언에서 공격할 거리를 찾는 용도, 이미지·영상·음성 파일)를 넣었다. 지금까지는 본문에만 있어 스킬이 불린 뒤에야 읽혔다. 불러야 할 요청 3개와 부르지 말아야 할 요청 3개로 Claude Code의 호출 여부를 확인한 기록은 `docs/eval/skill-trigger-2026-12-13.md`에 있다. ([#20])
+
+### 삭제
+
+- 내용 없는 자리 표시 파일 `references/historical-cases.md`를 뺐다. M3 과거 사례 DB에서 정할 것은 `docs/ROADMAP.md`로, 비슷한 과거 사례를 찾을 때의 기록 규칙(유형만 쓰고 개인을 특정하지 않음)은 `references/source-policy.md`로 옮겼다. ([#24])
 
 ## [0.1.0] - 2026-12-11
 
@@ -68,7 +76,12 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
 [#17]: https://github.com/djtutol/narak-detector-project/issues/17
+[#18]: https://github.com/djtutol/narak-detector-project/issues/18
+[#19]: https://github.com/djtutol/narak-detector-project/issues/19
+[#20]: https://github.com/djtutol/narak-detector-project/issues/20
+[#21]: https://github.com/djtutol/narak-detector-project/issues/21
 [#22]: https://github.com/djtutol/narak-detector-project/issues/22
+[#24]: https://github.com/djtutol/narak-detector-project/issues/24
 [#26]: https://github.com/djtutol/narak-detector-project/pull/26
 [#28]: https://github.com/djtutol/narak-detector-project/issues/28
 [#30]: https://github.com/djtutol/narak-detector-project/issues/30
