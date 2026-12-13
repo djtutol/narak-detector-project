@@ -408,6 +408,16 @@ class ExamplePipelineTests(unittest.TestCase):
                     skeleton = load_json(out / "draft.json")
                     self.assertEqual(skeleton["input"]["kind"], "subtitle")
 
+    def test_examples_with_jsonschema_if_available(self):
+        try:
+            import jsonschema
+        except ImportError:
+            self.skipTest("jsonschema 미설치(CI에서 실행)")
+        from narak_lib import load_schema
+        for name in self.CASES:
+            for kind in ("draft", "report"):
+                jsonschema.validate(load_json(EXAMPLES / f"{name}.{kind}.json"), load_schema())
+
     def test_examples_are_synthetic(self):
         for name in self.CASES:
             self.assertTrue(any("[합성 예시]" in x for x in load_json(EXAMPLES / f"{name}.draft.json")["limitations"]))
