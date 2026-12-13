@@ -34,7 +34,16 @@ from narak_cli import (
     run_guarded,
     write_output,
 )
-from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, utf8_stdio, validate
+from narak_lib import (
+    DIMENSION_LABELS,
+    LEVEL_LABELS,
+    ROOT,
+    duration_text,
+    instant_text,
+    span_text,
+    utf8_stdio,
+    validate,
+)
 from narak_text import URL_MASK
 
 TEMPLATE_PATH = ROOT / "templates" / "report.md"
@@ -83,14 +92,103 @@ PROPERTY_TEXT = {
 }
 
 
+INPUT_KIND_TEXT = {
+    "text": "텍스트",
+    "subtitle": "자막",
+    "transcript": "전사(다른 도구가 음성·영상에서 만든 문서)",
+    "image": "이미지 속 글자를 옮긴 문서",
+}
+MEDIA_KIND_TEXT = {"audio": "음성", "video": "영상", "image": "이미지"}
+
+
 def cell(text) -> str:
     return str(text if text not in (None, "") else "-").replace("|", "\\|").replace("\n", " ")
 
 
-def location_text(loc: dict) -> str:
+def code(text: str) -> str:
+    """사람이 적은 경로를 인라인 코드로 보인다. 백틱은 작은따옴표로 바꾼다."""
+    return f"`{text.replace('`', chr(39))}`"
+
+
+def media_index(report: dict) -> dict:
+    return {m["id"]: m for m in report["input"].get("media", [])}
+
+
+def region_text(region: dict) -> str:
+    return f"영역 x {region['x']}, y {region['y']}, {region['width']}x{region['height']}px"
+
+
+def location_text(loc: dict, media: dict | None = None) -> str:
+    """위치 표시. 줄은 line N(-M), 시간은 mm:ss(한 시간 이상이면 h:mm:ss), 이미지는 파일과 영역(ADR 0010)."""
+    kind = loc.get("kind", "lines")
+    if kind == "time_range":
+        return span_text(loc["start_ms"], loc["end_ms"])
+    if kind in ("frame", "image_region"):
+        image = (media or {}).get(loc["image_id"], {})
+        parts = [f"{loc['image_id']} {code(image['path'])}" if "path" in image else loc["image_id"]]
+        if kind == "frame" and "at_ms" in image:
+            parts.insert(0, f"장면 {instant_text(image['at_ms'])}")
+        elif kind == "image_region":
+            parts.insert(0, "이미지")
+        if "region" in loc:
+            parts.append(region_text(loc["region"]))
+        return " ".join(parts)
     if loc["line_start"] == loc["line_end"]:
         return f"line {loc['line_start']}"
     return f"line {loc['line_start']}-{loc['line_end']}"
+
+
+def render_input(report: dict) -> str:
+    """미디어 입력 형식(input.kind·derived_from·media, coverage)이 있을 때만 쓰는 절. 텍스트 입력에서는 빈 문자열이다."""
+    inp, coverage = report["input"], report.get("coverage")
+    kind = inp.get("kind", "text")
+    if kind == "text" and not inp.get("derived_from") and not inp.get("media") and coverage is None:
+        return ""
+    lines = [
+        "## 입력과 검토 범위",
+        "",
+        f"- 입력 종류: {INPUT_KIND_TEXT[kind]}",
+        f"- 인용 대조 기준 문서: {code(inp['path'])} ({inp['line_count']}줄, sha256 `{inp['sha256'][:12]}…`)",
+    ]
+    derived = inp.get("derived_from")
+    if derived:
+        tool = derived["tool"] + (f" {derived['tool_version']}" if derived["tool_version"] else " (버전 미기록)")
+        if derived["model"]:
+            model = derived["model"] + (f" {derived['model_version']}" if derived["model_version"] else " (버전 미기록)")
+        else:
+            model = "없음"
+        lines += [
+            f"- 기준 문서를 만든 도구: {tool} / 모델: {model} / 만든 시각: {derived['created_at']}",
+            f"- 원본 미디어: {', '.join(derived['media_ids'])}",
+            "- 파생 문서 해시: 도구가 만들 때 기록한 값이 기준 문서의 해시와 같다(계산 단계가 대조)."
+            " 문서가 원본 미디어와 맞는지는 대조하지 않았다.",
+        ]
+    media = inp.get("media", [])
+    if media:
+        lines.append("- 미디어 파일(해시와 크기는 초안에 적힌 값이며 계산 단계가 파일과 대조하지 않았다):")
+        for m in media:
+            item = f"  - {m['id']} {MEDIA_KIND_TEXT[m['kind']]} {code(m['path'])} (sha256 `{m['sha256'][:12]}…`"
+            if m["kind"] == "image":
+                item += f", {m['width']}x{m['height']}px"
+            if "source_id" in m:
+                item += f", {m['source_id']}의 {instant_text(m['at_ms'])} 장면"
+            lines.append(item + ")")
+    if coverage is not None:
+        if "duration_ms" in coverage:
+            reviewed = ", ".join(span_text(r["start_ms"], r["end_ms"]) for r in coverage["reviewed_ranges"]) or "없음"
+            unreviewed = ", ".join(span_text(r["start_ms"], r["end_ms"]) for r in coverage.get("unreviewed_ranges", []))
+            lines += [
+                f"- 전체 길이: {duration_text(coverage['duration_ms'])}",
+                f"- 본 구간: {reviewed}",
+                f"- 보지 않은 구간: {unreviewed or '없음'}",
+            ]
+        if "scenes_total" in coverage:
+            lines.append(f"- 본 장면: {coverage['scenes_reviewed']} / {coverage['scenes_total']}")
+        if coverage.get("complete") is False:
+            lines.append("- 검토 범위: **일부만 검토했다.** 보지 않은 부분의 위험은 판정에 없어 `no_material_risk_found`를 내지 않는다.")
+        elif coverage.get("complete"):
+            lines.append("- 검토 범위: 적힌 범위 전체를 검토했다(본 구간과 장면 수는 초안에 적힌 값이다).")
+    return "\n".join(lines)
 
 
 def render_timing(report: dict) -> str:
@@ -102,7 +200,8 @@ def render_timing(report: dict) -> str:
         lines[0] += " (시간대 미지정, KST로 가정)"
     related = [f for f in report["findings"] if f["id"] in t["related_finding_ids"]]
     if related:
-        lines.append("- 공개 시점과 겹치는 사건: " + ", ".join(f"{f['id']} ({location_text(f['location'])})" for f in related))
+        media = media_index(report)
+        lines.append("- 공개 시점과 겹치는 사건: " + ", ".join(f"{f['id']} ({location_text(f['location'], media)})" for f in related))
     else:
         lines.append("- 공개 시점과 겹치는 사건: 현재 검토 범위에서 찾지 못함")
     lines.append(f"- 시점 조정 제안: {t['suggestion'] or '없음'}")
@@ -111,7 +210,7 @@ def render_timing(report: dict) -> str:
     return "\n".join(lines)
 
 
-def render_findings(findings: list[dict]) -> str:
+def render_findings(findings: list[dict], media: dict | None = None) -> str:
     if not findings:
         return "현재 검토 범위에서 기록한 발견 사항이 없습니다."
     parts = []
@@ -122,7 +221,7 @@ def render_findings(findings: list[dict]) -> str:
         lines = [
             f"### {f['id']} · {DIMENSION_LABELS[f['category']]} · 심각도 {severity} · 신뢰도 {f['confidence']}",
             "",
-            f"- 위치: {location_text(f['location'])}",
+            f"- 위치: {location_text(f['location'], media)}",
             f"- 원문: \"{f['excerpt']}\"",
             f"- 근거 유형: {BASIS_TEXT[basis['type']]}",
         ]
@@ -160,13 +259,13 @@ def render_findings(findings: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def render_withheld(withheld: list[dict]) -> str:
+def render_withheld(withheld: list[dict], media: dict | None = None) -> str:
     if not withheld:
         return ""
     lines = ["### 근거 부족으로 판정에서 뺀 지적", ""]
     for w in withheld:
         lines.append(
-            f"- {w['id']} · {DIMENSION_LABELS[w['category']]} · 심각도 {w['severity']} · {location_text(w['location'])}: "
+            f"- {w['id']} · {DIMENSION_LABELS[w['category']]} · 심각도 {w['severity']} · {location_text(w['location'], media)}: "
             + "; ".join(w["reasons"])
         )
     return "\n".join(lines)
@@ -188,9 +287,10 @@ def summary(report: dict) -> str:
         f"- 등급 (최고 심각도): {grade_text(report)}",
         f"- 수동 검토: {'필요' if report['manual_review']['required'] else '해당 없음'}",
         f"- 공개 직전 재검사: {'필요' if report['timing']['recheck_before_publish'] else '필요 없음'}",
-        "",
-        DISCLAIMER,
     ]
+    if report.get("coverage") is not None:  # 미디어 입력 형식에만 있다(ADR 0010). 텍스트 입력의 요약은 그대로다
+        lines.append(f"- 검토 범위: {'전체' if report['coverage'].get('complete') else '일부만(보지 않은 구간이나 장면이 있다)'}")
+    lines += ["", DISCLAIMER]
     return "\n".join(lines) + "\n"
 
 
@@ -245,10 +345,12 @@ def render(report: dict) -> str:
         audience=report["audience"] or "미지정",
         freshness_text=freshness_text,
         timing_section=render_timing(report),
+        input_section=render_input(report),
         manual_review_section=manual_section,
         dimension_rows="\n".join(rows),
         findings_section="\n\n".join(
-            x for x in (render_findings(report["findings"]), render_withheld(report.get("withheld_findings", []))) if x
+            x for x in (render_findings(report["findings"], media_index(report)),
+                        render_withheld(report.get("withheld_findings", []), media_index(report))) if x
         ),
         perspectives_section=persp,
         limitations_section=lim,

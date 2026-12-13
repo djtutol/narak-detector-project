@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
   "title": "Narak Detector report",
-  "description": "나락 감지기 분석 결과(schema_version 0.6). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
+  "description": "나락 감지기 분석 결과(schema_version 0.7). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.6"
+      "const": "0.7"
     },
     "status": {
       "type": "string",
@@ -152,8 +152,54 @@
         "sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text",
+            "subtitle",
+            "transcript",
+            "image"
+          ],
+          "description": "기준 문서의 종류. text(글 자체, 기본), subtitle(자막), transcript(다른 도구가 음성·영상에서 만든 전사), image(이미지 속 글자를 옮긴 문서). transcript와 image이면 derived_from이 있어야 한다."
+        },
+        "derived_from": {
+          "$ref": "#/$defs/derived_from"
+        },
+        "media": {
+          "type": "array",
+          "description": "검토에 쓴 미디어 파일(원본 미디어와 장면 이미지). 해시와 크기는 초안에 적힌 값이고 계산 단계는 파일을 읽지 않는다. id는 겹치지 않아야 한다.",
+          "items": {
+            "$ref": "#/$defs/media_file"
+          }
         }
-      }
+      },
+      "description": "인용 대조의 기준 문서. 계산 단계가 원문(--content)으로 다시 읽어 대조하는 텍스트 파일이다. kind가 없으면 text다. kind, derived_from, media는 schema_version 0.7에서 더했고 텍스트 입력에서는 쓰지 않는다.",
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "transcript",
+                  "image"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "derived_from"
+            ]
+          }
+        }
+      ]
+    },
+    "coverage": {
+      "$ref": "#/$defs/coverage"
     },
     "freshness": {
       "type": "object",
@@ -469,6 +515,58 @@
       }
     },
     "location": {
+      "description": "발견 사항의 위치. kind가 없거나 lines이면 기준 문서의 줄(line_start, line_end), time_range이면 원본 미디어의 시간 구간(start_ms, end_ms, 밀리초), frame이면 영상에서 뽑은 장면 이미지(image_id, 시각은 그 이미지의 at_ms)와 선택 영역(region), image_region이면 이미지(image_id)의 영역(region)이다. 계산 단계가 범위를 검사한다(scripts/calculate_status.py check_rules).",
+      "if": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "const": "time_range"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/location_time_range"
+      },
+      "else": {
+        "if": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "frame"
+            }
+          }
+        },
+        "then": {
+          "$ref": "#/$defs/location_frame"
+        },
+        "else": {
+          "if": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "image_region"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/location_image_region"
+          },
+          "else": {
+            "$ref": "#/$defs/location_lines"
+          }
+        }
+      }
+    },
+    "location_lines": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -476,6 +574,10 @@
         "line_end"
       ],
       "properties": {
+        "kind": {
+          "type": "string",
+          "const": "lines"
+        },
         "line_start": {
           "type": "integer",
           "minimum": 1
@@ -484,7 +586,406 @@
           "type": "integer",
           "minimum": 1
         }
+      },
+      "description": "기준 문서의 줄 위치(schema_version 0.6까지의 형식 그대로). kind는 생략한다."
+    },
+    "location_time_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "start_ms",
+        "end_ms"
+      ],
+      "description": "원본 미디어의 시간 구간(밀리초, 0부터). start_ms < end_ms. input.kind가 subtitle이나 transcript일 때만 쓴다. coverage.duration_ms가 있으면 end_ms는 그 이하다.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "time_range"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
+    },
+    "location_frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "image_id"
+      ],
+      "description": "영상에서 뽑은 장면 이미지. image_id는 input.media의 이미지(source_id와 at_ms가 있는 것)를 가리킨다. 프레임 시각은 그 이미지의 at_ms다. region은 선택이다.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "frame"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^M[0-9]{3}$"
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        }
+      }
+    },
+    "location_image_region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "image_id",
+        "region"
+      ],
+      "description": "이미지의 영역. image_id는 input.media의 이미지를 가리킨다.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "image_region"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^M[0-9]{3}$"
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        }
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "description": "이미지 안의 사각형 영역(픽셀, 왼쪽 위가 0,0). x+width와 y+height는 이미지의 width, height 이하여야 한다.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "time_span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "description": "시간 구간(밀리초). start_ms < end_ms.",
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "media_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "path",
+        "sha256"
+      ],
+      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^M[0-9]{3}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "audio",
+            "video",
+            "image"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^M[0-9]{3}$"
+        },
+        "at_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "image"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "width",
+              "height"
+            ]
+          },
+          "else": {
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "width"
+                  ]
+                },
+                "description": "width는 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "height"
+                  ]
+                },
+                "description": "height는 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "source_id"
+                  ]
+                },
+                "description": "source_id는 장면 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "at_ms"
+                  ]
+                },
+                "description": "at_ms는 장면 이미지에만 쓴다"
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source_id"
+            ]
+          },
+          "then": {
+            "required": [
+              "at_ms"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "at_ms"
+            ]
+          },
+          "then": {
+            "required": [
+              "source_id"
+            ]
+          }
+        }
+      ]
+    },
+    "derived_from": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_ids",
+        "document_sha256",
+        "tool",
+        "tool_version",
+        "model",
+        "model_version",
+        "created_at"
+      ],
+      "description": "기준 문서가 다른 도구가 미디어에서 만든 파생 문서일 때의 출처. 계산 단계는 document_sha256이 기준 문서(input.sha256, 원문 --content)의 해시와 같은지 확인하고 다르면 실패한다. 원본 미디어의 해시(input.media)와 도구·모델 기록은 대조하지 않는다. 도구·모델·버전은 사람용 문자열로 보고서에서 개인정보 후보가 가려진다.",
+      "properties": {
+        "media_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^M[0-9]{3}$"
+          },
+          "description": "원본 미디어(input.media의 id)."
+        },
+        "document_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "도구가 만들었을 때의 파생 문서 해시(원문 바이트의 SHA-256, input.sha256과 같은 방식)."
+        },
+        "tool": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "tool_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "모델이 없는 도구면 null."
+        },
+        "model_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "검토 범위(schema_version 0.7). 시간 범위(duration_ms와 reviewed_ranges)와 장면 수(scenes_total과 scenes_reviewed) 중 하나 이상을 적는다. 계산 단계가 보지 않은 구간(unreviewed_ranges)과 범위가 전체인지(complete)를 채운다. 본 구간의 합이 0부터 duration_ms까지를 다 덮지 못하거나 scenes_reviewed가 scenes_total보다 작으면 complete는 false이고, 그때 상태는 no_material_risk_found가 되지 않는다(insufficient_evidence).",
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "원본 미디어의 전체 길이(밀리초)."
+        },
+        "reviewed_ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/time_span"
+          },
+          "description": "검토한 시간 구간. 겹쳐도 된다."
+        },
+        "scenes_total": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "장면 수(영상에서 찾은 장면, 또는 이미지 입력의 이미지 수)."
+        },
+        "scenes_reviewed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "검토한 장면 수."
+        },
+        "unreviewed_ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/time_span"
+          },
+          "description": "calculate_status.py가 채운다. 0부터 duration_ms까지 중 reviewed_ranges가 덮지 않은 구간."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "calculate_status.py가 채운다."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "duration_ms"
+            ]
+          },
+          "then": {
+            "required": [
+              "reviewed_ranges"
+            ]
+          },
+          "else": {
+            "required": [
+              "scenes_total"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "reviewed_ranges"
+            ]
+          },
+          "then": {
+            "required": [
+              "duration_ms"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "scenes_total"
+            ]
+          },
+          "then": {
+            "required": [
+              "scenes_reviewed"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "scenes_reviewed"
+            ]
+          },
+          "then": {
+            "required": [
+              "scenes_total"
+            ]
+          }
+        }
+      ]
     },
     "basis": {
       "type": "object",
