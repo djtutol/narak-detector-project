@@ -191,54 +191,80 @@ def _apply(text: str, spans: list[Span]) -> str:
     return "".join(out)
 
 
-def finish_mask(text: str, spans: list[Span], names: tuple[str, ...] = ()) -> tuple[str, list[Span]]:
-    """출력용 가림: (가린 글, 이름 치환 뒤에 새로 찾은 후보의 원문 구간).
+def _free_chars(used: set[str], count: int) -> list[str]:
+    """글과 이름에 없는 사용자 정의 영역 글자 count개. finish_mask가 통일 표기 자리를 잠시 한 글자로 둘 때 쓴다."""
+    out = []
+    for lo, hi in ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD)):
+        for cp in range(lo, hi + 1):
+            if chr(cp) not in used:
+                out.append(chr(cp))
+                if len(out) == count:
+                    return out
+    raise ValueError("빈 사용자 정의 영역 글자가 모자란다")
 
-    spans(settle을 거친 구간)를 통일 표기로 바꾸고, 원문에서 찾은 이름(names)을 남은 자리에서도 바꾼다. 이름을 바꾸면 그 앞뒤
-    글자가 `[`, `]`가 되어 새 이름 후보가 생길 수 있다(`김별씨 김별김봄씨`의 `김봄`, `김가상 씨김별`의 `김가상`. 이슈 #61의 2번).
-    그래서 이름을 바꾼 글에 settled_spans를 한 번 더 돌려 나온 구간도 가린다. 이름 치환은 한글만 바꾸므로 이렇게 새로 나오는
-    것은 이름 후보뿐이고, 그 구간으로 가린 뒤에는 settle의 조건대로 통일 표기 밖에 후보가 없다(이름 치환까지 마친 출력 기준).
-    새 구간은 통일 표기 밖의 글자라 원문의 글자와 하나씩 맞는다. 그 원문 위치를 돌려주어 인용 대조(quote_spans,
-    narak_subtitle.cue_quote_text)가 가린 출력과 같은 구간을 쓰게 한다. 원문 위치를 정하지 못하면(이름이 통일 표기와 겹치는
-    경우 등) 출력만 가리고 구간은 돌려주지 않는다.
+
+def finish_mask(text: str, spans: list[Span], names: tuple[str, ...] = (),
+                locate: bool = False) -> tuple[str, list[Span]]:
+    """출력용 가림: (가린 글, 이름 치환 뒤에 새로 찾은 후보의 원문 구간. locate가 거짓이면 빈 목록).
+
+    spans(settle을 거친 구간)를 통일 표기로 바꾸고, 원문에서 찾은 이름(names)을 남은 원문 조각에서 바꾼다. 가림이 넣은 통일
+    표기의 글자는 이름 치환이 바꾸지 않는다(이름이 `이메일`이어도 `[이메일]`은 남는다. PR #62 검증 1회차의 2번). 그래서 이름을
+    바꾸는 동안 가림이 넣은 자리와 바꾼 이름의 자리를 원문과 이름에 없는 한 글자(_free_chars)로 둔다. 이름은 한글만이고 그
+    글자를 포함하지 않으므로, 원문 조각에서의 치환 결과는 이전(가린 글 전체에 str.replace)과 같다. 원문에 사용자가 직접 쓴
+    `[이메일]` 같은 글자는 원문 조각이라 이전처럼 바꾼다.
+    이름을 바꾸면 그 앞뒤 글자가 `[`, `]`가 되어 새 이름 후보가 생길 수 있다(`김별씨 김별김봄씨`의 `김봄`, `김가상 씨김별`의
+    `김가상`. 이슈 #61의 2번). 그래서 이름을 바꾼 글에 settled_spans를 한 번 더 돌려 나온 구간도 가린다. 이름 치환은 한글만
+    바꾸므로 이렇게 새로 나오는 것은 이름 후보뿐이고, 그 구간으로 가린 뒤에는 settle의 조건대로 통일 표기 밖에 후보가 없다(이름
+    치환까지 마친 출력 기준). 새 구간 가운데 원문 조각 안에 든 것은 원문의 글자와 하나씩 맞는다. locate가 참이면 그 원문
+    위치를 한 번의 순회로 구해 돌려주어 인용 대조(quote_spans, narak_subtitle.cue_quote_text)가 가린 출력과 같은 구간을
+    쓰게 한다.
     """
     masked = _apply(text, spans)
-    replaced = masked
+    if not names:
+        return masked, []
+    lengths = sorted({len(n) for n in names})
+    marks = _free_chars(set(text).union(*names), len(PLACEHOLDERS) + len(lengths))
+    kind_mark = dict(zip(PLACEHOLDERS, marks))
+    len_mark = dict(zip(lengths, marks[len(PLACEHOLDERS):]))
+    out, pos = [], 0
+    for s in spans:
+        out += [text[pos:s.start], kind_mark[s.kind]]
+        pos = s.end
+    out.append(text[pos:])
+    marked = "".join(out)
     for name in names:
-        replaced = replaced.replace(name, PLACEHOLDERS["kr_name"])
+        marked = marked.replace(name, len_mark[len(name)])
+    table = {ord(m): PLACEHOLDERS[k] for k, m in kind_mark.items()}
+    table.update({ord(m): PLACEHOLDERS["kr_name"] for m in len_mark.values()})
+    replaced = marked.translate(table)
     if replaced == masked:
         return masked, []
     extra = settled_spans(replaced)
     if not extra:
         return replaced, []
     final = _apply(replaced, extra)
-    # 바꾼 글의 조각(글, 원문 시작 위치. 통일 표기는 None)을 같은 순서로 다시 만들어 새 구간의 원문 위치를 찾는다.
-    pieces, pos = [], 0
-    for s in spans:
-        pieces += [(text[pos:s.start], pos), (PLACEHOLDERS[s.kind], None)]
-        pos = s.end
-    pieces.append((text[pos:], pos))
-    for name in names:
-        nxt = []
-        for piece, origin in pieces:
-            if origin is None:
-                nxt.append((piece.replace(name, PLACEHOLDERS["kr_name"]), None))
-                continue
-            for k, part in enumerate(piece.split(name)):
-                if k:
-                    nxt.append((PLACEHOLDERS["kr_name"], None))
-                    origin += len(name)
-                nxt.append((part, origin))
-                origin += len(part)
-        pieces = nxt
-    if "".join(p for p, _ in pieces) != replaced:
+    if not locate:
         return final, []
-    located, offset = [], 0
-    for piece, origin in pieces:
-        if origin is not None:
-            located += [Span(origin + s.start - offset, origin + s.end - offset, s.kind) for s in extra
-                        if offset <= s.start and s.end <= offset + len(piece)]
-        offset += len(piece)
+    # marked를 원문 조각과 표시 글자로 나눠 한 번 지나가며, 원문 조각 안에 든 새 구간의 원문 위치를 구한다.
+    kind_of = {m: k for k, m in kind_mark.items()}
+    len_of = {m: n for n, m in len_mark.items()}
+    located, out_pos, origin, k, j = [], 0, 0, 0, 0
+    for run in re.split("([" + "".join(marks) + "])", marked):
+        if run in kind_of:
+            out_pos += len(PLACEHOLDERS[kind_of[run]])
+            origin = spans[k].end
+            k += 1
+        elif run in len_of:
+            out_pos += len(PLACEHOLDERS["kr_name"])
+            origin += len_of[run]
+        elif run:
+            a, b = out_pos, out_pos + len(run)
+            while j < len(extra) and extra[j].start < a:
+                j += 1
+            while j < len(extra) and extra[j].end <= b:
+                located.append(Span(origin + extra[j].start - a, origin + extra[j].end - a, extra[j].kind))
+                j += 1
+            out_pos, origin = b, origin + len(run)
     return final, located
 
 
@@ -258,7 +284,7 @@ def quote_spans(text: str, names: tuple[str, ...] = ()) -> list[Span]:
     spans, offset = [], 0
     for line in text.split("\n"):
         found = settled_spans(line)
-        found += finish_mask(line, found, names)[1]
+        found += finish_mask(line, found, names, locate=True)[1]
         spans += [Span(offset + s.start, offset + s.end, s.kind) for s in sorted(found, key=lambda s: s.start)]
         offset += len(line) + 1
     return spans
@@ -468,8 +494,17 @@ QUERY_REDACTED = "[개인정보가 있는 검색어]"
 
 
 def mask_query(query: str, names: tuple[str, ...] = ()) -> str:
-    """기록용 검색어: 개인정보 구간을 통일 표기로 바꾸고, 그래도 정규화본에 개인정보가 남으면 통째로 가린다."""
-    masked = mask_pii(query, names)
+    """기록용 검색어: 개인정보 구간을 통일 표기로 바꾸고, 그래도 정규화본에 개인정보가 남으면 통째로 가린다.
+
+    출력 본문의 가림(mask_pii: 남은 토막 다시 찾기, 이름 치환 뒤 후보)은 쓰지 않는다. 한 번의 구간 가림(pii_spans)과 이름
+    치환 직후의 글로 통째로 가릴지 정한다(main 9586380과 같은 결과). 다시 찾기로 부분만 가리면 통째로 가리던 검색어에서
+    같은 검색어의 다른 자리에 있는 이름이나 번호가 드러난다(PR #62 검증 1회차의 1번). 검색어 표시는 #61의 6번에서 다룬다.
+    """
+    if not isinstance(query, str):
+        return query
+    masked = _apply(query, pii_spans(query))
+    for name in names:
+        masked = masked.replace(name, PLACEHOLDERS["kr_name"])
     return QUERY_REDACTED if pii_kinds_in_query(normalize_for_check(masked), names) else masked
 
 

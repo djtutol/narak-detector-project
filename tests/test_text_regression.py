@@ -181,7 +181,7 @@ class TextRegressionAgainstMainTests(unittest.TestCase):
                 self.assertIn("-->", "".join(line["text"] for line in data["lines"]))
 
 class ChangedTextOutputTests(unittest.TestCase):
-    """이 변경(ADR 0012)이 바꾸는 텍스트 출력: 맞닿은 식별자(3, 6번째 줄)와 이름 치환 뒤의 후보(7, 8번째 줄)."""
+    """이 변경(ADR 0012)이 바꾸는 텍스트 출력: 맞닿은 식별자(3, 6번째 줄)와 이름 치환 뒤의 후보(7, 8번째 줄). 검색어 표시는 main과 같다."""
 
     def test_outputs_equal_expected(self):
         expected = json.loads(CHANGED_EXPECTED.read_text(encoding="utf-8"))
@@ -213,6 +213,9 @@ class ChangedTextOutputTests(unittest.TestCase):
         rep_before, rep_after = (json.loads(r["calc-adjacent"]["files"]["out/adjacent.report.json"]) for r in (before, after))
         self.assertEqual([w["id"] for w in rep_before["withheld_findings"]], ["F001", "F002", "F003"])
         self.assertEqual((rep_after["withheld_findings"], rep_after["status"]), ([], "hold_recommended"))
+        # 기록용 검색어의 가림은 main과 같다(PR #62 검증 1회차의 1번): 계산 JSON의 freshness와 check-queries 출력.
+        self.assertEqual(rep_before["freshness"], rep_after["freshness"])
+        self.assertEqual(before["check-adjacent"], after["check-adjacent"])
 
     def test_no_candidates_left_in_text_outputs(self):
         after = json.loads(CHANGED_EXPECTED.read_text(encoding="utf-8"))

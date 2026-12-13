@@ -278,7 +278,7 @@ def cue_quote_text(cues: list["Cue"], names: tuple[str, ...] = ()) -> tuple[str,
     for c in cues:
         for (_, text, _), m in zip(c.body, c.marks):
             found = marked_spans(text, m.cuts)
-            found += finish_mask(text, found, names)[1]
+            found += finish_mask(text, found, names, locate=True)[1]
             spans += [Span(offset + s.start, offset + s.end, s.kind) for s in sorted(found, key=lambda s: s.start)]
             parts.append(text)
             offset += len(text) + 1
