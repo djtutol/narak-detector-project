@@ -746,6 +746,78 @@ class UnconfirmedIdentifierTests(unittest.TestCase):
         self.assertIn("F002", [f["id"] for f in report["findings"]])
 
 
+class MaskedQuoteLocationTests(unittest.TestCase):
+    """검증 3회차 차단 1: 별표로 가렸거나 띄어 쓴 전화번호 인용의 위치가 어긋나도(6행 지정, 번호는 7행) 사람 확인 없이
+    공개 보류가 되지 않는다. 지정한 줄에서 맞지 않으면 같은 대조 규칙으로 문서 전체를 본다."""
+
+    QUOTES = {"별표": "CALL 010-****-****", "띄어 씀": "CALL 010 - 1234 - 5678"}
+
+    def run_card(self, finding, raw=True, mutate_ex=None):
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d))
+            if mutate_ex:
+                mutate_ex(ex)
+            return run(complete(draft, finding), ex, src if raw else None, {img.name: data})
+
+    def test_masked_or_spaced_quote_on_wrong_line(self):
+        for label, quote in self.QUOTES.items():
+            for make in (ambiguity_finding, event_finding):
+                for line in (6, 7):
+                    with self.subTest(quote=label, basis=make.__name__, line=line):
+                        report, errors = self.run_card(make(line=line, excerpt=quote))
+                        self.assertEqual(errors, [])
+                        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                         ("review_required", "high"))
+                        self.assertIn({"reason": "personal_information", "source": "F001"},
+                                      report["manual_review"]["sources"])
+                        self.assertEqual(report["findings"][0]["excerpt"], "CALL [전화번호]")
+                        out = json.dumps(report, ensure_ascii=False) + render(report)
+                        self.assertNotIn("1234", out)
+
+    def test_without_content(self):
+        # 원문 없이도 같다: 인용이 추출본 글자 어디에도 맞지 않고 문서에 확정 식별자가 있으면 있는 것으로 본다.
+        for label, quote in self.QUOTES.items():
+            for make in (ambiguity_finding, event_finding):
+                with self.subTest(quote=label, basis=make.__name__):
+                    report, errors = self.run_card(make(line=6, excerpt=quote), raw=False)
+                    self.assertEqual(errors, [])
+                    self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                     ("review_required", "high"))
+
+    def test_exact_independent_quote_unchanged(self):
+        # 대조군: 지정한 줄에서 정확히 맞는 식별자 없는 인용은 원문 유무와 관계없이 공개 보류다.
+        for raw in (True, False):
+            for make in (ambiguity_finding, event_finding):
+                with self.subTest(raw=raw, basis=make.__name__):
+                    report, errors = self.run_card(make(line=6, excerpt="0 KCAL FOREVER"), raw=raw)
+                    self.assertEqual(errors, [])
+                    self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                     ("hold_recommended", "critical"))
+
+    def test_broken_line_numbers_are_one_line_errors(self):
+        # 권장(검증 3회차): 추출본 줄 항목의 n이 정수가 아니면 내부 예외 대신 형식 오류 한 줄과 재추출 안내다.
+        changes = {"n 목록": {"n": []}, "n 객체": {"n": {}}, "n 불리언": {"n": True}, "text 숫자": {"text": 3}}
+        for label, change in changes.items():
+            with self.subTest(change=label):
+                report, errors = self.run_card(event_finding(line=6, excerpt="0 KCAL FOREVER"), raw=False,
+                                               mutate_ex=lambda ex, c=change: ex["lines"][0].update(c))
+                self.assertIsNone(report)
+                self.assertEqual(len(errors), 1)
+                self.assertTrue(errors[0].startswith("추출본(--extract)의 lines가 extract_content.py의 출력 형식이 아니다("),
+                                errors)
+                self.assertTrue(errors[0].endswith("옮겨 적은 문서와 이미지로 1단계를 다시 한다"))
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ex, draft, raw, data, doc, img = make_case(d)
+            ex["lines"][0]["n"] = []
+            res = cli("scripts/calculate_status.py", write_json(d / "draft.json", complete(draft, ambiguity_finding())),
+                      "--extract", write_json(d / "extract.json", ex), "--content", str(d / "none.md"),
+                      "--image", str(img), "-o", str(d / "r.json"))
+        self.assertEqual((res.returncode, res.stdout), (1, ""))
+        self.assertEqual(res.stderr.splitlines()[-1], "draft: 추출본(--extract)의 lines가 extract_content.py의 출력 형식이"
+                         " 아니다(n이 정수가 아니다). 옮겨 적은 문서와 이미지로 1단계를 다시 한다")
+
+
 class LegacyImageReportTests(unittest.TestCase):
     """검증 1회차 발견 2: main d42287d가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
     main과 같은 Markdown과 요약으로 연다(추출 기록이 없는 미디어 항목은 종전 표시다)."""
