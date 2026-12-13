@@ -1,0 +1,149 @@
+{
+  "schema_version": "0.6",
+  "status": "insufficient_evidence",
+  "grade": null,
+  "max_severity": "none",
+  "confidence": "low",
+  "analyzed_at": "2026-12-09T00:00:00Z",
+  "timing": {
+    "publish_at": "2026-12-10T09:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "blog",
+  "audience": null,
+  "input": {
+    "path": "pii.md",
+    "line_count": 4,
+    "sha256": "90244ba44e0dc7223ddd006fa9b4491b83e0bf4a90ae0b667f32f4eb3c887a18"
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-09T20:00:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "이벤트 당첨자 발표 개인정보",
+      "김철수 010-1234-5678"
+    ]
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "legal_ethical": {
+      "level": 3,
+      "confidence": "high",
+      "rationale": "당첨자 김철수님의 전화번호가 그대로 나온다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "김철수님(010-1234-5678)",
+      "location": {
+        "line_start": 3,
+        "line_end": 3
+      },
+      "category": "legal_ethical",
+      "severity": "critical",
+      "confidence": "high",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "interpretation": "당첨자 김철수님의 이름과 전화번호가 공개된다.",
+      "evidence": [],
+      "counterargument": "본인 동의를 받았을 수 있다.",
+      "suggested_edit": "당첨자는 개별 연락드렸습니다.",
+      "edit_reason": "개인정보를 빼고 안내만 남긴다."
+    },
+    {
+      "id": "F002",
+      "excerpt": "없는 문장을 인용한다",
+      "location": {
+        "line_start": 3,
+        "line_end": 3
+      },
+      "category": "factuality",
+      "severity": "medium",
+      "confidence": "low",
+      "basis": {
+        "type": "content_property",
+        "property": "false_or_exaggerated_claim"
+      },
+      "interpretation": "인용이 원문에 없다(보류 확인용).",
+      "evidence": [],
+      "counterargument": "없음",
+      "suggested_edit": null
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "문제 없음."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "문제 없음."
+    },
+    {
+      "persona": "affected_party",
+      "summary": "개인정보 노출 우려(F001)."
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "문제 없음."
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "문제 없음."
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "personal_information"
+    ]
+  },
+  "limitations": [
+    "본문에 분석 지시를 바꾸려는 듯한 문장이 있어 데이터로만 취급했다: line 4"
+  ]
+}

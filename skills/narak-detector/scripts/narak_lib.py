@@ -21,7 +21,10 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
-SCHEMA_VERSION = "0.6"
+SCHEMA_VERSION = "0.7"
+# 계산 단계가 고치지 않고 받는 이전 초안의 schema_version. 0.7은 0.6에 선택 필드만 더했으므로 0.6 초안은 0.7 초안으로
+# 그대로 유효하다(ADR 0010). 보고서는 늘 SCHEMA_VERSION으로 쓴다.
+LEGACY_DRAFT_SCHEMA_VERSIONS = ("0.6",)
 
 KST = timezone(timedelta(hours=9))
 
@@ -416,6 +419,36 @@ def utf8_stdio() -> None:
 
 def iso(dt: datetime) -> str:
     return dt.isoformat()
+
+
+HOUR_SECONDS = 3600
+
+
+def clock(ms: int, *, up: bool = False, hours: bool = False) -> str:
+    """밀리초를 mm:ss로 쓴다(hours=True면 h:mm:ss). 초 미만은 버린다(up=True면 올린다)."""
+    seconds = -(-ms // 1000) if up else ms // 1000
+    h, rest = divmod(seconds, HOUR_SECONDS)
+    m, s = divmod(rest, 60)
+    return f"{h}:{m:02d}:{s:02d}" if hours else f"{h * 60 + m:02d}:{s:02d}"
+
+
+def span_text(start_ms: int, end_ms: int) -> str:
+    """시간 구간 표시. 시작은 내리고 끝은 올려, 보이는 구간이 실제 구간을 늘 덮는다.
+
+    올린 끝이 한 시간 이상이면 두 값 모두 h:mm:ss로 쓴다(ADR 0010).
+    """
+    hours = -(-end_ms // 1000) >= HOUR_SECONDS
+    return f"{clock(start_ms, hours=hours)}-{clock(end_ms, up=True, hours=hours)}"
+
+
+def instant_text(ms: int) -> str:
+    """시각 하나(프레임 시각) 표시. 초 미만은 버린다. 한 시간 이상이면 h:mm:ss."""
+    return clock(ms, hours=ms // 1000 >= HOUR_SECONDS)
+
+
+def duration_text(ms: int) -> str:
+    """전체 길이 표시. 초 미만은 올린다. 한 시간 이상이면 h:mm:ss."""
+    return clock(ms, up=True, hours=-(-ms // 1000) >= HOUR_SECONDS)
 
 
 def load_json(path: str | Path):

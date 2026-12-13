@@ -17,6 +17,8 @@
 
 $timing_section
 
+$input_section
+
 $manual_review_section
 ## 발견 사항
 

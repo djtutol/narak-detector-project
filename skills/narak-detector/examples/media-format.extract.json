@@ -1,0 +1,48 @@
+{
+  "path": "examples/media-format.transcript.md",
+  "sha256": "5822301a1c31408527f7280679eaff0e39ee1137c9b493e2b13552de875b2810",
+  "line_count": 6,
+  "char_count": 159,
+  "title": {
+    "line": 1,
+    "text": "진행자: 오늘은 동네 빵집 사장님과 이야기를 나눕니다."
+  },
+  "headings": [],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "진행자: 오늘은 동네 빵집 사장님과 이야기를 나눕니다."
+    },
+    {
+      "n": 2,
+      "text": "사장님: 저희 빵은 먹으면 살이 안 찌는 빵이에요."
+    },
+    {
+      "n": 3,
+      "text": "진행자: 정말요? 비결이 뭔가요?"
+    },
+    {
+      "n": 4,
+      "text": "사장님: 옆집 빵은 이제 끝났죠. 저희가 다 가져왔거든요."
+    },
+    {
+      "n": 5,
+      "text": "진행자: 주문은 어떻게 하나요?"
+    },
+    {
+      "n": 6,
+      "text": "사장님: 가게 앞 간판에 적힌 번호로 연락 주세요."
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-10T09:30:00+09:00",
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "youtube",
+    "audience": "동네 구독자"
+  }
+}
