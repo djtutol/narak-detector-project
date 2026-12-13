@@ -12,7 +12,7 @@
 
 ### 1. 스킬 버전은 저장소 루트의 `VERSION` 파일 한 곳에 둔다
 
-- 내용은 버전 한 줄(`0.1.0`)뿐이다. 현재 버전의 원본은 이 파일이다. `CHANGELOG.md`의 버전 제목은 릴리스 기록이고, 첫 번째 숫자 버전 제목이 이 파일과 같은지 `tests/test_version.py`가 확인한다.
+- 내용은 버전 한 줄(`0.1.0`)뿐이다. 현재 버전의 원본은 이 파일이다. `CHANGELOG.md`의 버전 제목은 릴리스 기록이고, 첫 번째 릴리스 제목(코드 블록 밖에서 처음 나오는 버전 제목. `## [x.y.z] - YYYY-MM-DD` 형식이어야 한다)이 이 파일과 같은지 `tests/test_version.py`가 확인한다.
 - 고른 이유: 지금 있는 파일(`SKILL.md` frontmatter, README, 스키마)에 넣으면 스킬 본문이나 보고서 형식과 섞인다. 별도 파일 하나는 사람도 스크립트도 그대로 읽을 수 있고, #13에서 스킬 파일을 `skills/narak-detector/`로 옮겨도 루트에 남는다.
 - #13에서 매니페스트(`.claude-plugin/plugin.json` 등)가 생기면 버전은 매니페스트의 `version`으로 옮기고 `VERSION` 파일은 지운다. 매니페스트가 여럿이면 하나를 원본으로 정하고 나머지가 같은지 테스트로 확인한다. 그때 `tests/test_version.py`의 검사 대상도 매니페스트로 바꾼다.
 
@@ -39,11 +39,11 @@
    2. 새 버전 항목 위에 빈 `## [Unreleased]`를 다시 둔다.
    3. `VERSION`을 `x.y.z`로 고친다.
    4. `CHANGELOG.md` 아래쪽 링크 정의를 고친다. `[Unreleased]`는 `compare/vx.y.z...main`, 새 `[x.y.z]`는 직전 버전이 있으면 `compare/v(직전 버전)...vx.y.z`, 첫 태그면 `tree/vx.y.z`로 둔다.
-   5. `python -m unittest discover -s tests`를 돌린다. `tests/test_version.py`가 `VERSION` 형식과 첫 번째 숫자 버전 제목의 일치를 확인한다.
+   5. `python -m unittest discover -s tests`를 돌린다. `tests/test_version.py`가 `VERSION` 형식, 첫 번째 릴리스 제목의 형식과 날짜, 둘의 일치를 확인한다.
 3. 그 커밋이 main에 병합되면 병합 커밋에 `vx.y.z` 태그를 단다.
 
 ## 결과
 
 - 첫 버전은 0.1.0이다. 2026-12-11 main(`c36d696`, PR #5 병합)까지의 내용이며 `schema_version` 0.6을 쓴다. 공개 전 첫 버전이라 1.0.0이 아니라 0.x로 시작한다.
-- `tests/test_version.py`가 `VERSION`의 형식과 `CHANGELOG.md`의 첫 번째 숫자 버전 제목과의 일치를 확인한다.
+- `tests/test_version.py`가 `VERSION`의 형식과 `CHANGELOG.md`의 첫 번째 릴리스 제목과의 일치를 확인한다.
 - 오너 결정에 따라 0.1.0 태그 `v0.1.0`은 `c36d696`에 달았다. 그 커밋에는 `VERSION`과 `CHANGELOG.md`가 없다. 0.1.0은 소급해 매긴 버전이고, 다음 릴리스부터 3절의 절차를 따른다.
