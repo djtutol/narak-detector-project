@@ -264,8 +264,14 @@ WITHHOLD_QUOTE = (
     " '*'와 통일 표기는 개인정보 후보 구간에만)"
 )
 WITHHOLD_NO_PII = "property가 personal_information인데 인용 범위에 개인정보 후보가 없다"
+# 자막 파일이 아닌 입력에만 쓴다. 그 입력에서는 시간 위치도 대조하지 않는다(문구는 main과 같다: 텍스트 입력 출력 고정).
 WITHHOLD_LOCATION = (
     "위치가 줄(lines)이 아니어서({kind}) content_property 인용을 대조할 수 없다(시간·장면·이미지 위치의 인용 대조는 아직 없다)"
+)
+# 자막 파일 입력의 장면·이미지 위치. 자막의 시간 구간은 칸 본문과 대조한다(WITHHOLD_CUE_QUOTE).
+WITHHOLD_LOCATION_SUBTITLE = (
+    "위치가 시간 구간(time_range)이 아니어서({kind}) content_property 인용을 대조할 수 없다(자막 파일은 시간 구간 안의"
+    " 칸 본문과만 대조한다. 장면·이미지 위치의 인용 대조는 아직 없다)"
 )
 WITHHOLD_NO_CUE = (
     "시간 구간 {span} 안에 시작과 끝이 모두 드는 자막 칸이 없다(content_property 인용은 구간 안에 온전히 든 칸의 본문으로"
@@ -355,7 +361,7 @@ def subtitle_rules(draft: dict) -> list[str]:
     """기준 문서가 자막 파일(input.path가 .srt, .vtt)일 때의 규칙(ADR 0011). 원문을 읽지 못해도 경로로 판단한다.
 
     사람이 쓴 자막만 받는다: input.kind는 subtitle이고 derived_from은 없다. 기계 인식 전사를 자막 형식으로 받는 경로는
-    #47에서 정한다(ADR 0009 결정 2의 수동 검토 규칙이 아직 없다). 위치는 시간 구간으로 적는다(줄 위치를 받지 않는다).
+    #47에서 정한다(소유자 결정 2(ADR 0009 결정 3의 보충)의 수동 검토 규칙이 아직 없다). 위치는 시간 구간으로 적는다(줄 위치를 받지 않는다).
     """
     inp = draft["input"]
     fmt = subtitle_format(inp["path"])
@@ -546,7 +552,8 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
         if match is None:
             return [WITHHOLD_CUE_QUOTE.format(span=span, min=MIN_QUOTE_CHARS)], False
     elif location_kind(loc) != "lines":
-        return [WITHHOLD_LOCATION.format(kind=location_kind(loc))], False
+        message = WITHHOLD_LOCATION if cues is None else WITHHOLD_LOCATION_SUBTITLE
+        return [message.format(kind=location_kind(loc))], False
     else:
         lines = source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]]
         match = match_quote(f["excerpt"], "\n".join(lines))

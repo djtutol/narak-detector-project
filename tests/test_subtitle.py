@@ -5,6 +5,9 @@
 - ② 자막 본문에 없는 인용은 계산 단계에서 근거 부족으로 빠진다: CueQuoteTests
 - ③ 텍스트·Markdown 입력의 출력은 전과 같다: tests/test_text_regression.py
 - ④ 문서: DocumentTests(지원 입력과 한계 문장이 SKILL.md, README.md에 있는지)
+독립 검증 1회차(PR #59)의 수정: QueryPrecheckTests(검색 전 검사를 사후 검사와 같은 글로), GluedIdentifierTests(태그를 지우면
+앞 숫자와 붙는 식별자), BrokenFileTests의 STYLE·REGION·WEBVTT 줄 화살표와 범위를 넘는 숫자 참조, CueQuoteTests의 일부만
+걸친 칸(지금 동작 고정)과 자막의 장면 위치 보류 사유.
 자막 내용, 인물, 번호는 모두 지어낸 값이다.
 """
 
@@ -28,6 +31,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from calculate_status import (  # noqa: E402
     LIMIT_SUBTITLE,
     WITHHOLD_CUE_QUOTE,
+    WITHHOLD_LOCATION_SUBTITLE,
     WITHHOLD_NO_CUE,
     WITHHOLD_UNVERIFIED,
     run,
@@ -62,6 +66,22 @@ SAMPLE_SRT = srt(
     ("00:00:06,000", "00:00:09,000", "안 찌는 기적의 빵이에요."),
     ("00:00:10,000", "00:00:13,000", f"예약은 {PHONE}로 주세요."),
 )
+
+
+def vtt(*cues: tuple[str, str, str]) -> str:
+    """(시작, 끝, 본문) 칸들로 VTT 글을 만든다."""
+    return "WEBVTT\n\n" + "\n".join(f"{a} --> {b}\n{t}\n" for a, b, t in cues)
+
+
+def write_case(folder: Path, name: str, text: str, draft: dict | None = None, ex: dict | None = None) -> dict:
+    """원문(과 초안·추출본)을 folder에 쓰고 경로들을 돌려준다."""
+    paths = {"content": folder / name}
+    paths["content"].write_bytes(text.encode("utf-8"))
+    for key, value in (("draft", draft), ("extract", ex)):
+        if value is not None:
+            paths[key] = folder / f"{name}.{key}.json"
+            paths[key].write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    return {k: str(v) for k, v in paths.items()}
 
 
 def extracted(text: str, name: str = "clip.srt", bom: bool = False) -> dict:
@@ -157,6 +177,11 @@ class VttParsingTests(unittest.TestCase):
             extracted("1\n00:00:01.000 --> 00:00:02.000\n마침표\n", "a.srt")
 
 
+STYLE_SWALLOW = ("WEBVTT\n\nSTYLE\n::cue {color:red}\n00:00.000 --> 00:01.000\n무시된 첫번째 문장\n\n"
+                 "00:01.000 --> 00:03.000\n두번째 문장\n")
+LONG_REF = "&#" + "1" * 4400 + ";"
+
+
 class BrokenFileTests(unittest.TestCase):
     CASES = {
         "no header": ("a.vtt", "00:01.000 --> 00:02.000\n본문\n", "1번째 줄: 첫 줄이 WEBVTT"),
@@ -172,7 +197,23 @@ class BrokenFileTests(unittest.TestCase):
         "index not digits": ("a.srt", "첫\n00:00:01,000 --> 00:00:02,000\n본문\n", "1번째 줄: 번호 줄은 숫자만"),
         "no cues": ("a.srt", "\n\n", "자막 칸이 하나도 없다"),
         "only header": ("a.vtt", "WEBVTT\n\nNOTE 주석\n", "자막 칸이 하나도 없다"),
+        # 독립 검증 1회차 3번: 빈 줄이 빠져 건너뛰는 블록에 붙은 칸은 뒤에 정상 칸이 있어도 오류다.
+        "style swallows cue": ("a.vtt", STYLE_SWALLOW, "5번째 줄: STYLE 블록 안에 -->가 있다"),
+        "region swallows cue": ("a.vtt", STYLE_SWALLOW.replace("STYLE\n::cue {color:red}", "REGION\nid:fred"),
+                                "5번째 줄: REGION 블록 안에 -->가 있다"),
+        "arrow in WEBVTT line": ("a.vtt", "WEBVTT --> bad\n\n00:01.000 --> 00:03.000\n본문\n",
+                                 "1번째 줄: WEBVTT 줄에 -->가 있다"),
+        # 6번: 범위를 넘는 숫자 문자 참조는 그 줄의 형식 오류다(본문과 화자 이름).
+        "long numeric reference": ("a.vtt", vtt(("00:01.000", "00:03.000", "본문 " + LONG_REF)),
+                                   "4번째 줄: 숫자 문자 참조의 값이 유니코드 범위(U+10FFFF)를 넘는다"),
+        "long reference in speaker": ("a.vtt", vtt(("00:01.000", "00:03.000", f"<v {LONG_REF}>본문")),
+                                      "4번째 줄: 숫자 문자 참조의 값이 유니코드 범위(U+10FFFF)를 넘는다"),
+        "reference over U+10FFFF": ("a.vtt", vtt(("00:01.000", "00:03.000", "본문 &#x110000;")),
+                                    "4번째 줄: 숫자 문자 참조의 값이 유니코드 범위(U+10FFFF)를 넘는다"),
     }
+    # 위 6개 사례(이번 수정)는 CLI로도 추출 2, 계산 1, 검색 전 검사 2를 확인한다.
+    REVIEW_CASES = ("style swallows cue", "region swallows cue", "arrow in WEBVTT line", "long numeric reference",
+                    "long reference in speaker", "reference over U+10FFFF")
 
     def test_broken_files_raise_with_line_numbers(self):
         for label, (name, text, expected) in self.CASES.items():
@@ -191,6 +232,31 @@ class BrokenFileTests(unittest.TestCase):
             self.assertTrue(res.stderr.startswith("오류: 자막(SRT) 형식이 아니다: 5번째 줄: 빈 줄 없이"), res.stderr)
             for leak in (PHONE, "김가상", "비밀 본문", "Traceback"):
                 self.assertNotIn(leak, res.stderr)
+
+    def test_review_cases_end_with_fixed_one_line_errors_in_all_clis(self):
+        # 정상 VTT로 만든 초안·추출본에 깨진 원문을 주면 계산은 초안 검증 실패(1)다. 추출과 검색 전 검사는 2다.
+        draft, ex, _ = subtitle_case(vtt(("00:00.000", "00:03.000", "정상 본문입니다")), name="clip.vtt")
+        with tempfile.TemporaryDirectory() as d:
+            for label in self.REVIEW_CASES:
+                _, text, expected = self.CASES[label]
+                with self.subTest(label):
+                    folder = Path(d) / label.replace(" ", "-")
+                    folder.mkdir()
+                    paths = write_case(folder, "clip.vtt", text, draft, ex)
+                    runs = {
+                        "extract": (cli("scripts/extract_content.py", paths["content"]), 2, "오류: 자막(VTT) 형식이 아니다: "),
+                        "check": (cli("scripts/search_support.py", "check-queries", "--content", paths["content"], "--",
+                                      "동네 빵집 소식"), 2, "오류: 자막(VTT) 형식이 아니다: "),
+                        "calc": (cli("scripts/calculate_status.py", paths["draft"], "--extract", paths["extract"],
+                                     "--content", paths["content"]), 1,
+                                 "draft: 원문(--content)을 자막(VTT)으로 읽을 수 없다: 자막(VTT) 형식이 아니다: "),
+                    }
+                    for step, (res, code, head) in runs.items():
+                        self.assertEqual((step, res.returncode, res.stdout), (step, code, ""), res.stderr)
+                        self.assertEqual(len(res.stderr.splitlines()), 1, (step, res.stderr))
+                        self.assertTrue(res.stderr.startswith(head + expected), (step, res.stderr))
+                        for leak in ("무시된", "두번째", "본문", "1111111111", "Traceback", "처리하지 못한 오류"):
+                            self.assertNotIn(leak, res.stderr.replace(expected, ""), step)
 
     def test_calculate_with_broken_content_is_draft_error(self):
         draft, ex, _ = subtitle_case(SAMPLE_SRT)
@@ -301,6 +367,45 @@ class CueQuoteTests(unittest.TestCase):
         report, withheld = self.check(f)
         self.assertEqual((withheld, [x["id"] for x in report["findings"]]), ([], ["F001"]))
 
+    def test_partially_overlapping_middle_cue_is_skipped(self):
+        # 지금 동작 고정(독립 검증 1회차 5번, ADR 0011 5절의 한계): 구간에 일부만 걸친 칸은 대조 전에 빠진다.
+        text = srt(("00:00:01,000", "00:00:03,000", "오늘은 모두"), ("00:00:03,000", "00:00:09,000", "그렇지 않다"),
+                   ("00:00:04,000", "00:00:05,000", "안전합니다"))
+        quote = "오늘은 모두 안전합니다"
+        report, withheld = self.check(subtitle_finding("F001", quote, 1000, 5000), text)
+        self.assertEqual((withheld, [f["id"] for f in report["findings"]]), ([], ["F001"]))
+        _, withheld = self.check(subtitle_finding("F001", quote, 1000, 9000), text)
+        self.assertEqual(withheld[0]["reasons"],
+                         [WITHHOLD_CUE_QUOTE.format(span=span_text(1000, 9000), min=MIN_QUOTE_CHARS)])
+
+    def test_overlapping_quote_needs_latest_end(self):
+        # 1~5초 A와 3~4초 B를 인용하면 구간은 마지막 칸의 끝(4초)이 아니라 가장 늦은 끝(5초)까지다.
+        text = srt(("00:00:01,000", "00:00:05,000", "가나다라마"), ("00:00:03,000", "00:00:04,000", "바사아자차"))
+        _, withheld = self.check(subtitle_finding("F001", "가나다라마 바사아자차", 1000, 4000), text)
+        self.assertEqual(len(withheld), 1)
+        _, withheld = self.check(subtitle_finding("F001", "가나다라마 바사아자차", 1000, 5000), text)
+        self.assertEqual(withheld, [])
+
+    def test_only_whitespace_is_ignored_not_commas(self):
+        text = srt(("00:00:01,000", "00:00:02,000", "가나다라마,"), ("00:00:02,000", "00:00:03,000", "바사아자차"))
+        _, withheld = self.check(subtitle_finding("F001", "가나다라마 바사아자차", 1000, 3000), text)
+        self.assertEqual(len(withheld), 1)  # 원문의 쉼표를 뺀 인용
+        _, withheld = self.check(subtitle_finding("F001", "가나다라마,바사아자차", 1000, 3000), text)
+        self.assertEqual(withheld, [])
+
+    def test_screen_location_in_subtitle_names_subtitle_rule(self):
+        # 자막 파일 입력의 장면·이미지 위치 보류 사유는 "시간 위치 대조가 없다"고 하지 않는다(텍스트 입력의 문구는 그대로).
+        f = subtitle_finding("F001", "기적의 빵이에요", 0, 1)
+        f["location"] = {"kind": "image_region", "image_id": "M001", "region": {"x": 0, "y": 0, "width": 10, "height": 10}}
+        draft, ex, raw = subtitle_case(SAMPLE_SRT, f)
+        draft["input"]["media"] = [{"id": "M001", "kind": "image", "path": "thumb.png", "sha256": "0" * 64,
+                                    "width": 1280, "height": 720}]
+        draft["manual_review"]["reasons"] = ["personal_information", "other_critical"]
+        report, errors = run(draft, ex, raw)
+        self.assertEqual(errors, [])
+        self.assertEqual(report["withheld_findings"][0]["reasons"],
+                         [WITHHOLD_LOCATION_SUBTITLE.format(kind="image_region")])
+
     def test_without_content_content_property_is_withheld(self):
         draft, ex, _ = subtitle_case(SAMPLE_SRT, subtitle_finding("F001", "기적의 빵이에요", 6000, 9000))
         report, errors = run(draft, ex, None)
@@ -363,6 +468,145 @@ class SubtitleRuleTests(unittest.TestCase):
         report, _ = run(draft, ex, raw)
         self.assertEqual(report["limitations"].count(str(LIMIT_SUBTITLE)), 1)
         self.assertIn(str(LIMIT_SUBTITLE) + " 덧붙임 [전화번호]", report["limitations"])
+
+
+# 독립 검증 1회차 1번의 재현: 태그(SRT)나 문자 참조(VTT)가 이름과 원문 복사를 끊는다.
+PRECHECK_TEXTS = {
+    "srt": ("a.srt", srt(("00:00:01,000", "00:00:03,000",
+                          "김<i>가상</i> 씨 가나다라마바사아자차카타파하하<i>나둘셋넷다섯여섯일곱여덟아홉열</i>"))),
+    "vtt": ("a.vtt", vtt(("00:01.000", "00:03.000",
+                          "김&#44032;상 씨 가나다라마바사아자차카타파하하<i>나둘셋넷다섯여섯일곱여덟아홉열</i>"))),
+}
+PRECHECK_QUERIES = ["김가상 소식", "가나다라마바사아자차카타파하하나둘셋넷다섯여섯일곱여덟아홉열"]
+
+
+class QueryPrecheckTests(unittest.TestCase):
+    """검색 전 검사(check-queries)가 계산 단계의 사후 검사와 같은 자막 해석(content_text)을 쓴다."""
+
+    def precheck(self, folder: Path, name: str, text: str, *queries: str) -> subprocess.CompletedProcess:
+        paths = write_case(folder, name, text)
+        return cli("scripts/search_support.py", "check-queries", "--content", paths["content"], "--", *queries)
+
+    def test_split_name_and_copy_rejected_before_search_like_after(self):
+        with tempfile.TemporaryDirectory() as d:
+            for fmt, (name, text) in PRECHECK_TEXTS.items():
+                with self.subTest(fmt):
+                    res = self.precheck(Path(d), name, text, *PRECHECK_QUERIES)
+                    self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+                    before = json.loads(res.stdout)["problems"]
+                    self.assertEqual([p["index"] for p in before], [1, 2])
+                    # 같은 검색어를 보낸 초안의 사후 검사와 사유가 같다.
+                    draft, ex, raw = subtitle_case(text, name=name)
+                    draft["freshness"]["queries"] = list(PRECHECK_QUERIES)
+                    report, errors = run(draft, ex, raw)
+                    self.assertEqual(errors, [])
+                    after = report["freshness"]["query_violations"]
+                    self.assertEqual([(p["index"], p["reasons"]) for p in before],
+                                     [(v["index"], v["reasons"]) for v in after])
+                    self.assertIn("이름", before[0]["reasons"][0])
+                    self.assertIn("30자 이상", before[1]["reasons"][0])
+
+    def test_rejected_query_output_hides_bare_name_and_phone(self):
+        with tempfile.TemporaryDirectory() as d:
+            for fmt, (name, text) in PRECHECK_TEXTS.items():
+                with self.subTest(fmt):
+                    res = self.precheck(Path(d), name, text, f"김가상 소식 {PHONE}")
+                    self.assertEqual(res.returncode, 1)
+                    query = json.loads(res.stdout)["problems"][0]["query"]
+                    self.assertNotIn("김가상", query)
+                    self.assertNotIn(PHONE, query)
+                    self.assertNotIn("김가상", res.stdout + res.stderr)
+
+    def test_broken_or_unreadable_subtitle_ends_before_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            res = self.precheck(Path(d), "broken.srt",
+                                f"1\n00:00:05,000 --> 00:00:02,000\n{PHONE} 김가상님 비밀 본문\n", "동네 빵집 소식")
+            self.assertEqual((res.returncode, res.stdout), (2, ""))
+            self.assertEqual(len(res.stderr.splitlines()), 1)
+            self.assertTrue(res.stderr.startswith("오류: 자막(SRT) 형식이 아니다: 2번째 줄: 끝 시각이"), res.stderr)
+            for leak in (PHONE, "김가상", "비밀 본문", "Traceback"):
+                self.assertNotIn(leak, res.stderr)
+            path = Path(d) / "latin1.vtt"
+            path.write_bytes("WEBVTT\n\n00:01.000 --> 00:02.000\n".encode("utf-8") + b"\xe9\n")
+            res = cli("scripts/search_support.py", "check-queries", "--content", str(path), "--", "동네 빵집 소식")
+            self.assertEqual((res.returncode, res.stdout), (2, ""))
+            self.assertTrue(res.stderr.startswith("오류: 파일을 읽을 수 없다: "), res.stderr)
+
+    def test_text_input_precheck_reads_raw_text(self):
+        # 텍스트 확장자는 이전처럼 원문 그대로 검사한다(태그를 풀지 않는다. main과의 바이트 비교는 test_text_regression).
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("a.md", "a.txt", "a"):
+                with self.subTest(name):
+                    res = self.precheck(Path(d), name, PRECHECK_TEXTS["srt"][1], *PRECHECK_QUERIES)
+                    self.assertEqual((res.returncode, json.loads(res.stdout)), (0, {"ok": True, "problems": []}))
+
+
+# 독립 검증 1회차 2번의 재현: 태그를 지우면 앞 숫자와 붙어 경계 검사를 통과하지 못하는 식별자.
+GLUED = {
+    ("srt", "phone"): ("clip.srt", srt(("00:00:01,000", "00:00:04,000", f"예약 1<i>{PHONE}</i> 주세요")), PHONE),
+    ("srt", "rrn"): ("clip.srt", srt(("00:00:01,000", "00:00:04,000", "번호 9<i>991332-1234567</i> 입니다")),
+                     "991332-1234567"),
+    ("vtt", "phone"): ("clip.vtt", vtt(("00:01.000", "00:04.000", f"예약 1<i>{PHONE}</i> 주세요")), PHONE),
+    ("vtt", "rrn"): ("clip.vtt", vtt(("00:01.000", "00:04.000", "번호 9<i>991332-1234567</i> 입니다")),
+                     "991332-1234567"),
+}
+
+
+class GluedIdentifierTests(unittest.TestCase):
+    """원래 본문 줄에서 찾은 후보도 세고 모든 표시 문자열과 뼈대에서 가린다. 계산·표시 출력에도 원값이 없다."""
+
+    def test_counted_and_masked_in_extract(self):
+        for key, (name, text, value) in GLUED.items():
+            with self.subTest(key):
+                ex = extracted(text, name)
+                kind = "kr_phone" if key[1] == "phone" else "kr_resident_registration_number"
+                self.assertEqual([(c["type"], c["match_length"]) for c in ex["pii_candidates"]], [(kind, len(value))])
+                masked = ex["cues"][0]["text"]
+                self.assertEqual(masked, ex["title"]["text"])
+                self.assertIn("1[전화번호]" if key[1] == "phone" else "9[주민등록번호]", masked)
+                self.assertNotIn(value, json.dumps(ex, ensure_ascii=False))
+
+    def test_tag_split_identifier_still_counted_once(self):
+        for name, text in (("a.srt", srt(("00:00:01,000", "00:00:02,000", f"번호 {PHONE} 010-<i>1234</i>-5678"))),
+                           ("a.vtt", vtt(("00:01.000", "00:02.000", f"번호 {PHONE} 010-<i>1234</i>-5678")))):
+            with self.subTest(name):
+                ex = extracted(text, name)
+                self.assertEqual([c["type"] for c in ex["pii_candidates"]], ["kr_phone", "kr_phone"])
+                self.assertEqual(ex["cues"][0]["text"], "번호 [전화번호] [전화번호]")
+
+    def test_raw_value_absent_from_every_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            for key, (name, text, value) in GLUED.items():
+                with self.subTest(key):
+                    folder = Path(d) / "-".join(key)
+                    folder.mkdir()
+                    content = write_case(folder, name, text)["content"]
+                    res_ex = cli("scripts/extract_content.py", content, "--publish-at", "2026-12-10T09:00:00+09:00",
+                                 "-o", str(folder / "x.json"), "--draft-out", str(folder / "sk.json"))
+                    self.assertEqual(res_ex.returncode, 0, res_ex.stderr)
+                    ex = load_json(folder / "x.json")
+                    # 지적이 추출본의 본문을 그대로 인용한다(근거 유형 false_or_exaggerated_claim, textual_ambiguity).
+                    quote = ex["cues"][0]["text"]
+                    end = ex["cues"][0]["end_ms"]
+                    draft, _, _ = subtitle_case(text, subtitle_finding("F001", quote, 0, end),
+                                                subtitle_finding("F002", quote, 0, end, basis={
+                                                    "type": "textual_ambiguity", "alternative_reading": "다른 뜻"}),
+                                                name=name)
+                    draft["input"]["path"] = content
+                    (folder / "d.json").write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
+                    res_calc = cli("scripts/calculate_status.py", str(folder / "d.json"), "--extract",
+                                   str(folder / "x.json"), "--content", content, "-o", str(folder / "r.json"))
+                    self.assertEqual(res_calc.returncode, 0, res_calc.stderr)
+                    res_md = cli("scripts/generate_report.py", str(folder / "r.json"), "-o", str(folder / "r.md"))
+                    self.assertEqual(res_md.returncode, 0, res_md.stderr)
+                    report = load_json(folder / "r.json")
+                    self.assertIn("F002", [f["id"] for f in report["findings"]])  # 인용이 보고서에 실린다
+                    outputs = {f: (folder / f).read_text(encoding="utf-8") for f in ("x.json", "sk.json", "r.json", "r.md")}
+                    for res in (res_ex, res_calc, res_md):
+                        outputs[res.args[1]] = res.stdout + res.stderr
+                    for where, out in outputs.items():
+                        self.assertNotIn(value, out, where)
+                        self.assertNotIn(value.replace("-", ""), out, where)
 
 
 class ExamplePipelineTests(unittest.TestCase):

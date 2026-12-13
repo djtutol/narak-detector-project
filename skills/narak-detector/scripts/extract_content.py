@@ -12,7 +12,8 @@
 
 자막 파일(.srt, .vtt)은 칸마다 본문과 시간 구간을 뽑아 cues에 더 적는다(narak_subtitle, ADR 0011). 번호 줄과 시간 줄은
 본문이 아니어서 개인정보 후보와 지시 의심 줄을 찾지 않는다(시간 줄 뒤의 칸 설정 글은 찾는다). 본문 줄은 태그를 뺀
-본문과 화자 이름에서 찾고, lines에는 태그를 뺀 본문을 가려 쓴다. 텍스트·Markdown의 출력은 바뀌지 않는다.
+본문과 화자 이름에서 찾고, 개인정보 후보는 태그를 풀기 전의 원래 줄에서도 찾는다(extract_subtitle). lines에는 태그를 뺀
+본문을 가려 쓴다. 텍스트·Markdown의 출력은 바뀌지 않는다.
 
 종료 코드(ADR 0007, narak_cli): 0 성공, 2 실행 오류. 이 스크립트는 1을 쓰지 않는다.
 2이면 표준 출력은 비어 있다(예외: 표준 출력에 쓰다가 실패하면 이미 넘어간 바이트는 되돌릴 수 없다. narak_cli, README).
@@ -32,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import re
 import sys
+from collections import Counter
 from datetime import timezone
 from pathlib import Path
 
@@ -58,7 +60,7 @@ from narak_lib import (
     utf8_stdio,
 )
 from narak_subtitle import SubtitleError, parse_subtitle, subtitle_format
-from narak_text import known_names, mask_pii, pii_spans
+from narak_text import PLACEHOLDERS, known_names, mask_pii, pii_spans
 
 SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", "", ".srt", ".vtt"}
 
@@ -173,16 +175,27 @@ def extract_subtitle(raw: bytes, path: str, fmt: str) -> dict:
     lines는 원문의 모든 줄이다(줄 번호가 원문과 같다). 본문 줄은 태그를 뺀 본문을, 그 밖의 줄(번호, 시간, 머리말,
     NOTE·STYLE·REGION, 칸 이름)은 원래 줄을 가려 쓴다. 개인정보 후보와 지시 의심 줄은 본문 줄이면 본문과 화자 이름에서,
     시간 줄이면 칸 설정 글에서, 번호 줄이면 찾지 않고, 그 밖의 줄은 텍스트 입력처럼 원래 줄에서 찾는다.
+
+    본문 줄은 태그·문자 참조를 풀기 전의 원래 줄에서도 개인정보 후보를 찾는다. 태그를 지우면 앞 글자와 붙어 경계 검사를
+    통과하지 못하는 후보(`1<i>010-1234-5678</i>`가 `1010-1234-5678`이 되는 경우)를 놓치지 않으려는 것이다. 원래 줄에서
+    찾은 후보 가운데 풀어 쓴 글에서 같은 종류·같은 글자로 찾지 못한 것만 pii_candidates에 더한다. 원래 줄에서 찾은 후보의
+    글자는 모든 출력 문자열(title, lines, cues, injection_suspects)에서 통일 표기로 바꾼다(텍스트 입력의 규칙은 그대로다).
     """
     text = raw.decode("utf-8-sig")
     lines = text.splitlines()
     sub = parse_subtitle(lines, fmt)
     names = known_names(content_text(raw, path))
+    body = {no: (b, voices) for c in sub.cues for no, b, voices in c.body}
+    # 원래 본문 줄에서 찾은 후보: 줄 번호 -> Span 목록. 후보 글자에는 태그·문자 참조·서식 지시가 들 수 없다
+    # (네 형식의 정규식이 <, &, {를 받지 않는다). 그래서 풀어 쓴 글에서도 같은 글자로 찾아 가릴 수 있다.
+    raw_spans = {no: pii_spans(lines[no - 1]) for no in body}
+    raw_values = sorted({(lines[no - 1][s.start:s.end], s.kind) for no, spans in raw_spans.items() for s in spans},
+                        key=lambda v: (-len(v[0]), v))
 
     def mask(s: str) -> str:
+        for value, kind in raw_values:
+            s = s.replace(value, PLACEHOLDERS[kind])
         return mask_pii(s, names)
-
-    body = {no: (b, voices) for c in sub.cues for no, b, voices in c.body}
 
     def shown(i: int, line: str) -> str:
         return body[i][0] if i in body else line
@@ -200,12 +213,18 @@ def extract_subtitle(raw: bytes, path: str, fmt: str) -> dict:
     numbered = [{"n": i, "text": mask(shown(i, line))} for i, line in enumerate(lines, start=1)]
     first = next(((no, b) for c in sub.cues for no, b, _ in c.body if b), None)
     title = {"line": first[0], "text": mask(first[1])} if first else None
-    pii = [
-        {"line": i, "type": s.kind, "match_length": s.end - s.start}
-        for i, line in enumerate(lines, start=1)
-        for t in searched(i, line)
-        for s in pii_spans(t)
-    ]
+    def candidates(i: int, line: str) -> list[dict]:
+        found = [(t[s.start:s.end], s.kind) for t in searched(i, line) for s in pii_spans(t)]
+        unmatched = Counter(found)
+        for s in raw_spans.get(i, []):
+            value = (line[s.start:s.end], s.kind)
+            if unmatched[value]:
+                unmatched[value] -= 1
+            else:
+                found.append(value)  # 태그를 지운 뒤에는 경계 검사로 사라진 후보
+        return [{"line": i, "type": kind, "match_length": len(value)} for value, kind in found]
+
+    pii = [c for i, line in enumerate(lines, start=1) for c in candidates(i, line)]
     injection = [
         {"line": i, "text": mask(shown(i, line).strip())}
         for i, line in enumerate(lines, start=1)
