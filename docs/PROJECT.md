@@ -171,8 +171,7 @@ narak-detector/            (저장소 루트 = 스킬 폴더)
 │   ├── risk-taxonomy.md
 │   ├── scoring-rubric.md
 │   ├── red-team-personas.md
-│   ├── source-policy.md
-│   └── historical-cases.md   (M3 자리만)
+│   └── source-policy.md
 ├── scripts/
 │   ├── extract_content.py
 │   ├── search_support.py      (호스트 검색 보조: 구간, 검색어 검사, 출처 정리)
