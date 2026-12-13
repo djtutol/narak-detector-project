@@ -21,9 +21,12 @@
          초안에 market·timing.publish_at이 없음, 출처 JSON이 배열이 아님 등).
     "오류: " 줄은 개인정보 후보를 통일 표기로 가리고, 줄바꿈 문자를 \\n처럼 이스케이프해 한 줄로 유지한다.
 
+check-queries는 검색어 목록 앞에 --를 넣는다. 없으면 "--help"처럼 -로 시작하는 검색어를 argparse가 옵션으로
+읽어 검사하지 않고 도움말과 0으로 끝난다. 통과는 0이고 표준 출력이 위 JSON일 때뿐이다.
+
 사용:
     python scripts/search_support.py windows --draft work/draft.json
-    python scripts/search_support.py check-queries --content post.md "화재 참사" "연말 파티 논란"
+    python scripts/search_support.py check-queries --content post.md -- "화재 참사" "연말 파티 논란"
     python scripts/search_support.py normalize sources.json --draft work/draft.json
 """
 
