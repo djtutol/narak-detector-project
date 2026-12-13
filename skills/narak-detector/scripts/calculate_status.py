@@ -67,7 +67,7 @@ from narak_lib import (
     validate,
 )
 from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, ArgumentParser, error_line, read_json_file, run_guarded, write_json
-from narak_subtitle import FORMAT_LABELS, SubtitleError, cues_in_range, parse_subtitle, subtitle_format
+from narak_subtitle import FORMAT_LABELS, SubtitleError, cue_quote_text, cues_in_range, parse_subtitle, subtitle_format
 from narak_text import (
     IDENTIFIER_KINDS,
     MIN_QUOTE_CHARS,
@@ -528,7 +528,7 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
     입증은 personal_information 인용 범위에 확정 식별자(IDENTIFIER_KINDS)가 있을 때뿐이다. 이름 후보만
     있으면 쓸 수는 있지만 입증하지 못한 것으로 본다(가림 전용). content_property면 인용을 가린 값으로 바꾼다.
     cues는 검증한 원문이 자막 파일일 때의 칸 목록이다. 시간 위치의 인용은 구간 안에 온전히 든 칸의 본문(태그를 뺀 것)을
-    시간 순서로 이어 대조한다(ADR 0011).
+    시간 순서로 이어 대조한다(ADR 0011). 개인정보 후보 구간은 추출본의 가림과 같은 구간(cue_quote_text)이다.
     """
     basis = f["basis"]
     if basis["type"] == "current_event":
@@ -548,7 +548,7 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
         inside = cues_in_range(cues, loc["start_ms"], loc["end_ms"])
         if not inside:
             return [WITHHOLD_NO_CUE.format(span=span)], False
-        match = match_quote(f["excerpt"], "\n".join(c.text for c in inside))
+        match = match_quote(f["excerpt"], *cue_quote_text(inside))
         if match is None:
             return [WITHHOLD_CUE_QUOTE.format(span=span, min=MIN_QUOTE_CHARS)], False
     elif location_kind(loc) != "lines":
