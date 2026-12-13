@@ -2,7 +2,7 @@
 
 표준 라이브러리만 쓴다. 스키마 검사는 schemas/report.schema.json이 쓰는
 JSON Schema 기능의 부분집합(type, enum, const, required, properties,
-additionalProperties, items, minimum, maximum, minLength, minItems, pattern,
+additionalProperties, items, minimum, maximum, minLength, maxLength, minItems, pattern,
 format date-time, 로컬 $ref, allOf, if/then/else, not)만 지원한다.
 """
 
@@ -21,7 +21,11 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
-SCHEMA_VERSION = "0.6"
+SCHEMA_VERSION = "0.7"
+# 고치지 않고 받는 이전 schema_version. 0.7은 0.6에 선택 필드만 더했으므로 0.6 문서는 0.7 문서로 그대로 유효하다.
+# calculate_status.py는 이 버전의 초안을, generate_report.py는 이 버전의 보고서를 현재 버전으로 보고 검증한다.
+# 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010).
+LEGACY_SCHEMA_VERSIONS = ("0.6",)
 
 KST = timezone(timedelta(hours=9))
 
@@ -418,6 +422,44 @@ def iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
+HOUR_SECONDS = 3600
+
+
+def clock(ms: int, *, up: bool = False, hours: bool = False) -> str:
+    """밀리초를 mm:ss로 쓴다(hours=True면 h:mm:ss). 초 미만은 버린다(up=True면 올린다)."""
+    seconds = -(-ms // 1000) if up else ms // 1000
+    h, rest = divmod(seconds, HOUR_SECONDS)
+    m, s = divmod(rest, 60)
+    return f"{h}:{m:02d}:{s:02d}" if hours else f"{h * 60 + m:02d}:{s:02d}"
+
+
+def span_text(start_ms: int, end_ms: int) -> str:
+    """시간 구간 표시. 시작은 내리고 끝은 올려, 보이는 구간이 실제 구간을 늘 덮는다.
+
+    올린 끝이 한 시간 이상이면 두 값 모두 h:mm:ss로 쓴다(ADR 0010).
+    """
+    hours = -(-end_ms // 1000) >= HOUR_SECONDS
+    return f"{clock(start_ms, hours=hours)}-{clock(end_ms, up=True, hours=hours)}"
+
+
+def instant_text(ms: int) -> str:
+    """시각 하나(프레임 시각) 표시. 초 미만은 버린다. 한 시간 이상이면 h:mm:ss."""
+    return clock(ms, hours=ms // 1000 >= HOUR_SECONDS)
+
+
+def duration_text(ms: int) -> str:
+    """전체 길이 표시. 초 미만은 올린다. 한 시간 이상이면 h:mm:ss."""
+    return clock(ms, up=True, hours=-(-ms // 1000) >= HOUR_SECONDS)
+
+
+def duplicates(items: list) -> list:
+    """두 번 이상 나온 값(정렬). 집합으로 한 번만 훑는다."""
+    seen, dupes = set(), set()
+    for item in items:
+        (dupes if item in seen else seen).add(item)
+    return sorted(dupes)
+
+
 def load_json(path: str | Path):
     with open(path, encoding="utf-8-sig") as f:
         return json.load(f)
@@ -505,6 +547,8 @@ def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> 
     if isinstance(value, str):
         if "minLength" in schema and len(value) < schema["minLength"]:
             errors.append(f"{path}: 길이가 {schema['minLength']}보다 짧다")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append(f"{path}: 길이가 {schema['maxLength']}보다 길다")
         if "pattern" in schema and not re.search(schema["pattern"], value):
             errors.append(f"{path}: {value!r}가 패턴 {schema['pattern']}와 맞지 않다")
         if schema.get("format") == "date-time" and not is_strict_datetime(value):

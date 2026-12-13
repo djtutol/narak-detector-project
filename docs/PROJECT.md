@@ -105,11 +105,11 @@ MVP는 숫자 점수(0~100)와 가중 평균을 쓰지 않는다. LLM이 매긴 
 
 자연어 호출도 지원한다.
 
-출력: 사람용 Markdown 및 기계용 JSON. 스키마는 [`schemas/report.schema.json`](../skills/narak-detector/schemas/report.schema.json)(v0.6)이며 구조 예시는 다음과 같다(실제 분석 결과가 아니다).
+출력: 사람용 Markdown 및 기계용 JSON. 스키마는 [`schemas/report.schema.json`](../skills/narak-detector/schemas/report.schema.json)(v0.7)이며 구조 예시는 다음과 같다(실제 분석 결과가 아니다).
 
 ```json
 {
-  "schema_version": "0.6",
+  "schema_version": "0.7",
   "status": "review_required",
   "grade": "나락 주의보",
   "max_severity": "high",

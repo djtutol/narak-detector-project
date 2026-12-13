@@ -27,7 +27,7 @@
 
 모든 발견 사항은 셋 중 하나에 연결된다. 실제 판단 이유와 맞는 것을 고르고, 연결할 수 없으면 버린다. `calculate_status.py`가 이 규칙을 검사하고, 어긴 finding은 실행 오류 대신 `withheld_findings`(이유 포함)로 옮겨 판정에서 뺀다. 그 finding을 가리키던 항목·관점·타이밍 참조는 지워지고, 근거가 모두 빠진 단계 2 이상 항목은 1로 낮춘다. 보류된 finding의 수동 검토 사유는 남는다(ADR 0004).
 
-- `content_property`: 외부 사건이나 다른 해석 없이 원문만으로 확인되는 문제. `basis.property`에 종류를 적고(`property`는 `content_property`일 때만 쓴다. 다른 유형에 있으면 초안 오류다), `excerpt`는 `location`의 원문 줄에 실제로 있어야 한다. 계산 단계가 원문 파일을 다시 읽어 대조한다: 공백 차이만 허용, 가림 문자·기호를 뺀 문자·숫자 6자 이상, `*`는 개인정보 후보 글자에만, 통일 표기(`[이름]`, `[전화번호]`, `[이메일]`, `[주민등록번호]`)는 같은 종류의 후보 구간 전체에만 맞는다. 6자는 인용이 맞은 원문 구간의 문자·숫자로 센다(가린 인용과 가리지 않은 인용이 같은 판정을 받는다). evidence와 `alternative_reading`은 필요 없다.
+- `content_property`: 외부 사건이나 다른 해석 없이 원문만으로 확인되는 문제. `basis.property`에 종류를 적고(`property`는 `content_property`일 때만 쓴다. 다른 유형에 있으면 초안 오류다), `excerpt`는 `location`의 원문 줄에 실제로 있어야 한다. 계산 단계가 원문 파일을 다시 읽어 대조한다: 공백 차이만 허용, 가림 문자·기호를 뺀 문자·숫자 6자 이상, `*`는 개인정보 후보 글자에만, 통일 표기(`[이름]`, `[전화번호]`, `[이메일]`, `[주민등록번호]`)는 같은 종류의 후보 구간 전체에만 맞는다. 6자는 인용이 맞은 원문 구간의 문자·숫자로 센다(가린 인용과 가리지 않은 인용이 같은 판정을 받는다). evidence와 `alternative_reading`은 필요 없다. 인용 대조는 줄 위치에서만 한다. 위치가 시간 구간·장면·이미지 영역(`location.kind`가 `time_range`, `frame`, `image_region`)이면 대조할 수 없어 `withheld_findings`로 옮겨진다(ADR 0010).
   | `property` | 예 | 계산 단계가 넣는 수동 검토 사유 | 판정 |
   |---|---|---|---|
   | `personal_information` | 당첨자 이름·전화번호 게시 | `personal_information` | 인용 범위에 개인정보 후보가 있어야 한다. 확정 식별자(전화번호, 이메일, 주민등록번호)가 있으면 코드가 입증해 critical이면 `hold_recommended`. 이름 후보만 있으면 상한 high |
@@ -38,9 +38,11 @@
 
   판정 상한이 high인 지적은 그것만으로 `hold_recommended`가 되지 않는다(최대 `review_required`).
 
-  critical finding에는 그 finding에 묶인 사유가 있어야 한다. `content_property`는 계산 단계가 그 finding의 자동 사유를 넣으므로 초안 사유를 비워 둬도 된다. 다른 finding(보류된 것 포함)의 자동 사유로는 통과하지 못한다.
+  critical finding에는 그 finding에 묶인 사유가 있어야 한다. `content_property`와 화면 위치의 지적은 계산 단계가 그 finding의 자동 사유를 넣으므로 초안 사유를 비워 둬도 된다. 다른 finding(보류된 것 포함)의 자동 사유로는 통과하지 못한다.
 - `current_event`: 2단계 검색으로 찾은 실제 사건. 판정에 쓸 수 있는 `evidence`가 1개 이상이어야 한다. 쓸 수 있는 출처는 호스트가 있는 http(s) URL, 비어 있지 않은 제목과 관련 설명, 게시일(`published_at`)을 갖추고, 판정 기준 시각(공개 시각, 검색 시각, `search_before` 중 가장 이른 것) 이전에 게시된 것이다. 게시일이 없거나 그 뒤에 게시된 출처는 경고와 함께 기록에 남지만 근거로 세지 않는다. 원문 자체의 문제를 관련 없는 기사에 걸어 이 유형으로 만들지 않는다.
 - `textual_ambiguity`: 원문의 구체적 중의성. `alternative_reading`에 원문이 실제로 허용하는 다른 해석을 한 문장으로 쓴다. "누군가는 불쾌할 수 있다"는 중의성이 아니고, 원문만으로 성립하는 문제(개인정보, 허위 효능)를 억지 대안 해석으로 바꾼 것도 중의성이 아니다.
+
+화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이 계산 단계가 수동 검토로 넘기고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). 사유는 `other_critical`(출처는 그 finding)이다. 다만 `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유만 붙는다(`other_critical`은 더하지 않는다).
 
 ## 수동 검토 사유 (`manual_review.reasons`)
 
@@ -50,7 +52,7 @@
 | `personal_information` | 전화번호, 이메일, 주민등록번호, 주소 등 식별 가능한 정보(추출 단계가 자동으로 넣기도 한다) |
 | `legal_judgment_needed` | 명예훼손, 저작권 등 법률 검토가 필요해 보이는 표현 |
 | `minor_or_victim_identification` | 미성년자나 사건 피해자를 알아볼 수 있는 정보 |
-| `other_critical` | 위에 없지만 같은 무게의 사유. `limitations`에 이유를 적는다 |
+| `other_critical` | 위에 없지만 같은 무게의 사유. `limitations`에 이유를 적는다. 계산 단계가 화면 위치의 지적에 자동으로 넣기도 한다 |
 
 ## 억지 비판 거르기
 

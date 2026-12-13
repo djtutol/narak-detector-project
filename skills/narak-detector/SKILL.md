@@ -111,6 +111,8 @@ python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft O
 
 완료 기준: `OUT/draft.json`이 채워졌다. 형식은 [`schemas/report.schema.json`](schemas/report.schema.json), 완성 예는 [`examples/spend-10m.draft.json`](examples/spend-10m.draft.json)이다.
 
+텍스트·Markdown 입력의 초안에는 미디어 입력용 필드(`input.kind`, `input.derived_from`, `input.media`, `coverage`)와 줄이 아닌 위치(`location.kind`)를 쓰지 않는다. 위치는 지금처럼 `line_start`, `line_end`로 적는다.
+
 ### 5. 상태 계산과 보고서
 
 상태와 등급은 직접 정하지 않고 스크립트가 가장 심각한 발견 사항으로 계산한다.
