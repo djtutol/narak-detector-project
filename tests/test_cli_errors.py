@@ -514,6 +514,42 @@ class InProcessStdoutTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(err.getvalue().splitlines(), [f"{WRITE_ERROR}- (Unavailable)"])
 
+    def test_byte_layer_and_write_are_looked_up_once(self):
+        # PR #54 검증 1회차 발견 3: 검사한 write를 그대로 부른다. 이전에는 buffer(main) 또는 write(24a3eaf)를 두 번
+        # 조회해, 조회할 때마다 값이 바뀌는 객체에서 종료 코드가 0과 2로 서로 바뀌었다.
+        from narak_cli import write_stdout
+
+        class Layer:
+            def __init__(self):
+                self.lookups, self.received = 0, b""
+
+            @property
+            def write(self):
+                self.lookups += 1
+                if self.lookups > 1:
+                    raise OSError(5, "Twice")
+                return self._write
+
+            def _write(self, data):
+                self.received += data
+
+            def flush(self):
+                pass
+
+        layer = Layer()
+
+        class Stream(io.StringIO):
+            lookups = 0
+
+            @property
+            def buffer(self):
+                type(self).lookups += 1
+                return layer
+
+        with mock.patch.object(sys, "stdout", Stream()):
+            write_stdout(b"abc")
+        self.assertEqual((Stream.lookups, layer.lookups, layer.received), (1, 1, b"abc"))
+
     def test_text_summary_to_captured_stdout_still_works(self):
         from narak_cli import print_stdout
 

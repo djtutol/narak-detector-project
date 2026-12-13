@@ -138,14 +138,24 @@ def extract_bytes(raw: bytes, path: str) -> dict:
     }
 
 
+def injection_limitation(extracted: dict) -> str | None:
+    """추출본의 지시 의심 줄로 초안에 넣는 한계 문장. 의심 줄이 없으면 None.
+
+    calculate_status.py도 검증한 원문에서 이 함수로 같은 문장을 다시 만들어, 글자가 정확히 같은 초안 한계만
+    도구의 문장으로 본다(이슈 #52).
+    """
+    if not extracted["injection_suspects"]:
+        return None
+    return (
+        "본문에 분석 지시를 바꾸려는 듯한 문장이 있어 데이터로만 취급했다: line "
+        + ", ".join(str(s["line"]) for s in extracted["injection_suspects"])
+    )
+
+
 def draft_skeleton(extracted: dict, meta: dict) -> dict:
     """calculate_status.py가 읽는 초안 뼈대. 계산 필드는 자리만 잡아 둔다."""
-    limitations = []
-    if extracted["injection_suspects"]:
-        limitations.append(
-            "본문에 분석 지시를 바꾸려는 듯한 문장이 있어 데이터로만 취급했다: line "
-            + ", ".join(str(s["line"]) for s in extracted["injection_suspects"])
-        )
+    injection = injection_limitation(extracted)
+    limitations = [injection] if injection else []
     reasons = ["personal_information"] if extracted["pii_candidates"] else []
     return {
         "schema_version": SCHEMA_VERSION,
