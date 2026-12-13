@@ -4,7 +4,7 @@
 
 - 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
 - 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
-- 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순, 파일마다 결정 하나)
+- 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순)
 
 현재 범위는 MVP(M0+M1)의 텍스트 입력이다. 이미지·영상·음성은 M2에서 다룬다. 등급은 실제 논란 확률이 아니며, `no_material_risk_found`도 안전을 보증하지 않는다. 판정 기준은 검증 전 가설이다. 커뮤니티 실시간 여론은 일반 웹 검색으로 잘 잡히지 않는다.
 
@@ -64,7 +64,7 @@ python scripts/generate_report.py work/report.json -o work/report.md
 
 - 원문 전체는 스킬을 실행하는 호스트 에이전트의 LLM 제공자(예: Anthropic, OpenAI)에게 전달된다. 엠바고 콘텐츠라면 해당 제공자의 데이터 처리 조건을 먼저 확인한다.
 - 검색 엔진에는 원문이 아닌 주제어만 전달된다(`search_support.py check-queries`로 확인).
-- 스크립트는 로컬에서만 실행되고 네트워크에 접속하지 않는다. 결과는 `narak-reports/`에만 쓴다.
+- 스크립트는 로컬에서만 실행되고 네트워크에 접속하지 않는다. 결과는 표준 출력이나 `-o`·`--draft-out`으로 받은 경로에만 쓴다. 스킬로 실행할 때는 에이전트가 `narak-reports/` 아래 경로를 지정한다.
 
 ## 테스트
 
