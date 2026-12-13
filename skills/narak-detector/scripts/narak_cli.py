@@ -124,11 +124,12 @@ def json_bytes(data) -> bytes:
 def write_stdout(data: bytes) -> None:
     """표준 출력에 바이트를 쓰고 비운다. 실패하면(파이프 끊김, 닫힌 표준 출력 등) FileWriteError("-").
 
-    표준 출력에 바이트 층(buffer)이 없으면(같은 프로세스에서 io.StringIO로 바꾼 경우) 그 객체를 건드리지 않고
-    FileWriteError("-")를 낸다.
+    표준 출력에 바이트 층(buffer)이 없으면(같은 프로세스에서 io.StringIO로 바꾼 경우, buffer가 None이거나 write가
+    없는 경우) 그 객체를 건드리지 않고 FileWriteError("-")를 낸다. 바이트 층과 그 write는 한 번씩만 조회하고, 검사한
+    write를 그대로 부른다. 조회가 OSError나 ValueError(분리된 스트림 등)를 내면 쓰다가 실패한 경우로 다룬다.
     """
-    _require_stdout(binary=True)
-    _guard_stdout(lambda: sys.stdout.buffer.write(data))
+    _require_stdout()
+    _guard_stdout(lambda: _stdout_buffer_write()(data))
 
 
 def print_stdout(text: str) -> None:
@@ -136,24 +137,33 @@ def print_stdout(text: str) -> None:
 
     실패하면 write_stdout과 같이 FileWriteError("-").
     """
-    _require_stdout(binary=False)
+    _require_stdout()
     _guard_stdout(lambda: sys.stdout.write(text))
 
 
-def _require_stdout(binary: bool) -> None:
-    """쓰기 전에 표준 출력이 없거나(None) 바이트 층이 없으면 FileWriteError("-")를 낸다.
+def _require_stdout() -> None:
+    """쓰기 전에 표준 출력이 없으면(None) FileWriteError("-")를 낸다.
 
-    이 두 경우는 쓰다가 실패한 스트림이 없으므로 _guard_stdout의 복구(os.devnull로 돌리기, 닫기)를 하지 않는다.
+    쓰다가 실패한 스트림이 없으므로 _guard_stdout의 복구(os.devnull로 돌리기, 닫기)를 하지 않는다.
     """
     if sys.stdout is None:
         raise FileWriteError("-", "표준 출력이 없다")
-    if binary:
-        try:
-            sys.stdout.buffer
-        except AttributeError:
-            raise FileWriteError("-", "표준 출력에 바이트를 쓸 수 없다") from None
-        except ValueError:  # 분리된(detach) 스트림 등: 이전처럼 쓰다가 실패한 경우로 다룬다
-            pass
+
+
+def _stdout_buffer_write():
+    """표준 출력 바이트 층의 write 메서드. 없으면(속성 없음, None, write 없음) FileWriteError("-")를 낸다.
+
+    FileWriteError는 _guard_stdout이 받지 않으므로 복구 없이 그대로 나간다. 조회 중의 OSError·ValueError는
+    _guard_stdout이 쓰기 실패로 다룬다.
+    """
+    try:
+        buffer = sys.stdout.buffer
+    except AttributeError:
+        buffer = None
+    write = None if buffer is None else getattr(buffer, "write", None)
+    if not callable(write):
+        raise FileWriteError("-", "표준 출력에 바이트를 쓸 수 없다")
+    return write
 
 
 def _guard_stdout(write: Callable[[], object]) -> None:
