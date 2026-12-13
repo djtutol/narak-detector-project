@@ -6,6 +6,7 @@
 
 ### 추가
 
+- MIT 라이선스 전문(`LICENSE`)을 더하고 README에 라이선스를 밝혔다. ([#12])
 - 스킬 버전을 `VERSION` 파일에 두고 이 변경 기록을 만들었다. 버전 규칙은 ADR 0005에 있고, `tests/test_version.py`가 `VERSION`과 이 파일의 첫 번째 숫자 버전 제목이 같은지 확인한다. ([#12])
 - `generate_report.py`가 성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 공개 직전 재검사, 마지막 줄의 면책 문구)을 낸다. 요약에는 경로 같은 자유 입력을 넣지 않는다. `SKILL.md` 5단계는 이 요약을 고치지 말고 최종 응답에 넣게 한다. 면책 문구는 `generate_report.DISCLAIMER` 한 곳에 두고 Markdown 보고서도 같은 문장을 쓴다(보고서 내용은 그대로다). ([#17], [#26], ADR 0006)
 
@@ -16,7 +17,7 @@
 
 ## [0.1.0] - 2026-12-11
 
-첫 버전이다. 2026-12-11 main(`c36d696`)까지 병합된 [#1], [#4], [#5]를 담는다. 보고서 `schema_version`은 0.6이다. 아직 태그는 없다.
+첫 버전이다. 2026-12-11 main(`c36d696`)까지 병합된 [#1], [#4], [#5]를 담는다. 보고서 `schema_version`은 0.6이다. 태그 `v0.1.0`은 `c36d696`에 달려 있다.
 
 ### 추가
 
@@ -56,8 +57,8 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 | 0.5 | `6748ae2` ([#5]) | 2026-12-11 | `withheld_findings`를 더했다. `freshness.query_violations` 항목은 검색어 문자열(`query`) 대신 순번(`index`)을 담는다. `property`는 `content_property`일 때만 필수이자 허용이다(`if/then/else`). |
 | 0.6 | `24a87f2` ([#5]) | 2026-12-11 | `manual_review.sources`(사유마다 출처)와 발견 사항의 `judged_severity`(판정에 쓴 심각도)를 더했다. |
 
-[Unreleased]: https://github.com/djtutol/narak-detector-project/compare/c36d696...main
-[0.1.0]: https://github.com/djtutol/narak-detector-project/tree/c36d696
+[Unreleased]: https://github.com/djtutol/narak-detector-project/compare/v0.1.0...main
+[0.1.0]: https://github.com/djtutol/narak-detector-project/tree/v0.1.0
 [#1]: https://github.com/djtutol/narak-detector-project/pull/1
 [#4]: https://github.com/djtutol/narak-detector-project/pull/4
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
