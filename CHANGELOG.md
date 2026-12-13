@@ -18,6 +18,8 @@
 
 ### 변경
 
+- **동작 변경**: 텍스트·Markdown 입력도 개인정보를 가리고 남은 글자를 다시 찾아 가린다(자막과 같은 함수). 띄어 쓴 전화번호 바로 뒤에 붙은 이메일(`전화 010 1234 5678sample…@example.invalid 문의`)이 `전화 [전화번호][이메일] 문의`로, 공백 없이 이어 쓴 국제형 번호 두 개(`+82 10 1234 5678+82 10 1234 5678`)가 `[전화번호][전화번호]`로 가려지고, `pii_candidates`도 가린 것과 같게 센다(이전에는 주소나 두 번째 번호가 그대로 남고 후보 1개였다). 원문에서 찾은 이름을 나머지 자리에서 바꾼 뒤 새로 생기는 이름 후보(`김별씨 김별김봄씨`의 `김봄`, `김가상 씨김별`의 `김가상`)도 텍스트와 자막 모두 가린다. 그래서 추출본, 보고서, 검색어 기록, 오류 줄의 글에 탐지를 다시 돌려도 통일 표기 밖에 후보가 없다(이름 치환까지 마친 출력 기준). 계산 단계의 인용 대조도 같은 구간을 써서, 바뀐 추출본을 그대로 인용한 개인정보 지적이 빠지지 않는다. 가린 뒤 개인정보가 남지 않는 검색어는 `[개인정보가 있는 검색어]` 대신 `[전화번호][이메일]`처럼 가린 글로 기록된다. 맞닿은 식별자나 이름 치환 뒤 후보가 없는 텍스트의 출력은 바뀌지 않는다(`tests/test_text_regression.py`의 18개 사례). 숫자로 바로 붙은 두 번호(`010 1234 5678010 1234 5678`)와 이어 붙인 두 이메일의 `@example.invalid`는 여전히 남는다(탐지 규칙의 한계). 스키마, 종료 코드, 판정 규칙은 그대로다. ([#60], [#61], ADR 0012)
+- 개인정보를 가리고 남은 글자를 다시 찾는 단계가 재귀 없이 돌고, 하나씩 드러나는 사슬의 뒷부분을 다시 훑지 않는다. 자막 한 줄에 국제형 번호 1,000개를 공백 없이 이은 파일(16,000자)이 `RecursionError`(종료 코드 2) 대신 종료 코드 0으로 가려진다. 로컬에서 그런 줄 16만 자가 약 0.2초였다(이전에는 1만 2,800자에 약 2.2초). ([#61], ADR 0012)
 - **동작 변경**: `extract_content.py`가 `.srt`, `.vtt`를 거절하지 않고 자막으로 읽는다(위 "추가"). 지원하지 않는 확장자(이미지·음성·영상 등)의 오류 문구가 "텍스트, Markdown, 자막(SRT, VTT)만 다룬다 (이미지·영상·음성은 M2의 다음 단계)"로 바뀌었다. 종료 코드는 그대로 2다. `calculate_status.py`는 초안의 `input.path`가 `.srt`, `.vtt`면 원문을 자막으로 다시 읽는다. ([#45])
 - **동작 변경**: 스킬 파일(`SKILL.md`, `references/`, `scripts/`, `schemas/`, `templates/`, `examples/`)을 `skills/narak-detector/`로 옮겼다. 테스트, 문서, CI는 저장소 루트에 남는다. 스크립트와 `SKILL.md`의 내용은 그대로이고, 같은 입력의 출력(파일, 표준 출력, 표준 오류, 종료 코드)은 실행 시각(`analyzed_at`)을 빼면 옮기기 전과 바이트 단위로 같다. 저장소 루트에 `SKILL.md`가 없어져 예전 README의 설치(저장소 전체를 `~/.claude/skills/narak-detector`나 `.agents/skills/narak-detector`에 clone)는 그대로 맞지 않는다. 그렇게 설치한 폴더에서 `git pull`을 하면 Claude Code 2.1.346(개인 스킬 폴더)은 그 폴더를 스킬 폴더 플러그인으로, codex-cli 0.177.3(프로젝트 `.agents/skills`)은 안쪽의 `skills/narak-detector/SKILL.md`를 찾아 계속 불렀지만 스킬 이름이 `narak-detector:narak-detector`로 바뀐다. Claude Code 프로젝트 스킬 폴더와 이보다 오래된 호스트는 확인하지 않았다. clone을 스킬 폴더 밖으로 옮기고 `skills/narak-detector`를 복사하거나 플러그인으로 다시 설치하기를 권한다(README "예전 방식에서 옮기기"). 지난 기록 속 경로가 어디로 옮겨졌는지는 ADR 0008에 있다. ([#13], ADR 0008)
 - **동작 변경**: `search_support.py`에서 입력 파일(`--content`, `--draft`, 출처 JSON)을 읽을 수 없으면 트레이스백과 종료 코드 1 대신 `오류: 파일을 읽을 수 없다: <경로> (<사유>)` 한 줄과 종료 코드 2로 끝난다. UTF-8이 아닌 파일은 이전에도 종료 코드 2였고, 오류의 첫머리와 사유만 위 형식으로 바뀌었다. 종료 코드 1은 `check-queries`의 검색어 거절에만 쓴다. 2의 원인은 표준 오류 첫머리(`오류: 파일을 읽을 수 없다: `, `usage:`, 그 밖의 `오류: `)로 가린다. 한글이 든 인자 오류도 UTF-8로 나온다. 나머지 경로와 다른 스크립트도 아래 [#28] 항목에서 같은 규칙을 따른다. ([#22], [#26], ADR 0006)
@@ -134,3 +136,5 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#46]: https://github.com/djtutol/narak-detector-project/issues/46
 [#50]: https://github.com/djtutol/narak-detector-project/issues/50
 [#52]: https://github.com/djtutol/narak-detector-project/issues/52
+[#60]: https://github.com/djtutol/narak-detector-project/issues/60
+[#61]: https://github.com/djtutol/narak-detector-project/issues/61
