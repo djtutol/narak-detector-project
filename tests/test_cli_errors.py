@@ -21,15 +21,16 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+SKILL_DIR = ROOT / "skills" / "narak-detector"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
 import extract_content  # noqa: E402
 from narak_cli import run_guarded  # noqa: E402
 
-DRAFT = ROOT / "examples" / "spend-10m.draft.json"
-EXTRACT = ROOT / "examples" / "spend-10m.extract.json"
-CONTENT = ROOT / "examples" / "spend-10m.md"
-REPORT = ROOT / "examples" / "spend-10m.report.json"
+DRAFT = SKILL_DIR / "examples" / "spend-10m.draft.json"
+EXTRACT = SKILL_DIR / "examples" / "spend-10m.extract.json"
+CONTENT = SKILL_DIR / "examples" / "spend-10m.md"
+REPORT = SKILL_DIR / "examples" / "spend-10m.report.json"
 PUB = ("--publish-at", "2026-12-10T10:00:00+09:00")
 
 READ_ERROR = "오류: 파일을 읽을 수 없다: "
@@ -43,7 +44,7 @@ def run(*args: str, raw_env: bool = False) -> subprocess.CompletedProcess:
         env = {k: v for k, v in env.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
     else:
         env["PYTHONIOENCODING"] = "utf-8"
-    res = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, env=env)
+    res = subprocess.run([sys.executable, *args], cwd=SKILL_DIR, capture_output=True, env=env)
     return subprocess.CompletedProcess(res.args, res.returncode, res.stdout.decode("utf-8"), res.stderr.decode("utf-8"))
 
 
@@ -411,7 +412,7 @@ class BrokenPipeTests(unittest.TestCase):
         return [a.format(sources=self.sources, md=md) for a in self.CALLS[name]]
 
     def run_with(self, pre: str, call: list[str], *flags: str) -> tuple[int, str]:
-        res = subprocess.run([sys.executable, *flags, "-c", self.RUNNER.format(pre=pre), *call], cwd=ROOT,
+        res = subprocess.run([sys.executable, *flags, "-c", self.RUNNER.format(pre=pre), *call], cwd=SKILL_DIR,
                              capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         return res.returncode, res.stderr.decode("utf-8")
 
@@ -453,7 +454,7 @@ class BrokenPipeTests(unittest.TestCase):
         for name in self.CALLS:
             with self.subTest(script=name):
                 cmd = " ".join(shlex.quote(a) for a in (sys.executable, *self.call(name)))
-                res = subprocess.run(["sh", "-c", f"exec {cmd} 1>&-"], cwd=ROOT, capture_output=False,
+                res = subprocess.run(["sh", "-c", f"exec {cmd} 1>&-"], cwd=SKILL_DIR, capture_output=False,
                                      stderr=subprocess.PIPE, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
                 self.assert_write_error(res.returncode, res.stderr.decode("utf-8"))
 
@@ -467,7 +468,7 @@ class SummaryBytesTests(unittest.TestCase):
         report = json.loads(REPORT.read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             res = subprocess.run([sys.executable, "scripts/generate_report.py", str(REPORT), "-o", str(Path(tmp) / "r.md")],
-                                 cwd=ROOT, capture_output=True)
+                                 cwd=SKILL_DIR, capture_output=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(res.stdout, generate_report.summary(report).replace("\n", os.linesep).encode("utf-8"))
 
@@ -503,7 +504,7 @@ class ArgumentErrorEncodingTests(unittest.TestCase):
         for name, call in self.CALLS.items():
             with self.subTest(script=name):
                 res = subprocess.run(
-                    [sys.executable, *call, "--오타"], cwd=ROOT, capture_output=True,
+                    [sys.executable, *call, "--오타"], cwd=SKILL_DIR, capture_output=True,
                     env={k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")},
                 )
                 self.assertEqual(res.returncode, 2)
@@ -532,36 +533,36 @@ class GuardTests(unittest.TestCase):
 class ExitCodeDocsTests(unittest.TestCase):
     """README와 SKILL.md가 네 스크립트의 종료 코드 규칙을 한 곳에 적는다."""
 
-    def section(self, path: str, start: str) -> str:
-        text = (ROOT / path).read_text(encoding="utf-8")
+    def section(self, path: Path, start: str) -> str:
+        text = path.read_text(encoding="utf-8")
         i = text.index(start)
         end = text.find("\n\n", i)
         return text[i:] if end < 0 else text[i:end]
 
     def test_readme_rule_covers_every_script(self):
-        rule = self.section("README.md", "스크립트의 종료 코드")
+        rule = self.section(ROOT / "README.md", "스크립트의 종료 코드")
         for word in ("extract_content.py", "search_support.py", "calculate_status.py", "generate_report.py",
                      "`draft: `", "`schema: `", f"`{READ_ERROR}`", f"`{WRITE_ERROR}`", "`usage:`", "ADR 0007"):
             self.assertIn(word, rule)
         self.assertNotIn("이슈 #28", rule)  # "아직 트레이스백으로 끝날 수 있다"는 예외 문구가 남지 않는다
 
     def test_skill_md_rule(self):
-        rule = self.section("SKILL.md", "스크립트의 종료 코드")
+        rule = self.section(SKILL_DIR / "SKILL.md", "스크립트의 종료 코드")
         for word in ("0", "1", "2", "check-queries", "calculate_status.py", "`usage:`", "`오류: `"):
             self.assertIn(word, rule)
         self.assertIn("예외", rule)  # 이슈 #35: 표준 출력에 쓰다가 실패한 경우
 
     def test_skill_md_step5_exit_2_covers_argument_errors(self):
         # 이슈 #35: 5단계의 종료 코드 2 안내가 인자 오류(usage:)에서도 맞는다.
-        rule = self.section("SKILL.md", "종료 코드 2이면")
+        rule = self.section(SKILL_DIR / "SKILL.md", "종료 코드 2이면")
         self.assertIn("`usage:`", rule)
         self.assertIn("`오류: `", rule)
 
     def test_unreadable_content_cases_are_separated(self):
         # 이슈 #35: 원문 파일을 열지 못한 경우(경고)와 UTF-8이 아닌 경우(1)를 나눠 적는다.
-        readme = self.section("README.md", "스크립트의 종료 코드")
+        readme = self.section(ROOT / "README.md", "스크립트의 종료 코드")
         adr = (ROOT / "docs" / "adr" / "0007-cli-exit-codes-all-scripts.md").read_text(encoding="utf-8")
-        doc = (ROOT / "scripts" / "calculate_status.py").read_text(encoding="utf-8").split('"""')[1]
+        doc = (SKILL_DIR / "scripts" / "calculate_status.py").read_text(encoding="utf-8").split('"""')[1]
         for text in (readme, adr, doc):
             self.assertRegex(text, "열(지 못| 수 없)")
             self.assertIn("UTF-8이 아니", text)
