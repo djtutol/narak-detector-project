@@ -138,17 +138,19 @@ def _tokens(excerpt: str) -> list[tuple[str, str]]:
     return tokens
 
 
-def match_quote(excerpt: str, text: str) -> QuoteMatch | None:
+def match_quote(excerpt: str, text: str, spans: list[Span] | None = None) -> QuoteMatch | None:
     """인용(excerpt)이 원문 text 안에 실제로 있으면 QuoteMatch, 아니면 None.
 
     공백 차이는 무시한다. `*`는 원문의 개인정보 후보 글자(또는 원문의 `*` 자체)에만 맞는다.
     통일 표기([전화번호] 등)는 같은 종류의 개인정보 후보 구간 하나 전체와 맞는다.
     최소 길이는 인용이 맞은 원문 구간의 문자·숫자 수로 센다. 그래서 가린 인용과 가리지 않은 인용이
     같은 판정을 받는다(예: '연락처: [전화번호]'는 원문 '연락처: 010-…'과 같은 길이로 센다).
+    spans는 text의 개인정보 후보 구간(겹치지 않음)이다. 주지 않으면 pii_spans(text)다(텍스트 입력은 늘 이 값). 자막은
+    서식 자리를 반영한 구간(narak_subtitle.cue_quote_text)을 넘겨, 추출본에서 가린 구간과 같은 구간으로 대조한다.
     """
     if not isinstance(excerpt, str) or not excerpt.strip():
         return None
-    spans = pii_spans(text)
+    spans = pii_spans(text) if spans is None else list(spans)
     owner = {}
     for idx, s in enumerate(spans):
         for p in range(s.start, s.end):
