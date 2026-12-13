@@ -50,6 +50,8 @@ python scripts/calculate_status.py examples/spend-10m.draft.json --extract examp
 python scripts/generate_report.py work/report.json -o work/report.md
 ```
 
+`scripts/search_support.py`의 종료 코드는 0 성공(`check-queries`는 모두 통과), 1 `check-queries` 검색어 거절, 2 실행 오류다. 2이면 표준 오류의 첫머리로 종류를 가린다: `오류: 파일을 읽을 수 없다: <경로> (<사유>)`는 파일 없음·폴더·권한·UTF-8 아님, `usage:`는 인자 오류, 그 밖의 `오류:`는 파일 내용(JSON·날짜 형식) 오류다.
+
 ## 데이터 흐름
 
 - 원문 전체는 스킬을 실행하는 호스트 에이전트의 LLM 제공자(예: Anthropic, OpenAI)에게 전달된다. 엠바고 콘텐츠라면 해당 제공자의 데이터 처리 조건을 먼저 확인한다.

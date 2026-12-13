@@ -288,6 +288,77 @@ class SearchSupportTests(unittest.TestCase):
         self.assertEqual(validate(out["evidence"][0], ev_schema), [])
 
 
+class SearchSupportExitCodeTests(TempFileMixin, unittest.TestCase):
+    """이슈 #22: 0 통과, 1 검색어 거절, 2 실행 오류(파일·인자·내용). 2에서는 표준 오류 첫머리로 종류를 가린다."""
+
+    FILE_ERROR = "오류: 파일을 읽을 수 없다: "
+
+    def check(self, *args: str) -> subprocess.CompletedProcess:
+        return run("scripts/search_support.py", "check-queries", *args)
+
+    def assert_file_error(self, res: subprocess.CompletedProcess, path: str):
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertEqual(res.stdout, "")
+        self.assertNotIn("Traceback", res.stderr)
+        lines = res.stderr.strip().splitlines()
+        self.assertEqual(len(lines), 1, res.stderr)
+        self.assertTrue(lines[0].startswith(self.FILE_ERROR + path), lines[0])
+
+    def test_passed_queries_exit_0(self):
+        res = self.check("--content", EXAMPLE_CONTENT, "화재 참사")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(json.loads(res.stdout)["ok"])
+
+    def test_rejected_query_exit_1_with_problems(self):
+        content = self.write("이 문장은 미공개 원고의 아주 긴 문장으로 그대로 검색어에 들어가면 안 되는 문장입니다.\n")
+        res = self.check("--content", str(content), content.read_text(encoding="utf-8").strip(), "화재 참사")
+        self.assertEqual(res.returncode, 1, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertFalse(out["ok"])
+        self.assertEqual([p["index"] for p in out["problems"]], [1])
+
+    def test_missing_content_file_exit_2_one_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            missing = str(Path(d) / "없는-파일.md")
+            self.assert_file_error(self.check("--content", missing, "화재 참사"), missing)
+
+    def test_directory_as_content_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assert_file_error(self.check("--content", d, "화재 참사"), d)
+
+    def test_non_utf8_content_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "latin1.md"
+            p.write_bytes("caf\xe9 \xff\xfe".encode("latin-1"))
+            res = self.check("--content", str(p), "화재 참사")
+        self.assert_file_error(res, str(p))
+        self.assertIn("UTF-8", res.stderr)
+
+    def test_bad_arguments_exit_2_usage(self):
+        res = self.check("화재 참사")  # --content 빠짐
+        self.assertEqual(res.returncode, 2)
+        self.assertEqual(res.stdout, "")
+        self.assertTrue(res.stderr.startswith("usage:"), res.stderr)
+        self.assertNotIn(self.FILE_ERROR, res.stderr)
+
+    def test_other_subcommands_missing_file_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            missing = str(Path(d) / "none.json")
+            self.assert_file_error(run("scripts/search_support.py", "windows", "--draft", missing), missing)
+            self.assert_file_error(
+                run("scripts/search_support.py", "normalize", missing, "--publish-at", "2026-12-10T10:00:00+09:00"),
+                missing,
+            )
+
+    def test_malformed_json_is_content_error_not_file_error(self):
+        bad = self.write("[", suffix=".json")
+        res = run("scripts/search_support.py", "normalize", str(bad), "--publish-at", "2026-12-10T10:00:00+09:00")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertTrue(res.stderr.startswith("오류: "), res.stderr)
+        self.assertNotIn(self.FILE_ERROR, res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+
+
 class ReportTests(unittest.TestCase):
     def test_example_pipeline_end_to_end(self):
         with tempfile.TemporaryDirectory() as d:
