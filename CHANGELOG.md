@@ -1,0 +1,58 @@
+# 변경 기록
+
+사용자에게 보이는 변경을 버전별로 적는다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 스킬 버전은 [SemVer](https://semver.org/lang/ko/)를 따른다. 스킬 버전(`VERSION`)과 보고서 `schema_version`의 관계, 버전을 올리는 규칙은 [ADR 0005](docs/adr/0005-versioning.md)에 있다.
+
+## [Unreleased]
+
+### 추가
+
+- 스킬 버전을 `VERSION` 파일에 두고 이 변경 기록을 만들었다. 버전 규칙은 ADR 0005에 있다. ([#12])
+
+## [0.1.0] - 2026-12-11
+
+첫 버전이다. 2026-12-11 main(`c36d696`)까지 병합된 [#1], [#4], [#5]를 담는다. 보고서 `schema_version`은 0.6이다. 아직 태그는 없다.
+
+### 추가
+
+텍스트 스킬, MVP M0+M1 ([#1], 2026-12-09)
+
+- 본인이 공개할 텍스트·Markdown 콘텐츠를 검토하는 Agent Skill. `SKILL.md`의 다섯 단계(입력 → 최신 맥락 조사 → 다섯 관점 검토 → 판정과 수정안 → 상태 계산과 보고서)와 단계마다 완료 기준.
+- 표준 라이브러리만 쓰는 스크립트 4종: `extract_content.py`, `search_support.py`(호스트 검색 보조, 직접 수집하지 않음), `calculate_status.py`, `generate_report.py`.
+- 보고서 JSON 스키마, Markdown 템플릿, 예시 입력과 보고서(`examples/spend-10m.*`).
+- 상태와 등급은 가장 심각한 발견 사항으로 정한다. 모든 발견 사항은 실제 사건 근거(`current_event`)나 원문의 구체적 중의성(`textual_ambiguity`)에 연결되어야 한다. 웹 검색을 하지 않았거나 검색 기록이 없으면 `insufficient_evidence`다(ADR 0002).
+- 공개 타이밍 섹션을 보고서 맨 앞에 둔다. 검색 시점이 공개 시각보다 24시간 넘게 이르면 공개 직전 재검사를 요구한다.
+- 출처 URL과 날짜를 허용 목록으로 검사하고, 깨진 출처는 그 출처만 판정 근거에서 뺀다(ADR 0003). 판정 기준 시각(공개 시각, 검색 시각, `search_before` 중 가장 이른 것) 뒤에 게시된 자료도 근거에서 뺀다.
+- 단위 테스트, 평가 사례 25개(가상, 정치 대칭 쌍 포함), CI(Python 3.10, 3.13).
+
+실제 호스트 검증 ([#4], 2026-12-10)
+
+- Claude Code와 Codex에 스킬을 설치하고 실제 웹 검색으로 입력 4개를 돌린 기록(`docs/eval/e2e-2026-12-09.md`). 스킬 코드는 바꾸지 않았다.
+
+E2E 개선 ([#5], 2026-12-11, ADR 0004)
+
+- 원문만으로 성립하는 문제를 위한 `basis.type = content_property`와 `basis.property`. 인용은 원문 줄과 기계적으로 대조한다. 코드가 입증하는 것은 확정 식별자(전화번호, 이메일, 주민등록번호)가 인용 범위에 있는 `personal_information`뿐이고, 나머지는 수동 검토 사유를 넣고 판정 심각도를 high로 제한한다.
+- `calculate_status.py`는 `--extract`와 `--content`가 필수다. 원문을 다시 읽어 만든 추출본이 넘겨받은 추출본과 한 글자라도 다르면 실패한다.
+- 실제로 보낸 검색어를 계산 단계에서 다시 검사하고, 위반은 `freshness.query_violations`에 기록한다. 상태는 바꾸지 않는다.
+- 게시일이 없는 출처는 판정 근거로 세지 않는다. 출처와 경고는 보고서에 남긴다.
+- 근거가 없는 발견 사항은 실행 오류 대신 `withheld_findings`로 옮기고 판정에서 뺀다.
+- 보고서, 추출본, `check-queries` 출력의 개인정보 후보를 통일 표기(`[이름]`, `[전화번호]`, `[이메일]`, `[주민등록번호]`)로 가린다. 원문에서 찾은 이름은 가리는 데만 쓰고 자동 공개 보류의 근거로 쓰지 않는다.
+
+### 보고서 스키마 변경 (0.1 → 0.6)
+
+0.1.0 전에는 릴리스가 없어서 PR 안의 커밋 단위로 적는다. 아래 커밋은 PR 브랜치의 것이고, main에는 PR마다 커밋 하나로 합쳐 들어갔다.
+
+| `schema_version` | 커밋 | 날짜 | 바뀐 점 |
+|---|---|---|---|
+| 0.1 | `790ff93` ([#1]) | 2026-12-09 | 첫 구현. 0~100 숫자 점수와 가중 평균으로 상태를 정했다. |
+| 0.2 | `c95cb4d` ([#1]) | 2026-12-09 | 숫자 점수와 `recommendation`을 없앴다. 6개 항목은 0~3 단계로 매기고 상태는 가장 심각한 발견 사항으로 정한다. `location: {line_start, line_end}`, 발견 사항별 `confidence`와 `basis`, `timing` 객체를 더했다. `freshness.search_before`는 같은 0.2에서 더해졌다(`6a6cd1d`). |
+| 0.3 | `425cc14` ([#1]) | 2026-12-09 | 출처 허용 목록 검사. 발견 사항에 `excluded_evidence`를 더했고, URL 패턴이 scheme 대소문자를 가리지 않는다. |
+| 0.4 | `58b8e24` ([#5]) | 2026-12-10 | `basis.type`에 `content_property`, `basis.property`, `freshness.query_violations`를 더했다. |
+| 0.5 | `6748ae2` ([#5]) | 2026-12-11 | `withheld_findings`를 더했다. `freshness.query_violations` 항목은 검색어 문자열(`query`) 대신 순번(`index`)을 담는다. `property`는 `content_property`일 때만 필수이자 허용이다(`if/then/else`). |
+| 0.6 | `24a87f2` ([#5]) | 2026-12-11 | `manual_review.sources`(사유마다 출처)와 발견 사항의 `judged_severity`(판정에 쓴 심각도)를 더했다. |
+
+[Unreleased]: https://github.com/djtutol/narak-detector-project/compare/c36d696...main
+[0.1.0]: https://github.com/djtutol/narak-detector-project/tree/c36d696
+[#1]: https://github.com/djtutol/narak-detector-project/pull/1
+[#4]: https://github.com/djtutol/narak-detector-project/pull/4
+[#5]: https://github.com/djtutol/narak-detector-project/pull/5
+[#12]: https://github.com/djtutol/narak-detector-project/issues/12
