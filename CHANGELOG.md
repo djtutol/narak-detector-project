@@ -27,6 +27,8 @@
 
 - 표준 출력에 쓸 수 없을 때 남아 있던 경로도 `오류: 파일을 쓸 수 없다: - (<사유>)` 한 줄과 종료 코드 2로 끝난다. `generate_report.py -o <파일>`의 결과 요약을 받는 쪽이 파이프를 먼저 닫은 경우(이전: 종료 코드 120과 파이썬 경고, `python -u`이면 `처리하지 못한 오류: OSError`), 표준 출력을 `os.devnull`로 돌리지 못한 경우(이전: 120), 실행 전에 표준 출력이 닫혀 있던 경우(이전: 트레이스백과 종료 코드 1)다. 요약을 쓰지 못해도 Markdown 파일은 남는다. 정상일 때 요약의 바이트(Windows의 CRLF 포함)는 그대로다. 표준 오류가 닫힌 경우는 다루지 않는다. ([#34], ADR 0007)
 - `search_support.py normalize`가 성공할 때 표준 오류에 내는 `제외: ` 줄도 오류 줄처럼 개인정보 후보를 통일 표기로 가리고 줄바꿈 문자를 이스케이프해, 빠진 출처마다 한 줄이다. 이전에는 URL과 사유를 그대로 써서 줄바꿈이 든 URL이 여러 줄로 나갔다. ([#34])
+- `extract_content.py`의 `-o`와 `--draft-out`이 둘 다 이미 있는 파일이면 다른 이름으로 준 같은 파일(하드 링크, Windows 짧은 이름, 심볼릭 링크)도 같은 파일로 보고 종료 코드 2로 거절한다. 이전에는 정규화한 경로만 비교해, 초안이 추출본을 덮고 0으로 끝났다. 아직 없는 경로는 이전처럼 정규화한 경로로만 비교한다. ([#35], ADR 0007)
+- 종료 코드 설명을 고쳤다. `SKILL.md` 5단계의 종료 코드 2 안내가 인자 오류(`usage:`와 `error:` 줄)도 다룬다. README, ADR 0007, `calculate_status.py` 설명이 원문(`--content`) 파일을 열지 못한 경우(경고하고 계속)와 열었지만 UTF-8이 아닌 경우(종료 코드 1, `draft: `)를 나눠 적는다. `SKILL.md`와 `extract_content.py`·`search_support.py` 설명의 "2이면 표준 출력은 비어 있다"에 표준 출력에 쓰다가 실패한 경우의 예외를 적었다. ([#35])
 
 ### 삭제
 
@@ -91,3 +93,4 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#28]: https://github.com/djtutol/narak-detector-project/issues/28
 [#30]: https://github.com/djtutol/narak-detector-project/issues/30
 [#34]: https://github.com/djtutol/narak-detector-project/issues/34
+[#35]: https://github.com/djtutol/narak-detector-project/issues/35
