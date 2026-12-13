@@ -957,12 +957,18 @@ class DocumentTests(unittest.TestCase):
                 self.assertIn("화면과 소리는 보지 않", text)
 
     def test_extractor_error_lists_supported_inputs(self):
+        # #46부터 이미지는 --image로 받아, 지원 목록에 이미지가 더해졌다. 위치 인자의 이미지는 --image로 안내한다(종료 코드 2).
         with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "x.mp3"
+            path.write_bytes(b"ID3")
+            res = cli("scripts/extract_content.py", str(path))
+            self.assertEqual((res.returncode, res.stdout), (2, ""))
+            self.assertIn("텍스트, Markdown, 자막(SRT, VTT)과 이미지(PNG, JPEG, --image)만 다룬다", res.stderr)
             path = Path(d) / "x.png"
             path.write_bytes(b"\x89PNG")
             res = cli("scripts/extract_content.py", str(path))
             self.assertEqual((res.returncode, res.stdout), (2, ""))
-            self.assertIn("텍스트, Markdown, 자막(SRT, VTT)만 다룬다", res.stderr)
+            self.assertIn("이미지는 --image로 넘기고", res.stderr)
 
 
 if __name__ == "__main__":

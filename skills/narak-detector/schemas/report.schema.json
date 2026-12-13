@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
   "title": "Narak Detector report",
-  "description": "나락 감지기 분석 결과(schema_version 0.7). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
+  "description": "나락 감지기 분석 결과(schema_version 0.8). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.7"
+      "const": "0.8"
     },
     "status": {
       "type": "string",
@@ -161,7 +161,7 @@
             "transcript",
             "image"
           ],
-          "description": "기준 문서의 종류. text(글 자체, 기본), subtitle(자막), transcript(다른 도구가 음성·영상에서 만든 전사), image(이미지 속 글자를 옮긴 문서). transcript와 image이면 derived_from이 있어야 한다."
+          "description": "기준 문서의 종류. text(글 자체, 기본), subtitle(자막), transcript(다른 도구가 음성·영상에서 만든 전사), image(에이전트가 이미지 속 글자를 옮겨 적은 문서). transcript와 image이면 derived_from이 있어야 한다. image는 extract_content.py --image로 만든 추출본(images)이 있어야 하고, 그 문서에서 찾은 확정 식별자의 지적은 human_check가 없으면 수동 검토로 넘기고 판정 심각도를 high로 제한한다(schema_version 0.8)."
         },
         "derived_from": {
           "$ref": "#/$defs/derived_from"
@@ -346,7 +346,7 @@
         },
         "sources": {
           "type": "array",
-          "description": "사유마다 출처: 초안이 쓴 사유는 \"draft\", content_property finding의 자동 사유는 그 finding ID. calculate_status.py가 채운다. critical finding은 초안 사유나 자기 자동 사유가 있어야 한다.",
+          "description": "사유마다 출처: 초안이 쓴 사유는 \"draft\", content_property finding과 화면 위치 finding의 자동 사유는 그 finding ID, 이미지 입력에서 메타데이터가 있는 이미지의 personal_information 사유는 그 미디어 ID. calculate_status.py가 채운다. critical finding은 초안 사유나 자기 자동 사유가 있어야 한다.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -717,7 +717,7 @@
         "path",
         "sha256"
       ],
-      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다.",
+      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다. format, size_bytes, metadata_kinds, file_verified는 이미지 입력(input.kind image)의 이미지에 쓴다(schema_version 0.8): extract_content.py --image가 기록한 값을 그대로 두고, file_verified는 calculate_status.py가 채운다.",
       "properties": {
         "id": {
           "type": "string",
@@ -762,6 +762,42 @@
         "at_ms": {
           "type": "integer",
           "minimum": 0
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "png",
+            "jpeg"
+          ],
+          "description": "파일 머리의 서명으로 정한 형식."
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "파일 크기(바이트)."
+        },
+        "metadata_kinds": {
+          "type": "array",
+          "description": "개인정보가 될 수 있는 메타데이터의 종류(값은 적지 않는다). 확인한 범위는 scripts/narak_image.py와 ADR 0013에 있다. 빈 목록은 확인한 범위에서 찾지 못했다는 뜻이다.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "gps",
+              "device",
+              "author",
+              "datetime",
+              "comment",
+              "xmp",
+              "iptc",
+              "maker_note",
+              "exif_unreadable",
+              "other_block"
+            ]
+          }
+        },
+        "file_verified": {
+          "type": "boolean",
+          "description": "calculate_status.py가 채운다(초안 값은 덮어쓴다). 이번 계산에서 --image로 그 파일을 읽어 추출본의 기록과 같은 것을 확인했으면 true."
         }
       },
       "allOf": [
@@ -815,6 +851,38 @@
                   ]
                 },
                 "description": "at_ms는 장면 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "format"
+                  ]
+                },
+                "description": "format은 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "size_bytes"
+                  ]
+                },
+                "description": "size_bytes는 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "metadata_kinds"
+                  ]
+                },
+                "description": "metadata_kinds는 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "file_verified"
+                  ]
+                },
+                "description": "file_verified는 이미지에만 쓴다"
               }
             ]
           }
@@ -1200,6 +1268,42 @@
             "string",
             "null"
           ]
+        },
+        "human_check": {
+          "$ref": "#/$defs/human_check"
+        }
+      }
+    },
+    "human_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_id",
+        "media_sha256",
+        "checked_by"
+      ],
+      "description": "사람이 원본 이미지를 직접 보고 이 지적의 인용 범위에 있는 식별자가 그 이미지에 있다고 확인한 기록(schema_version 0.8). 없으면 확인하지 않은 것이다. 이미지 입력의 옮겨 적은 문서 줄 위치에 있는 personal_information 지적에만 쓴다. 에이전트가 스스로 확인했다고 적지 않는다(SKILL.md). 계산 단계는 확인이 실제로 있었는지 검증하지 못하고, media_id가 input.media의 이미지이고 media_sha256이 그 해시와 같은지만 본다.",
+      "properties": {
+        "media_id": {
+          "type": "string",
+          "pattern": "^M[0-9]{3}$",
+          "maxLength": 4,
+          "description": "확인한 이미지(input.media의 id)."
+        },
+        "media_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 64,
+          "description": "확인한 이미지 파일의 SHA-256(input.media의 그 이미지 해시와 같아야 한다)."
+        },
+        "checked_by": {
+          "type": "string",
+          "pattern": "\\S",
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+          },
+          "description": "확인한 사람의 역할(예: 작성자 본인, 편집 담당). 한 줄 문자열이다. 보고서에서 개인정보 후보가 가려진다."
         }
       }
     },
