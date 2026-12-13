@@ -25,6 +25,7 @@ from calculate_status import run  # noqa: E402
 from extract_content import draft_skeleton, extract  # noqa: E402
 from generate_report import location_text, render, summary  # noqa: E402
 from narak_lib import load_json, load_schema, span_text, validate  # noqa: E402
+from narak_text import mask_pii  # noqa: E402
 
 EXAMPLES = SKILL_DIR / "examples"
 MEDIA_DRAFT = EXAMPLES / "media-format.draft.json"
@@ -343,8 +344,300 @@ class MaskingTests(unittest.TestCase):
         draft["input"]["derived_from"]["tool"] = "김철수님 도구"
         report, _ = media_run(draft)
         auto = [x for x in report["limitations"] if "coverage" in x or "input.derived_from" in x or "input.media" in x]
-        self.assertEqual(len(auto), 3)
+        self.assertEqual(len(auto), 4)  # 범위 기록, 범위 부족, 파생 문서, 미디어 미대조
         self.assertFalse(any("김철수" in x for x in auto))
+
+
+class LegacyReportTests(unittest.TestCase):
+    """검증 1회차 발견 2: generate_report.py는 0.6 보고서를 그대로 받는다. Markdown과 요약이 main과 바이트 단위로 같다."""
+
+    def test_v06_reports_render_like_main(self):
+        for name in ("spend-10m", "no-search", "spend-10m.no-content", "pii"):
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as d:
+                out = Path(d) / "r.md"
+                res = cli("scripts/generate_report.py", str(FIXTURES / f"{name}.report.json"), "-o", str(out))
+                self.assertEqual((res.returncode, res.stderr), (0, ""))
+                self.assertEqual(out.read_bytes(), (FIXTURES / f"{name}.report.md").read_bytes())
+                self.assertEqual(res.stdout, summary(load_json(FIXTURES / f"{name}.report.json")))
+        res = cli("scripts/generate_report.py", str(FIXTURES / "pii.report.json"), "-o", os.devnull)
+        self.assertEqual(res.stdout, (FIXTURES / "pii.summary.txt").read_text(encoding="utf-8"))
+
+    def test_older_reports_still_rejected(self):
+        report = load_json(FIXTURES / "pii.report.json")
+        report["schema_version"] = "0.5"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "r.json"
+            p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+            res = cli("scripts/generate_report.py", str(p), "-o", str(Path(d) / "r.md"))
+        self.assertEqual((res.returncode, res.stdout), (1, ""))
+        self.assertEqual(res.stderr, "schema: $.schema_version: '0.5'는 '0.7'여야 한다\n")
+
+
+class SourceVerificationWordingTests(unittest.TestCase):
+    """검증 1회차 발견 1·5: 원문을 읽어 대조했을 때만 대조했다고 쓴다. Markdown 생성기는 스스로 대조를 단정하지 않는다."""
+
+    VERIFIED = "원문 파일(--content)을 읽어 그 해시가 초안에 적힌 파생 문서 해시(document_sha256)와 같은 것을 확인했다"
+    DECLARED = "원문 파일(--content)을 읽지 못해 기준 문서 파일은 확인하지 못했다. 초안과 추출본에 적힌 해시끼리"
+
+    def test_verified_only_when_content_was_read(self):
+        report, _ = media_run(media_draft())
+        text = " ".join(report["limitations"])
+        self.assertIn(self.VERIFIED, text)
+        self.assertNotIn(self.DECLARED, text)
+        report, errors = run(media_draft(), load_json(MEDIA_EXTRACT), None)
+        self.assertEqual(errors, [])
+        text = " ".join(report["limitations"])
+        self.assertIn(self.DECLARED, text)
+        self.assertNotIn(self.VERIFIED, text)
+        self.assertIn("도구, 모델, 버전, 만든 시각은 초안에 적힌 기록이라 확인하지 못했고", text)
+
+    def test_cli_missing_content_does_not_claim_verification(self):
+        with tempfile.TemporaryDirectory() as d:
+            out, md = Path(d) / "r.json", Path(d) / "r.md"
+            res = cli("scripts/calculate_status.py", str(MEDIA_DRAFT), "--extract", str(MEDIA_EXTRACT),
+                      "--content", str(Path(d) / "missing.md"), "-o", str(out))
+            self.assertEqual(res.returncode, 0)
+            self.assertEqual(cli("scripts/generate_report.py", str(out), "-o", str(md)).returncode, 0)
+            text = out.read_text(encoding="utf-8") + md.read_text(encoding="utf-8")
+        self.assertIn(self.DECLARED, text)
+        self.assertNotIn(self.VERIFIED, text)
+        self.assertNotIn("계산 단계가 대조", text)
+
+    def test_markdown_marks_draft_records(self):
+        md = render(media_run(media_draft())[0])
+        self.assertIn("- 기준 문서를 만든 도구(초안에 적힌 기록): example-asr 1.0", md)
+        self.assertIn("- 파생 문서 해시(초안에 적힌 기록): `5822301a1c31…`. 기준 문서와 대조했는지는 아래 \"한계\"에", md)
+        self.assertIn("- 검토 범위의 전체 길이, 본 구간, 장면 수는 초안에 적힌 기록이다", md)
+        self.assertNotIn("계산 단계가 대조", md)
+
+    def test_uncomputed_draft_is_not_presented_as_computed(self):
+        draft = media_draft()  # 계산하지 않은 초안을 그대로 표시한다
+        md, text = render(draft), summary(draft)
+        self.assertIn("- 보지 않은 구간: 계산되지 않음", md)
+        self.assertIn("- 검토 범위: 계산되지 않음", md)
+        self.assertNotIn("보지 않은 구간: 없음", md)
+        self.assertNotIn("계산 단계가 대조", md)
+        self.assertIn("- 검토 범위: 계산되지 않음", text)
+        # 텍스트 입력의 초안은 이전처럼 미디어 절 없이 표시한다.
+        text_draft = load_json(EXAMPLES / "spend-10m.draft.json")
+        self.assertNotIn("입력과 검토 범위", render(text_draft))
+        self.assertNotIn("검토 범위", summary(text_draft))
+
+
+class TimestampTests(unittest.TestCase):
+    """검증 1회차 발견 3: derived_from.created_at은 가리지 않는 기계 값이라 숫자를 더 담지 못하게 한다(소수 초 6자리까지)."""
+
+    def created_at_errors(self, value: str) -> list[str]:
+        draft = media_draft()
+        draft["input"]["derived_from"]["created_at"] = value
+        return validate(draft)
+
+    def test_more_than_six_fraction_digits_rejected(self):
+        for value in ("2026-12-10T09:00:00.01000000000Z", "2026-12-10T09:00:00.0101234567+09:00",
+                      "2026-12-10T09:00:00.1234567Z"):
+            with self.subTest(value=value):
+                self.assertIn("소수 초는 6자리까지다", " ".join(self.created_at_errors(value)))
+        for value in ("2026-12-10T09:00:00Z", "2026-12-10T09:00:00.5+09:00", "2026-12-10T09:00:00.010123Z"):
+            with self.subTest(value=value):
+                self.assertEqual(self.created_at_errors(value), [])
+
+    def test_cli_rejects_phone_in_fraction(self):
+        draft = media_draft()
+        draft["input"]["derived_from"]["created_at"] = "2026-12-10T09:00:00.01000000000Z"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "draft.json"
+            p.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
+            res = cli("scripts/calculate_status.py", str(p), "--extract", str(MEDIA_EXTRACT), "--content", str(MEDIA_CONTENT))
+        self.assertEqual((res.returncode, res.stdout), (1, ""))
+        self.assertNotIn("01000000000", res.stderr.replace("2026-12-10T09:00:00.01000000000Z", ""))
+
+    def test_values_with_pii_shapes_are_rejected(self):
+        for value in ("2026-12-10T09:00:00.010-1234-5678Z", "2026-12-10T09:00:00Z 010-1234-5678",
+                      "2026-12-10T09:00:00Z a@example.com", "김가상님 2026-12-10T09:00:00Z",
+                      "2026-12-10T09:00:00+09:00\n", "2026-12-10 09:00:00+09:00"):
+            with self.subTest(value=value):
+                self.assertNotEqual(self.created_at_errors(value), [])
+
+    def test_accepted_values_never_contain_masked_patterns(self):
+        # 통과하는 값은 날짜·시각 숫자, 소수 초 6자리 이하, 시간대뿐이다. 가림 규칙이 그 안에서 찾는 것이 없다.
+        import random
+        rng = random.Random(44)
+        names = ("김가상", "가상", "박가상")
+        fractions = ["", ".0", ".010", ".010123", ".999999", ".012345", ".000000"]
+        zones = ["Z", "z", "+09:00", "-05:30", "+00:00", "+14:00"]
+        values = [f"{y:04d}-{mo:02d}-{d:02d}T{h:02d}:{mi:02d}:{s:02d}{frac}{zone}"
+                  for y, mo, d, h, mi, s in [(2010, 10, 10, 10, 10, 10), (2026, 12, 10, 9, 0, 0), (1999, 1, 1, 0, 1, 0)]
+                  for frac in fractions for zone in zones]
+        for _ in range(500):
+            frac = "." + "".join(rng.choice("0123456789") for _ in range(rng.randint(1, 6))) if rng.random() < .8 else ""
+            values.append(f"{rng.randint(1900, 2999):04d}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}T"
+                          f"{rng.randint(0, 23):02d}:{rng.randint(0, 59):02d}:{rng.randint(0, 59):02d}{frac}{rng.choice(zones)}")
+        for value in values:
+            self.assertEqual(self.created_at_errors(value), [], value)
+            self.assertEqual(mask_pii(value, names), value, value)
+
+
+class ScreenFindingTests(unittest.TestCase):
+    """검증 1회차 발견 4: 화면 위치(frame, image_region)의 지적은 근거 유형과 관계없이 수동 검토 사유를 붙이고 판정 심각도를
+    high로 제한한다(ADR 0009 결정 3, ADR 0004의 상한). 그 지적만으로는 공개 보류가 되지 않는다."""
+
+    def draft(self, severity: str, location: dict, reasons: list[str], basis: str = "textual_ambiguity") -> dict:
+        draft = media_draft()
+        f = copy.deepcopy(draft["findings"][1])  # F002(textual_ambiguity)
+        f.update(id="F001", excerpt="화면 속 손동작", severity=severity, location=location,
+                 interpretation="해당 화면의 손동작이 모욕으로 읽힐 수 있다.")
+        f["basis"]["alternative_reading"] = "손을 흔들며 인사하는 동작이다."
+        if basis == "current_event":
+            f["basis"] = {"type": "current_event"}
+            f["evidence"] = [{"url": "https://example.com/news/1", "title": "합성 보도", "published_at": "2026-12-09",
+                              "event_date": None, "retrieved_at": "2026-12-10T09:10:00+09:00", "relevance": "관련 사건",
+                              "window": "24h", "warnings": []}]
+        draft["findings"] = [f]
+        draft["timing"]["related_finding_ids"] = []
+        for key, dim in draft["dimensions"].items():
+            dim["finding_ids"] = ["F001"] if key == "misinterpretation" else []
+            dim["level"] = 2 if key == "misinterpretation" else min(dim["level"], 1)
+        draft["manual_review"]["reasons"] = reasons
+        draft["coverage"] = {"duration_ms": 95000, "reviewed_ranges": [{"start_ms": 0, "end_ms": 95000}],
+                             "scenes_total": 6, "scenes_reviewed": 6}
+        return draft
+
+    FRAME = {"kind": "frame", "image_id": "M002", "region": {"x": 880, "y": 40, "width": 360, "height": 120}}
+    IMAGE = {"kind": "image_region", "image_id": "M003", "region": {"x": 0, "y": 0, "width": 10, "height": 10}}
+
+    def test_medium_screen_finding_goes_to_manual_review(self):
+        for location in (self.FRAME, self.IMAGE):
+            with self.subTest(kind=location["kind"]):
+                report, errors = media_run(self.draft("medium", location, []))
+                self.assertEqual(errors, [])
+                self.assertEqual(report["status"], "review_required")
+                self.assertTrue(report["manual_review"]["required"])
+                self.assertIn({"reason": "other_critical", "source": "F001"}, report["manual_review"]["sources"])
+                self.assertTrue(any("화면 위치(장면 frame, 이미지 영역 image_region)의 지적(F001)" in x
+                                    for x in report["limitations"]))
+
+    def test_critical_screen_finding_alone_does_not_hold(self):
+        for basis in ("textual_ambiguity", "current_event"):
+            for reasons in ([], ["personal_information"]):
+                with self.subTest(basis=basis, reasons=reasons):
+                    report, errors = media_run(self.draft("critical", self.FRAME, reasons, basis))
+                    self.assertEqual(errors, [])
+                    self.assertEqual((report["status"], report["max_severity"]), ("review_required", "high"))
+                    self.assertEqual(report["findings"][0]["judged_severity"], "high")
+                    self.assertIn("수동 검토로 제한", render(report))
+
+    def test_other_line_critical_still_holds(self):
+        draft = self.draft("critical", self.FRAME, ["personal_information"])
+        line = copy.deepcopy(draft["findings"][0])
+        line.update(id="F002", location={"line_start": 4, "line_end": 4}, excerpt="옆집 빵은 이제 끝났죠")
+        draft["findings"].append(line)
+        draft["dimensions"]["misinterpretation"]["finding_ids"] = ["F001", "F002"]
+        report, errors = media_run(draft)
+        self.assertEqual(errors, [])
+        self.assertEqual((report["status"], report["max_severity"]), ("hold_recommended", "critical"))
+
+    def test_time_and_line_locations_unchanged(self):
+        for location in ({"kind": "time_range", "start_ms": 21300, "end_ms": 24800}, {"line_start": 4, "line_end": 4}):
+            with self.subTest(location=location):
+                report, errors = media_run(self.draft("critical", location, ["personal_information"]))
+                self.assertEqual(errors, [])
+                self.assertEqual(report["status"], "hold_recommended")
+                self.assertNotIn({"reason": "other_critical", "source": "F001"}, report["manual_review"]["sources"])
+
+
+class OneLineAndIdTests(unittest.TestCase):
+    """검증 1회차 발견 7·8: 새 한 줄 필드의 줄바꿈·제어 문자, id·해시 끝의 LF, media_ids 중복을 거절한다."""
+
+    def errors(self, change) -> str:
+        draft = media_draft()
+        change(draft)
+        report, errors = media_run(draft)
+        self.assertIsNone(report, "초안이 받아들여졌다")
+        return " ".join(errors)
+
+    def test_one_line_fields_reject_newlines_and_controls(self):
+        for bad in ("a\nb", "a\r\n## 가짜 장면", "a\tb", "a\u2028b", "a\x85b", "a\x00b"):
+            for field in ("tool", "tool_version", "model", "model_version"):
+                with self.subTest(field=field, value=bad):
+                    self.assertIn("한 줄 문자열이다", self.errors(lambda d: d["input"]["derived_from"].update({field: bad})))
+            with self.subTest(field="path", value=bad):
+                self.assertIn("한 줄 문자열이다", self.errors(lambda d: d["input"]["media"][1].update(path=f"media/{bad}.png")))
+
+    def test_one_line_fields_keep_ordinary_text(self):
+        draft = media_draft()
+        draft["input"]["derived_from"].update(tool="example asr | v`1`", model=None, tool_version=None)
+        draft["input"]["media"][0]["path"] = "media/my file (1).mp4"
+        self.assertEqual(media_run(draft)[1], [])
+
+    def test_trailing_newline_in_ids_and_hashes(self):
+        media = lambda d, i: d["input"]["media"][i]  # noqa: E731
+        cases = {
+            "media id": lambda d: media(d, 2).update(id="M003\n"),
+            "source_id": lambda d: media(d, 1).update(source_id="M001\n"),
+            "media sha256": lambda d: media(d, 0).update(sha256="a" * 64 + "\n"),
+            "media_ids": lambda d: d["input"]["derived_from"].update(media_ids=["M001\n"]),
+            "document_sha256": lambda d: d["input"]["derived_from"].update(
+                document_sha256=d["input"]["derived_from"]["document_sha256"] + "\n"),
+            "image_id": lambda d: d["findings"][3]["location"].update(image_id="M003\n"),
+        }
+        for name, change in cases.items():
+            with self.subTest(field=name):
+                self.assertIn("보다 길다", self.errors(change))
+
+    def test_trailing_newline_rejected_by_jsonschema_too(self):
+        try:
+            import jsonschema
+        except ImportError:
+            self.skipTest("jsonschema 미설치(CI에서 실행)")
+        draft = media_draft()
+        draft["input"]["media"][2]["id"] = "M003\n"
+        draft["input"]["derived_from"]["tool"] = "a\nb"
+        draft["input"]["derived_from"]["created_at"] = "2026-12-10T09:00:00.1234567Z"
+        errors = list(jsonschema.Draft202012Validator(load_schema()).iter_errors(draft))
+        self.assertEqual(len(errors), 3, [e.message for e in errors])
+
+    def test_duplicate_media_ids_rejected(self):
+        self.assertIn("input.derived_from.media_ids가 중복된다: ['M001']",
+                      self.errors(lambda d: d["input"]["derived_from"].update(media_ids=["M001", "M001"])))
+
+
+class CoverageStatusTextTests(unittest.TestCase):
+    """검증 1회차 발견 9: 검토 범위 부족이 판단 보류의 유일한 원인이면 빠진 범위를 검토하라고 쓴다."""
+
+    COVERAGE_TEXT = "근거 부족, 판단 보류(빠진 구간·장면을 검토한 뒤 재검사)"
+    CONTEXT_TEXT = "근거 부족, 판단 보류(최신 맥락 확인 후 재검사)"
+
+    def no_finding_draft(self) -> dict:
+        draft = media_draft()
+        draft["findings"] = []
+        draft["perspectives"] = []
+        for dim in draft["dimensions"].values():
+            dim.update(level=0, finding_ids=[])
+        return draft
+
+    def test_coverage_only(self):
+        report, errors = media_run(self.no_finding_draft())
+        self.assertEqual(errors, [])
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertIn(self.COVERAGE_TEXT, summary(report))
+        self.assertIn(self.COVERAGE_TEXT, render(report))
+        self.assertNotIn(self.CONTEXT_TEXT, summary(report))
+
+    def test_missing_time_coverage_only(self):
+        draft = self.no_finding_draft()
+        del draft["coverage"]
+        report, _ = media_run(draft)
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertIn(self.COVERAGE_TEXT, summary(report))
+        self.assertIn("- 검토 범위: 기록 없음(음성·영상의 시간 범위를 적지 않았다)", summary(report))
+        self.assertIn("- 검토 범위: **기록 없음.**", render(report))
+
+    def test_context_gap_keeps_old_text(self):
+        draft = self.no_finding_draft()
+        draft["freshness"]["web_verified"] = False
+        report, _ = media_run(draft)
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertIn(self.CONTEXT_TEXT, summary(report))
 
 
 class DisplayTests(unittest.TestCase):

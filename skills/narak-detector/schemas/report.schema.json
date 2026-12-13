@@ -628,7 +628,8 @@
         },
         "image_id": {
           "type": "string",
-          "pattern": "^M[0-9]{3}$"
+          "pattern": "^M[0-9]{3}$",
+          "maxLength": 4
         },
         "region": {
           "$ref": "#/$defs/region"
@@ -651,7 +652,8 @@
         },
         "image_id": {
           "type": "string",
-          "pattern": "^M[0-9]{3}$"
+          "pattern": "^M[0-9]{3}$",
+          "maxLength": 4
         },
         "region": {
           "$ref": "#/$defs/region"
@@ -719,7 +721,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^M[0-9]{3}$"
+          "pattern": "^M[0-9]{3}$",
+          "maxLength": 4
         },
         "kind": {
           "type": "string",
@@ -731,11 +734,17 @@
         },
         "path": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "\\S",
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+          },
+          "description": "사람이 적은 경로. 한 줄 문자열이다(줄바꿈·제어 문자를 쓰지 않는다)."
         },
         "sha256": {
           "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 64
         },
         "width": {
           "type": "integer",
@@ -747,7 +756,8 @@
         },
         "source_id": {
           "type": "string",
-          "pattern": "^M[0-9]{3}$"
+          "pattern": "^M[0-9]{3}$",
+          "maxLength": 4
         },
         "at_ms": {
           "type": "integer",
@@ -847,55 +857,81 @@
         "model_version",
         "created_at"
       ],
-      "description": "기준 문서가 다른 도구가 미디어에서 만든 파생 문서일 때의 출처. 계산 단계는 document_sha256이 기준 문서(input.sha256, 원문 --content)의 해시와 같은지 확인하고 다르면 실패한다. 원본 미디어의 해시(input.media)와 도구·모델 기록은 대조하지 않는다. 도구·모델·버전은 사람용 문자열로 보고서에서 개인정보 후보가 가려진다.",
+      "description": "기준 문서가 다른 도구가 미디어에서 만든 파생 문서일 때의 출처. 계산 단계는 document_sha256이 기준 문서의 해시(input.sha256. 원문 --content를 읽었으면 원문에서 다시 만든 값, 읽지 못했으면 초안과 추출본에 적힌 값)와 같은지 확인하고 다르면 실패한다. 원본 미디어의 해시(input.media)와 도구·모델·버전·만든 시각은 초안에 적힌 기록이라 대조하지 않는다. 도구·모델·버전은 사람용 문자열로 보고서에서 개인정보 후보가 가려진다.",
       "properties": {
         "media_ids": {
           "type": "array",
           "minItems": 1,
           "items": {
             "type": "string",
-            "pattern": "^M[0-9]{3}$"
+            "pattern": "^M[0-9]{3}$",
+            "maxLength": 4
           },
-          "description": "원본 미디어(input.media의 id)."
+          "description": "원본 미디어(input.media의 id). 같은 id를 두 번 적지 않는다."
         },
         "document_sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
-          "description": "도구가 만들었을 때의 파생 문서 해시(원문 바이트의 SHA-256, input.sha256과 같은 방식)."
+          "description": "도구가 만들었을 때의 파생 문서 해시(원문 바이트의 SHA-256, input.sha256과 같은 방식).",
+          "maxLength": 64
         },
         "tool": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "\\S",
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+          },
+          "description": "기준 문서를 만든 도구. 한 줄 문자열이다(줄바꿈·제어 문자를 쓰지 않는다)."
         },
         "tool_version": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+          },
+          "description": "도구 버전. 모르면 null. 한 줄 문자열이다(줄바꿈·제어 문자를 쓰지 않는다)."
         },
         "model": {
           "type": [
             "string",
             "null"
           ],
-          "description": "모델이 없는 도구면 null."
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+          },
+          "description": "모델이 없는 도구면 null. 한 줄 문자열이다(줄바꿈·제어 문자를 쓰지 않는다)."
         },
         "model_version": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]"
+          },
+          "description": "모델 버전. 모르면 null. 한 줄 문자열이다(줄바꿈·제어 문자를 쓰지 않는다)."
         },
         "created_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "not": {
+            "type": "string",
+            "pattern": "\\.[0-9]{7}"
+          },
+          "description": "도구가 문서를 만든 시각(초안에 적힌 기록). 소수 초는 6자리까지다."
         }
       }
     },
     "coverage": {
       "type": "object",
       "additionalProperties": false,
-      "description": "검토 범위(schema_version 0.7). 시간 범위(duration_ms와 reviewed_ranges)와 장면 수(scenes_total과 scenes_reviewed) 중 하나 이상을 적는다. 계산 단계가 보지 않은 구간(unreviewed_ranges)과 범위가 전체인지(complete)를 채운다. 본 구간의 합이 0부터 duration_ms까지를 다 덮지 못하거나 scenes_reviewed가 scenes_total보다 작으면 complete는 false이고, 그때 상태는 no_material_risk_found가 되지 않는다(insufficient_evidence).",
+      "description": "검토 범위(schema_version 0.7). 시간 범위(duration_ms와 reviewed_ranges)와 장면 수(scenes_total과 scenes_reviewed) 중 하나 이상을 적는다. 값은 초안에 적힌 기록이고 계산 단계는 실제로 봤는지 확인하지 못한다. 계산 단계가 보지 않은 구간(unreviewed_ranges)과 범위가 전체인지(complete)를 채운다. 본 구간의 합이 0부터 duration_ms까지를 다 덮지 못하거나, scenes_reviewed가 scenes_total보다 작거나, input.media에 음성·영상(audio, video)이 있는데 시간 범위가 없으면 complete는 false이고, 그때 상태는 no_material_risk_found가 되지 않는다(insufficient_evidence). 음성·영상이 있는데 coverage 자체가 없어도 같다.",
       "properties": {
         "duration_ms": {
           "type": "integer",

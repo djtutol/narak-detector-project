@@ -2,7 +2,7 @@
 
 표준 라이브러리만 쓴다. 스키마 검사는 schemas/report.schema.json이 쓰는
 JSON Schema 기능의 부분집합(type, enum, const, required, properties,
-additionalProperties, items, minimum, maximum, minLength, minItems, pattern,
+additionalProperties, items, minimum, maximum, minLength, maxLength, minItems, pattern,
 format date-time, 로컬 $ref, allOf, if/then/else, not)만 지원한다.
 """
 
@@ -22,9 +22,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
 SCHEMA_VERSION = "0.7"
-# 계산 단계가 고치지 않고 받는 이전 초안의 schema_version. 0.7은 0.6에 선택 필드만 더했으므로 0.6 초안은 0.7 초안으로
-# 그대로 유효하다(ADR 0010). 보고서는 늘 SCHEMA_VERSION으로 쓴다.
-LEGACY_DRAFT_SCHEMA_VERSIONS = ("0.6",)
+# 고치지 않고 받는 이전 schema_version. 0.7은 0.6에 선택 필드만 더했으므로 0.6 문서는 0.7 문서로 그대로 유효하다.
+# calculate_status.py는 이 버전의 초안을, generate_report.py는 이 버전의 보고서를 현재 버전으로 보고 검증한다.
+# 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010).
+LEGACY_SCHEMA_VERSIONS = ("0.6",)
 
 KST = timezone(timedelta(hours=9))
 
@@ -451,6 +452,14 @@ def duration_text(ms: int) -> str:
     return clock(ms, up=True, hours=-(-ms // 1000) >= HOUR_SECONDS)
 
 
+def duplicates(items: list) -> list:
+    """두 번 이상 나온 값(정렬). 집합으로 한 번만 훑는다."""
+    seen, dupes = set(), set()
+    for item in items:
+        (dupes if item in seen else seen).add(item)
+    return sorted(dupes)
+
+
 def load_json(path: str | Path):
     with open(path, encoding="utf-8-sig") as f:
         return json.load(f)
@@ -538,6 +547,8 @@ def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> 
     if isinstance(value, str):
         if "minLength" in schema and len(value) < schema["minLength"]:
             errors.append(f"{path}: 길이가 {schema['minLength']}보다 짧다")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append(f"{path}: 길이가 {schema['maxLength']}보다 길다")
         if "pattern" in schema and not re.search(schema["pattern"], value):
             errors.append(f"{path}: {value!r}가 패턴 {schema['pattern']}와 맞지 않다")
         if schema.get("format") == "date-time" and not is_strict_datetime(value):

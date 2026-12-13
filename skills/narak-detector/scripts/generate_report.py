@@ -3,7 +3,9 @@
 사용:
     python scripts/generate_report.py report.json -o report.md
 
-입력은 calculate_status.py의 출력이다.
+입력은 calculate_status.py의 출력이다. schema_version 0.6 보고서도 현재 버전(0.7)으로 보고 그대로 검증해 표시한다
+(0.7은 0.6에 선택 필드만 더했다, ADR 0010). 이 스크립트는 계산 규칙을 다시 돌리지 않는다. 계산 단계가 채우는 값이 없으면
+"계산되지 않음"으로 쓰고, 대조 결과는 계산 단계가 남긴 한계 문장으로만 알린다.
 
 종료 코드(ADR 0007, narak_cli):
     0  Markdown과 결과 요약을 썼다.
@@ -36,8 +38,11 @@ from narak_cli import (
 )
 from narak_lib import (
     DIMENSION_LABELS,
+    LEGACY_SCHEMA_VERSIONS,
     LEVEL_LABELS,
+    REQUIRED_WINDOWS,
     ROOT,
+    SCHEMA_VERSION,
     duration_text,
     instant_text,
     span_text,
@@ -60,6 +65,9 @@ STATUS_TEXT = {
     "hold_recommended": "공개 보류 및 집중 검증 권장",
     "insufficient_evidence": "근거 부족, 판단 보류(최신 맥락 확인 후 재검사)",
 }
+# 검토 범위 부족이 판단 보류의 유일한 원인일 때(미디어 입력 형식, ADR 0010).
+STATUS_TEXT_COVERAGE = "근거 부족, 판단 보류(빠진 구간·장면을 검토한 뒤 재검사)"
+NOT_COMPUTED = "계산되지 않음(calculate_status.py가 만든 보고서가 아니다)"
 
 MANUAL_REASON_TEXT = {
     "material_false_claim": "중대한 허위 사실 가능성",
@@ -138,8 +146,49 @@ def location_text(loc: dict, media: dict | None = None) -> str:
     return f"line {loc['line_start']}-{loc['line_end']}"
 
 
+def timed_media(report: dict) -> bool:
+    """input.media에 음성·영상이 있는가. 있으면 시간 범위가 없는 검토 범위를 전체로 보지 않는다(ADR 0010)."""
+    return any(m["kind"] in ("audio", "video") for m in report["input"].get("media", []))
+
+
+def coverage_short(report: dict) -> bool:
+    """계산 단계가 검토 범위를 부족하다고 적었거나(complete false), 음성·영상이 있는데 coverage가 없다."""
+    coverage = report.get("coverage")
+    if coverage is None:
+        return timed_media(report)
+    return coverage.get("complete") is False
+
+
+def context_short(report: dict) -> bool:
+    """검색·맥락 쪽 판단 보류 사유(검색 미수행, 검색 시각·검색어 없음, 필수 조사 구간 누락, social_context 미검토)."""
+    fr = report["freshness"]
+    return (not fr["web_verified"] or fr["as_of"] is None or not fr["queries"]
+            or any(w not in fr["windows_checked"] for w in REQUIRED_WINDOWS)
+            or report["dimensions"]["social_context"]["level"] is None)
+
+
+def status_text(report: dict) -> str:
+    """상태 설명. 검토 범위 부족만으로 판단을 보류했으면 빠진 범위를 검토하라고 쓴다. 텍스트 입력의 문구는 그대로다."""
+    if report["status"] == "insufficient_evidence" and coverage_short(report) and not context_short(report):
+        return STATUS_TEXT_COVERAGE
+    return STATUS_TEXT[report["status"]]
+
+
+def coverage_summary(report: dict) -> str | None:
+    """결과 요약의 검토 범위 값. 미디어 입력 형식이 아니면 None(줄을 쓰지 않는다)."""
+    coverage = report.get("coverage")
+    if coverage is None:
+        return "기록 없음(음성·영상의 시간 범위를 적지 않았다)" if timed_media(report) else None
+    if "complete" not in coverage:
+        return "계산되지 않음"
+    return "전체" if coverage["complete"] else "일부만(보지 않은 구간·장면이 있거나 시간 범위를 적지 않았다)"
+
+
 def render_input(report: dict) -> str:
-    """미디어 입력 형식(input.kind·derived_from·media, coverage)이 있을 때만 쓰는 절. 텍스트 입력에서는 빈 문자열이다."""
+    """미디어 입력 형식(input.kind·derived_from·media, coverage)이 있을 때만 쓰는 절. 텍스트 입력에서는 빈 문자열이다.
+
+    도구·모델·시각, 해시, 본 구간과 장면 수는 초안에 적힌 기록이라고 밝힌다. 대조했는지는 계산 단계의 한계 문장이 알린다.
+    """
     inp, coverage = report["input"], report.get("coverage")
     kind = inp.get("kind", "text")
     if kind == "text" and not inp.get("derived_from") and not inp.get("media") and coverage is None:
@@ -158,14 +207,14 @@ def render_input(report: dict) -> str:
         else:
             model = "없음"
         lines += [
-            f"- 기준 문서를 만든 도구: {tool} / 모델: {model} / 만든 시각: {derived['created_at']}",
+            f"- 기준 문서를 만든 도구(초안에 적힌 기록): {tool} / 모델: {model} / 만든 시각: {derived['created_at']}",
             f"- 원본 미디어: {', '.join(derived['media_ids'])}",
-            "- 파생 문서 해시: 도구가 만들 때 기록한 값이 기준 문서의 해시와 같다(계산 단계가 대조)."
-            " 문서가 원본 미디어와 맞는지는 대조하지 않았다.",
+            f"- 파생 문서 해시(초안에 적힌 기록): `{derived['document_sha256'][:12]}…`."
+            " 기준 문서와 대조했는지는 아래 \"한계\"에 계산 단계가 적는다.",
         ]
     media = inp.get("media", [])
     if media:
-        lines.append("- 미디어 파일(해시와 크기는 초안에 적힌 값이며 계산 단계가 파일과 대조하지 않았다):")
+        lines.append("- 미디어 파일(해시와 크기는 초안에 적힌 기록이다. 계산 단계는 미디어 파일을 읽지 않는다):")
         for m in media:
             item = f"  - {m['id']} {MEDIA_KIND_TEXT[m['kind']]} {code(m['path'])} (sha256 `{m['sha256'][:12]}…`"
             if m["kind"] == "image":
@@ -174,20 +223,28 @@ def render_input(report: dict) -> str:
                 item += f", {m['source_id']}의 {instant_text(m['at_ms'])} 장면"
             lines.append(item + ")")
     if coverage is not None:
+        lines.append("- 검토 범위의 전체 길이, 본 구간, 장면 수는 초안에 적힌 기록이다(계산 단계는 실제로 봤는지 확인하지 못한다).")
         if "duration_ms" in coverage:
             reviewed = ", ".join(span_text(r["start_ms"], r["end_ms"]) for r in coverage["reviewed_ranges"]) or "없음"
-            unreviewed = ", ".join(span_text(r["start_ms"], r["end_ms"]) for r in coverage.get("unreviewed_ranges", []))
+            if "unreviewed_ranges" in coverage:
+                unreviewed = ", ".join(span_text(r["start_ms"], r["end_ms"]) for r in coverage["unreviewed_ranges"]) or "없음"
+            else:
+                unreviewed = NOT_COMPUTED
             lines += [
                 f"- 전체 길이: {duration_text(coverage['duration_ms'])}",
                 f"- 본 구간: {reviewed}",
-                f"- 보지 않은 구간: {unreviewed or '없음'}",
+                f"- 보지 않은 구간: {unreviewed}",
             ]
         if "scenes_total" in coverage:
             lines.append(f"- 본 장면: {coverage['scenes_reviewed']} / {coverage['scenes_total']}")
-        if coverage.get("complete") is False:
+        if "complete" not in coverage:
+            lines.append(f"- 검토 범위: {NOT_COMPUTED}")
+        elif coverage["complete"]:
+            lines.append("- 검토 범위: 적힌 범위 전체를 검토했다.")
+        else:
             lines.append("- 검토 범위: **일부만 검토했다.** 보지 않은 부분의 위험은 판정에 없어 `no_material_risk_found`를 내지 않는다.")
-        elif coverage.get("complete"):
-            lines.append("- 검토 범위: 적힌 범위 전체를 검토했다(본 구간과 장면 수는 초안에 적힌 값이다).")
+    elif timed_media(report):
+        lines.append("- 검토 범위: **기록 없음.** 음성·영상의 시간 범위를 적지 않아 전체를 봤다고 보지 않는다.")
     return "\n".join(lines)
 
 
@@ -283,13 +340,14 @@ def summary(report: dict) -> str:
     """
     lines = [
         "나락 감지기 결과",
-        f"- 상태: `{report['status']}` {STATUS_TEXT[report['status']]}",
+        f"- 상태: `{report['status']}` {status_text(report)}",
         f"- 등급 (최고 심각도): {grade_text(report)}",
         f"- 수동 검토: {'필요' if report['manual_review']['required'] else '해당 없음'}",
         f"- 공개 직전 재검사: {'필요' if report['timing']['recheck_before_publish'] else '필요 없음'}",
     ]
-    if report.get("coverage") is not None:  # 미디어 입력 형식에만 있다(ADR 0010). 텍스트 입력의 요약은 그대로다
-        lines.append(f"- 검토 범위: {'전체' if report['coverage'].get('complete') else '일부만(보지 않은 구간이나 장면이 있다)'}")
+    coverage = coverage_summary(report)
+    if coverage is not None:  # 미디어 입력 형식에만 있다(ADR 0010). 텍스트 입력의 요약은 그대로다
+        lines.append(f"- 검토 범위: {coverage}")
     lines += ["", DISCLAIMER]
     return "\n".join(lines) + "\n"
 
@@ -332,7 +390,7 @@ def render(report: dict) -> str:
 
     text = template.substitute(
         status=report["status"],
-        status_text=STATUS_TEXT[report["status"]],
+        status_text=status_text(report),
         disclaimer=DISCLAIMER,
         grade_text=grade_text(report),
         confidence=report["confidence"],
@@ -369,6 +427,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(args) -> int:
     report = read_json_file(args.report)
+    if isinstance(report, dict) and report.get("schema_version") in LEGACY_SCHEMA_VERSIONS:
+        report = {**report, "schema_version": SCHEMA_VERSION}  # 0.6 보고서는 그대로 0.7 보고서다(ADR 0010)
     errors = validate(report)
     if errors:
         for e in errors:
