@@ -484,6 +484,72 @@ class InProcessStdoutTests(unittest.TestCase):
         self.assertEqual(captured.getvalue(), "")
         self.assertEqual(err.getvalue().splitlines(), [f"{WRITE_ERROR}- (표준 출력에 바이트를 쓸 수 없다)"])
 
+    def test_unusable_byte_layer_is_write_error_not_unhandled(self):
+        # 이슈 #52의 2번: 바이트 층이 None이거나 write가 없으면 이전에 "처리하지 못한 오류: AttributeError"였다.
+        class NoneBuffer(io.StringIO):
+            buffer = None
+
+        class NoWrite(io.StringIO):
+            buffer = object()
+
+        for cls in (NoneBuffer, NoWrite):
+            with self.subTest(cls=cls.__name__):
+                captured, err = cls(), io.StringIO()
+                with mock.patch.object(sys, "stdout", captured), contextlib.redirect_stderr(err):
+                    code = extract_content.main([str(CONTENT)])
+                self.assertEqual(code, 2)
+                self.assertFalse(captured.closed)
+                self.assertEqual(err.getvalue().splitlines(), [f"{WRITE_ERROR}- (표준 출력에 바이트를 쓸 수 없다)"])
+
+    def test_byte_layer_lookup_oserror_is_write_error(self):
+        # 이슈 #52의 2번: .buffer 조회가 OSError를 내면 이전에 처리하지 못한 OSError였다. 쓰다가 실패한 경우로 다룬다.
+        class Unavailable(io.StringIO):
+            @property
+            def buffer(self):
+                raise OSError(5, "Unavailable")
+
+        err = io.StringIO()
+        with mock.patch.object(sys, "stdout", Unavailable()), contextlib.redirect_stderr(err):
+            code = extract_content.main([str(CONTENT)])
+        self.assertEqual(code, 2)
+        self.assertEqual(err.getvalue().splitlines(), [f"{WRITE_ERROR}- (Unavailable)"])
+
+    def test_byte_layer_and_write_are_looked_up_once(self):
+        # PR #54 검증 1회차 발견 3: 검사한 write를 그대로 부른다. 이전에는 buffer(main) 또는 write(24a3eaf)를 두 번
+        # 조회해, 조회할 때마다 값이 바뀌는 객체에서 종료 코드가 0과 2로 서로 바뀌었다.
+        from narak_cli import write_stdout
+
+        class Layer:
+            def __init__(self):
+                self.lookups, self.received = 0, b""
+
+            @property
+            def write(self):
+                self.lookups += 1
+                if self.lookups > 1:
+                    raise OSError(5, "Twice")
+                return self._write
+
+            def _write(self, data):
+                self.received += data
+
+            def flush(self):
+                pass
+
+        layer = Layer()
+
+        class Stream(io.StringIO):
+            lookups = 0
+
+            @property
+            def buffer(self):
+                type(self).lookups += 1
+                return layer
+
+        with mock.patch.object(sys, "stdout", Stream()):
+            write_stdout(b"abc")
+        self.assertEqual((Stream.lookups, layer.lookups, layer.received), (1, 1, b"abc"))
+
     def test_text_summary_to_captured_stdout_still_works(self):
         from narak_cli import print_stdout
 
