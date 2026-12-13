@@ -25,10 +25,11 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Example pipeline
         run: |
-          python scripts/extract_content.py examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 --platform youtube -o work/extract.json --draft-out work/draft.json
-          python scripts/calculate_status.py work/draft.json --extract work/extract.json --content examples/spend-10m.md -o work/skeleton-report.json
-          python scripts/generate_report.py work/skeleton-report.json -o work/skeleton-report.md
+          python skills/narak-detector/scripts/extract_content.py skills/narak-detector/examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 --platform youtube -o work/extract.json --draft-out work/draft.json
+          python skills/narak-detector/scripts/calculate_status.py work/draft.json --extract work/extract.json --content skills/narak-detector/examples/spend-10m.md -o work/skeleton-report.json
+          python skills/narak-detector/scripts/generate_report.py work/skeleton-report.json -o work/skeleton-report.md
       - name: Committed example reports are up to date
+        working-directory: skills/narak-detector
         run: |
           python scripts/calculate_status.py examples/spend-10m.draft.json --extract examples/spend-10m.extract.json --content examples/spend-10m.md -o examples/spend-10m.report.json
           python scripts/generate_report.py examples/spend-10m.report.json -o examples/spend-10m.report.md

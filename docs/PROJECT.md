@@ -34,7 +34,7 @@ Social Context-aware Content Linter / Pre-publication Reputation Risk Analyzer. 
 ## 3. 핵심 기능
 
 1. **공개 타이밍 분석 (차별점)**: 공개 예정 시점과 관련 사건 발생 시점을 비교한다. 보고서 맨 앞에 두고, 근거가 있으면 "관련 보도가 잦아든 뒤 공개" 같은 시점 조정을 제안한다. 검색 시점이 공개 시각보다 24시간 넘게 이르면 공개 직전 재검사를 요구한다.
-2. 실시간 사회적 맥락 감지: 최근 24시간·72시간·7일 이슈와 콘텐츠의 연결성 조사. 장기 이슈도 직접 관련성이 있으면 검색한다. 맥락 소스와 한계는 [`references/source-policy.md`](../references/source-policy.md)에 둔다.
+2. 실시간 사회적 맥락 감지: 최근 24시간·72시간·7일 이슈와 콘텐츠의 연결성 조사. 장기 이슈도 직접 관련성이 있으면 검색한다. 맥락 소스와 한계는 [`references/source-policy.md`](../skills/narak-detector/references/source-policy.md)에 둔다.
 3. 예상 비판 시뮬레이션: 합리적인 비판과 가능한 오해를 "이 문장이 ~로 읽힐 수 있다"는 해석으로 쓰고 실제 댓글과 구별한다. 비난 문구나 가상 댓글은 만들지 않는다.
 4. 악마의 편집 감지: 제목, 문장, 자막이 분리될 때 의미가 달라지는지 검사한다.
 5. 다중 관점 검토: 일반 독자, 비판적 독자, 당사자, 팩트체커, 문맥 분리. 집단 전체의 반응을 단정하지 않는다.
@@ -65,7 +65,7 @@ flowchart TD
 
 MVP는 숫자 점수(0~100)와 가중 평균을 쓰지 않는다. LLM이 매긴 세부 점수는 실행마다 흔들려 정밀해 보이기만 하고, 평균은 치명적인 문제 하나를 희석한다. 숫자 지표는 M1 평가 데이터로 검증한 뒤 다시 검토한다.
 
-- 각 평가 항목은 0~3 단계(없음·낮음·중간·높음)로 매기고, 단계마다 앵커 기준을 둔다([`references/scoring-rubric.md`](../references/scoring-rubric.md)). 검토하지 못한 항목은 null이며 0으로 채우지 않는다.
+- 각 평가 항목은 0~3 단계(없음·낮음·중간·높음)로 매기고, 단계마다 앵커 기준을 둔다([`references/scoring-rubric.md`](../skills/narak-detector/references/scoring-rubric.md)). 검토하지 못한 항목은 null이며 0으로 채우지 않는다.
 
 | 평가 항목 |
 |---|
@@ -105,7 +105,7 @@ MVP는 숫자 점수(0~100)와 가중 평균을 쓰지 않는다. LLM이 매긴 
 
 자연어 호출도 지원한다.
 
-출력: 사람용 Markdown 및 기계용 JSON. 스키마는 [`schemas/report.schema.json`](../schemas/report.schema.json)(v0.6)이며 구조 예시는 다음과 같다(실제 분석 결과가 아니다).
+출력: 사람용 Markdown 및 기계용 JSON. 스키마는 [`schemas/report.schema.json`](../skills/narak-detector/schemas/report.schema.json)(v0.6)이며 구조 예시는 다음과 같다(실제 분석 결과가 아니다).
 
 ```json
 {
@@ -162,25 +162,30 @@ MVP는 숫자 점수(0~100)와 가중 평균을 쓰지 않는다. LLM이 매긴 
 
 ## 8. 저장소 구조
 
+주요 항목만 보인다. 예를 들어 `scripts/`의 내부 모듈(`narak_lib.py`, `narak_cli.py`, `narak_text.py`)과 테스트 파일 일부는 생략했다.
+
 ```text
-narak-detector/            (저장소 루트 = 스킬 폴더)
+narak-detector/            (저장소 루트, 스킬 폴더는 skills/narak-detector/. ADR 0008)
 ├── README.md
 ├── AGENTS.md
-├── SKILL.md
-├── references/
-│   ├── risk-taxonomy.md
-│   ├── scoring-rubric.md
-│   ├── red-team-personas.md
-│   └── source-policy.md
-├── scripts/
-│   ├── extract_content.py
-│   ├── search_support.py      (호스트 검색 보조: 구간, 검색어 검사, 출처 정리)
-│   ├── calculate_status.py
-│   └── generate_report.py
-├── templates/
-│   └── report.md
-├── schemas/
-│   └── report.schema.json
+├── .claude-plugin/, .codex-plugin/, .agents/plugins/   (플러그인 매니페스트)
+├── skills/narak-detector/
+│   ├── SKILL.md
+│   ├── references/
+│   │   ├── risk-taxonomy.md
+│   │   ├── scoring-rubric.md
+│   │   ├── red-team-personas.md
+│   │   └── source-policy.md
+│   ├── scripts/
+│   │   ├── extract_content.py
+│   │   ├── search_support.py      (호스트 검색 보조: 구간, 검색어 검사, 출처 정리)
+│   │   ├── calculate_status.py
+│   │   └── generate_report.py
+│   ├── templates/
+│   │   └── report.md
+│   ├── schemas/
+│   │   └── report.schema.json
+│   └── examples/              (예시 입력, 초안, 보고서)
 ├── tests/
 │   ├── risky_cases.jsonl
 │   ├── safe_cases.jsonl

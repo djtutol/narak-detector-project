@@ -1,0 +1,15 @@
+{
+  "name": "narak-detector",
+  "version": "0.1.0",
+  "description": "본인이 한국에 공개할 한국어 텍스트·Markdown 콘텐츠를 공개 전에 검토해, 공개 시점의 사회적 맥락과 오해 가능성에서 오는 평판 리스크를 근거와 함께 보고서(JSON+Markdown)로 만드는 Agent Skill.",
+  "author": { "name": "djtutol" },
+  "repository": "https://github.com/djtutol/narak-detector-project",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "나락 감지기",
+    "shortDescription": "공개 전 한국어 텍스트 콘텐츠의 평판 리스크 검토",
+    "developerName": "djtutol",
+    "category": "Productivity"
+  }
+}
