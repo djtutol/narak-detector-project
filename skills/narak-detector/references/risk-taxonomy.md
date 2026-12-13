@@ -30,7 +30,7 @@
 - `content_property`: 외부 사건이나 다른 해석 없이 원문만으로 확인되는 문제. `basis.property`에 종류를 적고(`property`는 `content_property`일 때만 쓴다. 다른 유형에 있으면 초안 오류다), `excerpt`는 `location`의 원문 줄에 실제로 있어야 한다. 계산 단계가 원문 파일을 다시 읽어 대조한다: 공백 차이만 허용, 가림 문자·기호를 뺀 문자·숫자 6자 이상, `*`는 개인정보 후보 글자에만, 통일 표기(`[이름]`, `[전화번호]`, `[이메일]`, `[주민등록번호]`)는 같은 종류의 후보 구간 전체에만 맞는다. 6자는 인용이 맞은 원문 구간의 문자·숫자로 센다(가린 인용과 가리지 않은 인용이 같은 판정을 받는다). evidence와 `alternative_reading`은 필요 없다. 인용 대조는 줄 위치와, 자막 파일(.srt, .vtt) 입력의 시간 구간에서 한다. 자막 파일이면 `excerpt`는 `location`의 시간 구간 안에 시작과 끝이 모두 드는 자막 칸의 본문(태그를 뺀 글자)에 있어야 하고, 여러 칸에 걸친 인용은 그 칸들을 시간 순서로 이어 대조한다. 구간 안에 온전히 든 칸이 없거나 인용이 그 본문에 없으면 `withheld_findings`로 옮겨진다(ADR 0011). 그 밖의 시간 구간(자막 파일이 아닌 기준 문서)과 장면·이미지 영역(`location.kind`가 `frame`, `image_region`)은 대조할 수 없어 `withheld_findings`로 옮겨진다(ADR 0010). 다만 이미지 입력(`input.kind: image`, 추출 단계가 `--image`로 기록한 입력)의 `image_region` 지적은 화면 지적이라 보류하지 않고 아래 화면 위치 규칙대로 판정에 남긴다(ADR 0013).
   | `property` | 예 | 계산 단계가 넣는 수동 검토 사유 | 판정 |
   |---|---|---|---|
-  | `personal_information` | 당첨자 이름·전화번호 게시 | `personal_information` | 인용 범위에 개인정보 후보가 있어야 한다. 확정 식별자(전화번호, 이메일, 주민등록번호)가 있으면 코드가 입증해 critical이면 `hold_recommended`. 이름 후보만 있으면 상한 high. 이미지 입력에서 옮겨 적은 글자(기계 인식)의 확정 식별자는 사람이 원본을 확인한 기록(`human_check`)이 있을 때만 입증으로 본다. 없으면 상한 high |
+  | `personal_information` | 당첨자 이름·전화번호 게시 | `personal_information` | 인용 범위에 개인정보 후보가 있어야 한다. 확정 식별자(전화번호, 이메일, 주민등록번호)가 있으면 코드가 입증해 critical이면 `hold_recommended`. 이름 후보만 있으면 상한 high. 이미지 입력에서 옮겨 적은 글자(기계 인식)의 확정 식별자는 사람이 원본을 확인한 기록(`human_check`)이 있을 때만 입증으로 본다. 없으면 상한 high(근거 유형과 관계없이, 아래 문단) |
   | `false_or_exaggerated_claim` | "이 차를 마시면 암 발생률 90% 감소" | `material_false_claim` | 코드가 입증할 수 없다. 판정 심각도 상한 high(최대 `review_required`) |
   | `minor_or_victim_identification` | 피해 학생의 학교·학년 | `minor_or_victim_identification` | 상한 high |
   | `missing_disclosure` | 협찬 표시 없는 제품 추천 | `legal_judgment_needed` | 상한 high |
@@ -44,7 +44,7 @@
 
 화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이 계산 단계가 수동 검토로 넘기고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). 사유는 `other_critical`(출처는 그 finding)이다. 다만 `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유만 붙는다(`other_critical`은 더하지 않는다). 이미지 입력의 `image_region` `content_property` 지적은 보류하지 않고 그 property의 자동 사유와 함께 상한 high로 판정에 남는다(ADR 0013).
 
-사람이 원본을 확인한 기록(`findings[].human_check`: `media_id`, `media_sha256`, `checked_by`)은 이미지 입력의 옮겨 적은 문서 줄 위치에 있는 `personal_information` 지적에만 쓴다. 가리키는 이미지가 `input.media`에 있고 해시가 같아야 하며, 다른 지적이나 다른 입력에 쓰면 초안 오류다. 계산 단계는 기록의 진위를 검증하지 못한다(ADR 0009 결정 3의 보충, ADR 0013). 에이전트가 스스로 확인했다고 적지 않는다.
+이미지 입력에서 옮겨 적은 문서의 줄 위치에 있는 지적은 근거 유형(`content_property`, `current_event`, `textual_ambiguity`)과 관계없이, 인용 범위(인용이 맞지 않으면 위치의 줄 전체)에 확정 식별자가 있으면 기계가 읽은 글자로 보아 판정 심각도 high와 그 지적을 출처로 한 수동 검토 사유 `personal_information`을 받는다. 사람이 원본을 확인한 기록(`findings[].human_check`: `media_id`, `media_sha256`, `checked_by`)은 그런 지적에만 쓰고, 있으면 이 제한을 두지 않아 critical이고 다른 판정 요건이 맞을 때 공개 보류가 된다. 가리키는 이미지가 `input.media`에 있고 해시가 같아야 하며, `checked_by`에 보이는 글자가 있어야 한다. 화면 지적, 인용 범위에 확정 식별자가 없는 지적, 다른 입력에 쓰면 초안 오류다. 계산 단계는 그 줄의 식별자가 기록이 가리키는 이미지에 있는지 검증하지 못한다. 계산 단계는 기록의 진위를 검증하지 못한다(ADR 0009 결정 3의 보충, ADR 0013). 에이전트가 스스로 확인했다고 적지 않는다.
 
 ## 수동 검토 사유 (`manual_review.reasons`)
 

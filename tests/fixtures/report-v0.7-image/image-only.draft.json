@@ -1,0 +1,200 @@
+{
+  "schema_version": "0.7",
+  "status": "insufficient_evidence",
+  "grade": null,
+  "max_severity": "none",
+  "confidence": "low",
+  "analyzed_at": "2026-12-10T09:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "youtube",
+  "audience": "동네 구독자",
+  "input": {
+    "path": "examples/media-format.transcript.md",
+    "line_count": 6,
+    "sha256": "5822301a1c31408527f7280679eaff0e39ee1137c9b493e2b13552de875b2810",
+    "kind": "image",
+    "derived_from": {
+      "media_ids": [
+        "M003"
+      ],
+      "document_sha256": "5822301a1c31408527f7280679eaff0e39ee1137c9b493e2b13552de875b2810",
+      "tool": "example-asr",
+      "tool_version": "1.0",
+      "model": "example-model-small",
+      "model_version": null,
+      "created_at": "2026-12-10T09:00:00+09:00"
+    },
+    "media": [
+      {
+        "id": "M003",
+        "kind": "image",
+        "path": "media/thumbnail.png",
+        "sha256": "d16ccc9f6c87a490d057559c86291503f127d317bad9f59f3160510d206654eb",
+        "width": 1280,
+        "height": 720
+      }
+    ]
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T09:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "다이어트 빵 효능 광고 논란",
+      "동네 빵집 폐업 소식"
+    ]
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 옆집이 끝났다는 말이 경쟁 가게 조롱으로 잘릴 수 있다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 살이 안 찐다는 효능 주장(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    "legal_ethical": {
+      "level": 1,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 화면과 썸네일 지적(F003, F004)은 인용을 대조할 수 없어 보류됐다.",
+      "finding_ids": []
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "먹으면 살이 안 찌는 빵이에요",
+      "location": {
+        "line_start": 2,
+        "line_end": 2
+      },
+      "category": "factuality",
+      "severity": "high",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "false_or_exaggerated_claim"
+      },
+      "kind": "verified_issue",
+      "interpretation": "[합성 예시] 체중 효과를 보장하는 효능 주장으로 읽힌다.",
+      "evidence": [],
+      "counterargument": "농담 섞인 과장으로 받아들이는 시청자도 있다.",
+      "suggested_edit": "저희 빵은 버터를 줄여서 부담이 덜해요.",
+      "edit_reason": "효능 보장 대신 실제 차이를 말한다."
+    },
+    {
+      "id": "F002",
+      "excerpt": "옆집 빵은 이제 끝났죠",
+      "location": {
+        "line_start": 1,
+        "line_end": 1
+      },
+      "category": "misinterpretation",
+      "severity": "medium",
+      "confidence": "medium",
+      "basis": {
+        "type": "textual_ambiguity",
+        "alternative_reading": "옆집 가게가 망했다고 조롱하는 말로 읽힐 수 있다."
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 이 구간만 잘리면 경쟁 가게를 깎아내리는 말로 퍼질 수 있다.",
+      "evidence": [],
+      "counterargument": "앞뒤를 보면 메뉴를 넓혔다는 자랑이다.",
+      "suggested_edit": "이제 옆집에서 사던 빵도 저희가 만들어요.",
+      "edit_reason": "남의 가게 대신 자기 메뉴를 말한다."
+    },
+    {
+      "id": "F004",
+      "excerpt": "0칼로리 빵",
+      "location": {
+        "kind": "image_region",
+        "image_id": "M003",
+        "region": {
+          "x": 100,
+          "y": 500,
+          "width": 600,
+          "height": 160
+        }
+      },
+      "category": "factuality",
+      "severity": "medium",
+      "confidence": "low",
+      "basis": {
+        "type": "content_property",
+        "property": "false_or_exaggerated_claim"
+      },
+      "interpretation": "[합성 예시] 썸네일 문구가 열량이 없다고 말한다.",
+      "evidence": [],
+      "counterargument": "썸네일의 과장 표현으로 볼 수 있다.",
+      "suggested_edit": "버터 줄인 빵",
+      "edit_reason": "사실인 차이만 쓴다."
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 효능 주장이 눈에 띈다(F001)."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 옆집 발언이 조롱으로 읽힐 수 있다(F002)."
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 옆집 가게 사장님이 불쾌할 수 있다(F002)."
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 살이 안 찐다는 주장은 근거가 없다(F001)."
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 21~24초 구간만 잘리면 뜻이 달라진다(F002)."
+    }
+  ],
+  "manual_review": {
+    "required": false,
+    "reasons": []
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 미디어 파일, 해시, 도구 이름은 형식을 보이려고 지어낸 값이다."
+  ]
+}

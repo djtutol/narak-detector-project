@@ -114,6 +114,7 @@ INPUT_KIND_TEXT = {
 MEDIA_KIND_TEXT = {"audio": "음성", "video": "영상", "image": "이미지"}
 # 이미지 입력(ADR 0013)의 파일 대조 표시. 계산 단계가 채운 media[].file_verified로 쓴다.
 FILE_VERIFIED_TEXT = {True: "계산 단계가 --image로 읽어 대조함", False: "계산 단계가 읽지 못해 대조하지 못함"}
+IMAGE_RECORD_KEYS = ("format", "size_bytes", "metadata_kinds")
 
 
 def cell(text) -> str:
@@ -222,17 +223,21 @@ def render_input(report: dict) -> str:
             "- 아래 \"한계\"에는 초안이 적은 메모와 계산 단계가 넣은 문장이 함께 있다. 파생 문서의 대조 결과는 위 줄을 따른다.",
         ]
     media = inp.get("media", [])
-    if media and kind == "image":
+    # 추출 단계의 이미지 기록(format, size_bytes, metadata_kinds, ADR 0013)이 있는 항목만 새 표시를 쓴다. 0.7까지의 선언형
+    # 미디어 항목(영상·음성, 기록 필드가 없는 이미지)은 종전 표시 그대로다(파일을 읽지 않은 기록을 확인했다고 말하지 않는다).
+    recorded = [m for m in media if kind == "image" and m["kind"] == "image" and all(k in m for k in IMAGE_RECORD_KEYS)]
+    declared = [m for m in media if m not in recorded]
+    if recorded:
         lines.append("- 이미지 파일(형식, 크기, 해시, 메타데이터 종류는 extract_content.py가 파일에서 기록했다. 메타데이터의 값은 적지"
                      " 않는다):")
-        for m in media:
-            metadata = metadata_text(m["metadata_kinds"]) if m.get("metadata_kinds") else "확인한 범위에서 찾지 못함"
+        for m in recorded:
+            metadata = metadata_text(m["metadata_kinds"]) if m["metadata_kinds"] else "확인한 범위에서 찾지 못함"
             verified = FILE_VERIFIED_TEXT.get(m.get("file_verified"), NOT_COMPUTED)
-            lines.append(f"  - {m['id']} {code(m['path'])} ({IMAGE_FORMAT_LABELS.get(m.get('format'), '-')}, {m['width']}x{m['height']}px,"
-                         f" {m.get('size_bytes', '-')}바이트, sha256 `{m['sha256'][:12]}…`, {verified}) 메타데이터: {metadata}")
-    elif media:
+            lines.append(f"  - {m['id']} {code(m['path'])} ({IMAGE_FORMAT_LABELS.get(m['format'], '-')}, {m['width']}x{m['height']}px,"
+                         f" {m['size_bytes']}바이트, sha256 `{m['sha256'][:12]}…`, {verified}) 메타데이터: {metadata}")
+    if declared:
         lines.append("- 미디어 파일(해시와 크기는 초안에 적힌 기록이다. 계산 단계는 미디어 파일을 읽지 않는다):")
-        for m in media:
+        for m in declared:
             item = f"  - {m['id']} {MEDIA_KIND_TEXT[m['kind']]} {code(m['path'])} (sha256 `{m['sha256'][:12]}…`"
             if m["kind"] == "image":
                 item += f", {m['width']}x{m['height']}px"

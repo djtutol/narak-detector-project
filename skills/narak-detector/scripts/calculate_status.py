@@ -39,6 +39,7 @@ images(SHA-256, 크기, 형식, 메타데이터 종류)와 대조하고, 다르�
 from __future__ import annotations
 
 import copy
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -80,7 +81,7 @@ from narak_cli import (
     run_guarded,
     write_json,
 )
-from narak_image import ImageError, image_record, metadata_text, read_image_file
+from narak_image import MAX_IMAGES, ImageError, image_record, metadata_text, read_image_file
 from narak_subtitle import FORMAT_LABELS, SubtitleError, cue_quote_text, cues_in_range, parse_subtitle, subtitle_format
 from narak_text import (
     IDENTIFIER_KINDS,
@@ -205,17 +206,36 @@ LIMIT_IMAGE_METADATA = ToolText(
 )
 LIMIT_IMAGE_METADATA_SCOPE = ToolText(
     "이미지 메타데이터는 PNG의 eXIf·글자 덩어리(tEXt, zTXt, iTXt)·tIME·그 밖의 보조 덩어리와 JPEG의 화상 자료 앞 자리(EXIF,"
-    " XMP, IPTC, 주석, 그 밖의 APP 자리)가 있는지와 EXIF의 일부 태그 번호만 확인했다. XMP, IPTC, 제조사 고유 자료의 내용과"
-    " JPEG 화상 자료 뒤의 자료는 해석하지 않았다."
+    " XMP, IPTC, 주석, 그 밖의 APP 자리)가 있는지와 EXIF의 일부 태그 번호만 확인했다. XMP, IPTC, 제조사 고유 자료의 내용,"
+    " EXIF 값 자체의 유효성, 색 프로필(PNG iCCP, JPEG ICC_PROFILE)과 JFXX 안쪽, JPEG 화상 자료 뒤의 자료는 해석하지 않았다."
 )
 LIMIT_MACHINE_ID = ToolText(
-    "에이전트가 이미지에서 옮겨 적은 글자(기계 인식 결과)에서 찾은 확정 식별자의 지적({ids})은 인식이 틀렸을 수 있어 수동"
-    " 검토로 넘기고 판정 심각도를 {cap}로 제한했다. 사람이 원본 이미지를 확인한 기록(findings[].human_check)이 있으면 공개"
-    " 보류로 판정한다(ADR 0009 결정 3의 보충, 소유자 결정 2)."
+    "에이전트가 이미지에서 옮겨 적은 글자(기계 인식 결과)의 확정 식별자가 인용 범위에 든 지적({ids})은 근거 유형과 관계없이,"
+    " 인식이 틀렸을 수 있어 수동 검토(personal_information)로 넘기고 판정 심각도를 {cap}로 제한했다. 사람이 원본 이미지를"
+    " 확인한 기록(findings[].human_check)이 있으면 이 제한을 두지 않아, 그 지적이 critical이고 다른 판정 요건이 맞을 때 공개"
+    " 보류가 된다(ADR 0009 결정 3의 보충, 소유자 결정 2)."
 )
 LIMIT_HUMAN_CHECKED = ToolText(
     "지적({ids})은 사람이 원본 이미지를 확인했다는 기록(findings[].human_check)이 있어, 인용 범위의 확정 식별자를 텍스트"
-    " 입력과 같이 판정에 썼다. 계산 단계는 그 확인이 실제로 있었는지와 누가 했는지 검증하지 못한다(초안에 적힌 기록이다)."
+    " 입력과 같이 판정에 썼다. 계산 단계는 그 확인이 실제로 있었는지와 누가 했는지, 그 줄의 글자가 기록이 가리키는 이미지에"
+    " 있는지 검증하지 못한다(초안에 적힌 기록이다)."
+)
+# 이미지 대조와 기계 인식 판정의 계산 문장. 이전 보고서를 초안으로 다시 넣었을 때 글자가 같은(ID만 다른) 초안 한계는 받지
+# 않고 이번 실행의 문장만 넣는다(파생 문서의 두 문장과 같은 방식, run).
+_ID_LIST = {"ids": "M[0-9]{3}(?:, M[0-9]{3})*"}
+_FINDING_LIST = {"ids": "F[0-9]{3}(?:, F[0-9]{3})*", "cap": "[a-z]+"}
+
+
+def _tool_pattern(template: str, fields: dict) -> re.Pattern:
+    parts = re.split(r"\{(\w+)\}", template)
+    return re.compile("".join(re.escape(x) if i % 2 == 0 else fields[x] for i, x in enumerate(parts)))
+
+
+IMAGE_COMPUTED_PATTERNS = (
+    _tool_pattern(LIMIT_IMAGE_FILES_VERIFIED, _ID_LIST),
+    _tool_pattern(LIMIT_IMAGE_FILES_UNVERIFIED, _ID_LIST),
+    _tool_pattern(LIMIT_MACHINE_ID, _FINDING_LIST),
+    _tool_pattern(LIMIT_HUMAN_CHECKED, _FINDING_LIST),
 )
 CRITICAL_NO_REASON = (
     "{id}: critical finding인데 그 finding에 묶인 수동 검토 사유가 없다(초안의 manual_review.reasons 또는"
@@ -446,6 +466,29 @@ def _without_computed(media: list[dict]) -> list[dict]:
     return [{k: v for k, v in m.items() if k != "file_verified"} for m in media]
 
 
+# 추출본 images 항목의 키와 자료형(extract_content.py --image의 출력, narak_image.image_record).
+_IMAGE_RECORD_TYPES = {"id": str, "kind": str, "path": str, "sha256": str, "width": int, "height": int, "format": str,
+                       "size_bytes": int, "metadata_kinds": list}
+
+
+def _images_shape_problem(recorded: list) -> str | None:
+    """추출본 images의 형식 문제(인덱싱 전에 본다). 없으면 None."""
+    for i, m in enumerate(recorded, start=1):
+        if not isinstance(m, dict):
+            return f"{i}번째 항목이 객체가 아니다"
+        for key, kind in _IMAGE_RECORD_TYPES.items():
+            value = m.get(key)
+            if not isinstance(value, kind) or isinstance(value, bool):
+                return f"{i}번째 항목의 {key}가 없거나 자료형이 틀렸다"
+        if m["kind"] != "image" or not all(isinstance(k, str) for k in m["metadata_kinds"]):
+            return f"{i}번째 항목의 kind나 metadata_kinds가 틀렸다"
+    for key in ("id", "path"):
+        dupes = duplicates([m[key] for m in recorded])
+        if dupes:
+            return f"{key}가 중복된다"
+    return None
+
+
 def image_rules(draft: dict, extracted: dict | None, images: dict | None) -> tuple[set[str], list[str]]:
     """(--image로 읽어 대조한 이미지 id, 오류). 입력 종류의 구분은 추출 단계가 기록한 것이고 초안이 바꿀 수 없다.
 
@@ -453,8 +496,10 @@ def image_rules(draft: dict, extracted: dict | None, images: dict | None) -> tup
       그런 추출본이 있어야 한다. --image는 이미지 입력에만 쓴다. 그래서 이미지 입력을 텍스트로 바꿔 적거나(판정이 올라감)
       텍스트를 이미지 입력으로 바꿔 적은(판정이 낮아짐) 초안은 초안 오류다.
     - 초안의 input.media는 추출본의 images와 같고(계산 필드 file_verified 말고) derived_from.media_ids는 그 id 전부다.
-    - images는 --image로 넘긴 파일(파일 이름 -> 바이트, 읽지 못했으면 None)이다. 추출본의 같은 이름 항목과 SHA-256, 크기,
-      형식, 메타데이터 종류를 대조하고 다르면 오류다. 읽지 못한 파일과 넘기지 않은 파일은 대조하지 않은 것으로 남는다.
+    - images는 --image로 넘긴 파일(파일 이름 -> 바이트, 그 바이트로 만든 기록(read_image_records), 읽지 못했으면 None)이다.
+      추출본의 같은 이름 항목과 SHA-256, 크기, 형식, 메타데이터 종류를 대조하고 다르면 오류다. 읽지 못한 파일과 넘기지 않은
+      파일은 대조하지 않은 것으로 남는다.
+    - 추출본 images의 키·자료형·id와 이름의 중복은 인덱싱 전에 본다(틀리면 내부 오류 대신 초안 오류).
     """
     images = images or {}
     image_input = is_image_input(draft)
@@ -466,8 +511,12 @@ def image_rules(draft: dict, extracted: dict | None, images: dict | None) -> tup
                        " 입력 종류를 초안에서 바꾸지 않는다"]
     if not image_input:
         return set(), []
-    if not isinstance(recorded, list) or not recorded or not all(isinstance(m, dict) for m in recorded):
+    if not isinstance(recorded, list) or not recorded:
         return set(), ["input.kind가 image인 초안은 extract_content.py --image로 만든 추출본(images)이 있어야 한다. 이미지 파일과"
+                       " 옮겨 적은 문서로 1단계를 다시 한다"]
+    problem = _images_shape_problem(recorded)
+    if problem:
+        return set(), [f"추출본(--extract)의 images가 extract_content.py --image의 출력 형식이 아니다({problem}). 이미지 파일과"
                        " 옮겨 적은 문서로 1단계를 다시 한다"]
     errors = []
     media = draft["input"].get("media", [])
@@ -486,10 +535,13 @@ def image_rules(draft: dict, extracted: dict | None, images: dict | None) -> tup
             continue
         if data is None:
             continue
-        try:
-            fresh = image_record(data, name, rec["id"])
-        except ImageError:
-            fresh = None
+        if isinstance(data, dict):  # CLI가 파일마다 읽어 만든 기록(바이트를 들고 있지 않는다)
+            fresh = {**data, "id": rec["id"]} if data else None
+        else:
+            try:
+                fresh = image_record(data, name, rec["id"])
+            except ImageError:
+                fresh = None
         if fresh is None or fresh["sha256"] != rec.get("sha256"):
             errors.append(f"이미지(--image) {rec['id']}의 sha256이 추출본(images)과 다르다. 추출한 뒤 바뀐 파일이면 1단계부터 다시"
                           " 한다(옮겨 적은 글자와 화면 지적이 달라질 수 있다)")
@@ -503,8 +555,10 @@ def image_rules(draft: dict, extracted: dict | None, images: dict | None) -> tup
 def human_check_rules(draft: dict) -> list[str]:
     """사람이 원본을 확인한 기록(findings[].human_check)의 규칙(ADR 0013). 기록의 진위는 검증하지 못한다.
 
-    이미지 입력의 옮겨 적은 문서 줄 위치에 있는 personal_information 지적에만 쓰고, 가리키는 이미지(media_id)가 input.media의
-    이미지이며 media_sha256이 그 이미지의 해시와 같아야 한다(확인한 대상이 그 입력 파일임을 남긴다).
+    이미지 입력의 옮겨 적은 문서 줄 위치에 있는 지적에만 쓰고(근거 유형은 묻지 않는다), 가리키는 이미지(media_id)가
+    input.media의 이미지이며 media_sha256이 그 이미지의 해시와 같아야 한다(확인한 대상이 그 입력 파일임을 남긴다).
+    checked_by는 보이는 글자가 있어야 한다. 인용 범위에 확정 식별자가 없는 지적의 기록은 원문 대조 뒤 run이 거절한다
+    (machine["unused"]). 그 줄의 글자가 가리킨 이미지에 있는지는 대조하지 못한다.
     """
     errors = []
     by_id = {m["id"]: m for m in draft["input"].get("media", [])}
@@ -516,11 +570,12 @@ def human_check_rules(draft: dict) -> list[str]:
         if not is_image_input(draft):
             errors.append(f"{fid}: human_check는 이미지 입력(input.kind image)의 지적에만 쓴다")
             continue
-        if f["basis"]["type"] != "content_property" or f["basis"].get("property") != "personal_information" \
-                or location_kind(f["location"]) != "lines":
-            errors.append(f"{fid}: human_check는 옮겨 적은 문서의 줄 위치에 있는 personal_information 지적에만 쓴다(화면 지적과"
-                          " 그 밖의 지적은 사람이 확인해도 공개 보류를 만들지 않는다)")
+        if location_kind(f["location"]) != "lines":
+            errors.append(f"{fid}: human_check는 옮겨 적은 문서의 줄 위치에 있고 인용 범위에 확정 식별자가 든 지적에만 쓴다"
+                          "(화면 지적은 사람이 확인해도 공개 보류를 만들지 않는다)")
             continue
+        if not has_visible_text(check["checked_by"]):
+            errors.append(f"{fid}: human_check의 checked_by에 보이는 글자가 없다. 확인한 사람을 적는다")
         image = by_id.get(check["media_id"])
         if image is None or image["kind"] != "image":
             errors.append(f"{fid}: human_check의 media_id {check['media_id']}가 input.media의 이미지가 아니다")
@@ -717,28 +772,61 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
     return [], proven
 
 
+def quote_has_identifier(f: dict, source_text: str | None, names: tuple[str, ...] = (),
+                         candidates: list | None = None) -> bool:
+    """줄 위치 지적의 인용 범위에 확정 식별자(IDENTIFIER_KINDS)가 있는가(이미지 입력의 기계 인식 판정, ADR 0013 6절).
+
+    content_property가 입증(proven)을 정할 때와 같은 탐지(quote_spans와 match_quote)를 쓴다. 인용이 그 줄에서 찾아지면 맞은
+    구간을, 찾아지지 않으면(인용을 바꿔 적은 경우) 위치한 줄 전체를 인용 범위로 본다. 원문을 읽지 못했으면 추출본의 개인정보
+    후보(candidates: 줄과 종류)로 위치한 줄에 확정 식별자가 있는지 본다.
+    """
+    loc = f["location"]
+    if location_kind(loc) != "lines":
+        return False
+    if source_text is not None:
+        quoted = "\n".join(source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]])
+        spans = quote_spans(quoted, names)
+        match = match_quote(f["excerpt"], quoted, spans)
+        return any(s.kind in IDENTIFIER_KINDS for s in (match.spans if match is not None else spans))
+    return any(isinstance(c, dict) and isinstance(c.get("line"), int) and loc["line_start"] <= c["line"] <= loc["line_end"]
+               and c.get("type") in IDENTIFIER_KINDS for c in candidates or [])
+
+
+def _capped(severity: str) -> str:
+    cap = SEVERITY_ORDER.index(UNPROVABLE_SEVERITY_CAP)
+    return SEVERITY_ORDER[min(SEVERITY_ORDER.index(severity), cap)]
+
+
 def withhold(draft: dict, source_text: str | None, cues: list | None = None, names: tuple[str, ...] = (),
-             machine: dict | None = None) -> list[dict]:
+             machine: dict | None = None, candidates: list | None = None) -> list[dict]:
     """근거가 부족한 finding을 판정에서 빼 withheld 목록으로 돌려준다. draft를 고쳐 쓴다(참조 정리 포함).
 
     남는 finding에는 판정 심각도(judged_severity)를 적는다. cues는 검증한 자막 원문의 칸 목록이다(withhold_reasons).
-    이미지 입력(기계 인식 글자)이면 인용 범위의 확정 식별자로 입증한 지적도 human_check가 없으면 입증하지 않은 것으로 본다
-    (소유자 결정 2). 그 ID는 machine["unconfirmed"]에, human_check가 있어 입증한 것으로 둔 ID는 machine["confirmed"]에 적는다.
+    이미지 입력(기계 인식 글자, machine이 있을 때)이면 옮겨 적은 문서의 줄 위치 지적 가운데 인용 범위에 확정 식별자가 든
+    지적(quote_has_identifier)은 근거 유형과 관계없이 human_check가 없으면 입증하지 않은 것으로 보고 판정 심각도를 high로
+    제한한다(소유자 결정 2). 그 ID는 machine["unconfirmed"]에, human_check가 있는 것은 machine["confirmed"]에 적는다
+    (그 지적은 텍스트 입력과 같이 판정한다). 인용 범위에 확정 식별자가 없는데 human_check가 있는 지적은 machine["unused"]다.
+    candidates는 원문을 읽지 못했을 때 쓰는 추출본의 개인정보 후보다.
     """
     cutoff = judgment_cutoff(draft)
     kept, withheld = [], []
     for f in draft["findings"]:
         reasons, proven = withhold_reasons(f, draft, cutoff, source_text, cues, names)
-        if not reasons and proven and machine is not None:
-            if f.get("human_check") is not None:
-                machine["confirmed"].append(f["id"])
-            else:
-                proven = False
-                machine["unconfirmed"].append(f["id"])
+        unconfirmed = False
+        if not reasons and machine is not None:
+            if proven or quote_has_identifier(f, source_text, names, candidates):
+                if f.get("human_check") is not None:
+                    machine["confirmed"].append(f["id"])
+                else:
+                    proven, unconfirmed = False, True
+                    machine["unconfirmed"].append(f["id"])
+            elif f.get("human_check") is not None:
+                machine["unused"].append(f["id"])
         if reasons:
             withheld.append({k: f[k] for k in ("id", "category", "severity", "location")} | {"reasons": reasons})
         else:
-            f["judged_severity"] = judged_severity(f, proven)
+            severity = judged_severity(f, proven)
+            f["judged_severity"] = _capped(severity) if unconfirmed else severity
             kept.append(f)
     draft["findings"] = kept
     gone = {w["id"] for w in withheld}
@@ -764,8 +852,7 @@ def withhold(draft: dict, source_text: str | None, cues: list | None = None, nam
 def judged_severity(f: dict, proven: bool = False) -> str:
     """판정에 쓰는 심각도. 코드가 입증하지 못한 content_property(proven=False)와 화면 위치의 지적은 high를 넘지 않는다."""
     if (f["basis"]["type"] == "content_property" and not proven) or location_kind(f["location"]) in SCREEN_LOCATION_KINDS:
-        cap = SEVERITY_ORDER.index(UNPROVABLE_SEVERITY_CAP)
-        return SEVERITY_ORDER[min(SEVERITY_ORDER.index(f["severity"]), cap)]
+        return _capped(f["severity"])
     return f["severity"]
 
 
@@ -777,7 +864,7 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
     input.sha256을 다시 만든 값과 대조했는지다(파생 문서 한계의 문장을 고른다). images_verified는 --image로 읽어 추출본과
     대조한 이미지 id, machine은 withhold가 적은 기계 인식 식별자 지적의 ID다(이미지 입력, ADR 0013).
     """
-    machine = machine or {"unconfirmed": [], "confirmed": []}
+    machine = machine or {"unconfirmed": [], "confirmed": [], "unused": []}
     report = copy.deepcopy(draft)
     limitations = list(report.get("limitations", []))
     fr = report["freshness"]
@@ -1031,6 +1118,11 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
     images_verified, errors = image_rules(staged, extracted, images)
     if errors:
         return None, errors
+    if is_image_input(staged):
+        # 이미지 대조·기계 인식 판정의 문장도 계산 단계만 쓴다. ID만 다르고 글자가 같은 초안 한계(이전 보고서를 초안으로 다시
+        # 넣은 경우)는 받지 않고 이번 실행의 문장만 compute가 넣는다.
+        staged["limitations"] = [x for x in staged["limitations"]
+                                 if not any(p.fullmatch(x) for p in IMAGE_COMPUTED_PATTERNS)]
     if staged["input"].get("derived_from") is not None:
         # 파생 문서 대조 결과의 두 문장은 계산 단계만 쓴다. 글자가 정확히 같은 초안 한계는 받지 않고, 이번 실행에 맞는
         # 문장만 compute가 한 번 넣는다. 한 글자라도 다르면 초안의 글로 남아 가려진다(이슈 #52와 같은 방식).
@@ -1061,9 +1153,21 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
     else:
         check_text = None
     names = known_names(check_text or "")
-    machine = {"unconfirmed": [], "confirmed": []} if is_image_input(staged) else None
+    machine = {"unconfirmed": [], "confirmed": [], "unused": []} if is_image_input(staged) else None
+    candidates = extracted.get("pii_candidates") if isinstance(extracted, dict) else None
     try:
-        withheld = withhold(staged, source_text, cues, names, machine)
+        withheld = withhold(staged, source_text, cues, names, machine,
+                            candidates if isinstance(candidates, list) else None)
+        if machine is not None:
+            if machine["unused"]:
+                return None, [f"{fid}: human_check는 인용 범위에 확정 식별자(전화번호, 이메일, 주민등록번호)가 든 지적에만 쓴다."
+                              " 이 지적의 인용 범위에서는 찾지 못했다" for fid in machine["unused"]]
+            # 기계 인식 식별자의 지적은 근거 유형과 관계없이 personal_information 사유가 그 지적에 묶인다(ADR 0013 6절).
+            extra = [{"reason": "personal_information", "source": fid}
+                     for fid in machine["unconfirmed"] + machine["confirmed"]]
+            known = {(x["reason"], x["source"]) for x in staged["manual_review"]["sources"]}
+            staged["manual_review"]["sources"] += [x for x in extra if (x["reason"], x["source"]) not in known]
+            staged["manual_review"]["reasons"] = list(dict.fromkeys(x["reason"] for x in staged["manual_review"]["sources"]))
         report = compute(staged, check_text, names, source_verified=source_text is not None,
                          images_verified=images_verified, machine=machine)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
@@ -1104,27 +1208,43 @@ def _run(args) -> int:
             print(f"draft: {label}이 비어 있거나 JSON 객체가 아니다", file=sys.stderr)
             return EXIT_CHECK_FAILED
     notes = []  # 경고·참고는 보고서를 쓴 뒤에만 낸다(실패하면 진단 줄만 남게)
+    image_input = isinstance(draft.get("input"), dict) and draft["input"].get("kind") == "image"
     try:
         raw = Path(args.content).read_bytes()
     except (OSError, ValueError):
         raw = None
-        notes.append("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다")
+        if image_input:  # 화면 지적(image_region)은 원문 없이도 판정에 남는다
+            notes.append("경고: 원문(--content)을 읽지 못했다. 옮겨 적은 문서의 줄 위치에 있는 content_property 지적은 판정에"
+                         " 쓰지 않는다")
+        else:
+            notes.append("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다")
 
-    images = {}
-    for path in args.image or []:
-        name = Path(path).name
-        if name in images:
-            print(f"draft: {error_line(f'--image에 같은 파일 이름({name})을 두 번 넘겼다')}", file=sys.stderr)
-            return EXIT_CHECK_FAILED
+    paths = args.image or []
+    names = [Path(p).name for p in paths]
+    if len(paths) > MAX_IMAGES:
+        print(f"draft: --image는 {MAX_IMAGES}장까지 넘길 수 있다", file=sys.stderr)
+        return EXIT_CHECK_FAILED
+    dupes = duplicates(names)
+    if dupes:
+        print(f"draft: {error_line(f'--image에 같은 파일 이름({dupes[0]})을 두 번 넘겼다')}", file=sys.stderr)
+        return EXIT_CHECK_FAILED
+    images = {}  # 파일 이름 -> 기록(바이트는 파일마다 읽고 버린다). 읽지 못하면 None, 받을 수 없는 내용이면 빈 dict
+    for path, name in zip(paths, names):
         try:
-            images[name] = read_image_file(path)
+            data = read_image_file(path)
         except FileReadError:
             images[name] = None
             notes.append(error_line(f"경고: 이미지(--image) {name}을 읽지 못했다. 추출본의 해시와 대조하지 않는다"))
+            continue
         except ImageError:  # 크기 상한을 넘는 파일: 추출 단계가 받지 않았을 파일이다
             print(f"draft: {error_line(f'이미지(--image) {name}이 추출본(images)의 기록과 다르다(크기 상한을 넘는다)')}",
                   file=sys.stderr)
             return EXIT_CHECK_FAILED
+        try:
+            images[name] = image_record(data, name, "M000")
+        except ImageError:
+            images[name] = {}  # 깨진 파일: image_rules가 해시 불일치로 거절한다
+        del data
 
     report, errors = run(draft, extracted, raw, images)
     if errors:
@@ -1132,6 +1252,11 @@ def _run(args) -> int:
             print(f"draft: {error_line(e)}", file=sys.stderr)  # 오류 문구는 원문 값을 싣지 않지만 한 번 더 가린다
         return EXIT_CHECK_FAILED
     write_json(report, args.output)  # 쓰지 못하면 아래 경고·참고 없이 한 줄 오류로 끝난다
+    if is_image_input(report):
+        # 이름은 가리기 전의 초안 값으로 맞춘다(보고서의 path는 가려져 있을 수 있다). run이 초안을 검증했다.
+        missing = [m["id"] for m in draft["input"]["media"] if m["path"] not in images]
+        if missing:
+            notes.append(f"경고: 이미지 {', '.join(missing)}을 --image로 넘기지 않아 추출본의 해시와 대조하지 않았다")
     for note in notes:
         print(note, file=sys.stderr)
     violations = report["freshness"].get("query_violations", [])
