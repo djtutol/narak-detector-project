@@ -229,9 +229,10 @@ LIMIT_HUMAN_CHECKED = ToolText(
     " 있는지 검증하지 못한다(초안에 적힌 기록이다)."
 )
 LIMIT_MACHINE_ID_FALLBACK = ToolText(
-    "지적({ids})은 인용이 지정한 줄에서 확정 식별자를 포함해 맞지 않아, 인용 자체의 글자나 위치한 줄 전체(원문을 읽지 못했으면"
-    " 추출본의 후보와 줄 글자, 그것으로도 확인할 수 없으면 식별자가 있는 것으로)로 확정 식별자가 있다고 보았다(대체 검사)."
-    " 식별자와 관계없는 지적이면 짧은 문구보다 맥락을 더 인용하고 위치를 바로 적는다."
+    "지적({ids})은 인용이 지정한 줄에서 확정 식별자를 포함해 맞지 않아, 인용 자체의 글자, 문서의 다른 위치에서 식별자에 맞은"
+    " 자리, 위치한 줄 전체(원문을 읽지 못했으면 추출본의 후보와 줄 글자, 그것으로도 확인할 수 없으면 식별자가 있는 것으로)로"
+    " 확정 식별자가 있다고 보았다(대체 검사). 인용이 다른 줄에 있으면 위치를 그 줄로 바로잡는다. 식별자와 관계없는 지적이면"
+    " 짧은 문구보다 맥락을 더 인용하고 위치를 바로 적는다."
 )
 # 이미지 대조와 기계 인식 판정의 계산 문장. 이전 보고서를 초안으로 다시 넣었을 때 글자가 같은(ID만 다른) 초안 한계는 받지
 # 않고 이번 실행의 문장만 넣는다(파생 문서의 두 문장과 같은 방식, run).
@@ -825,9 +826,10 @@ def excerpt_has_identifier(excerpt) -> bool:
 
 
 def _placeholder_spans(text: str) -> list[Span]:
-    """추출본 글자에 남은 확정 식별자의 통일 표기 자리(원문 없이 인용을 대조할 때의 개인정보 구간)."""
+    """추출본 글자에 남은 통일 표기 자리(원문 없이 인용을 대조할 때의 개인정보 구간). 인용의 `[이름]`도 맞도록 이름(kr_name)
+    자리도 넣는다. 식별자로 셀 때는 IDENTIFIER_KINDS만 본다."""
     spans = []
-    for kind in IDENTIFIER_KINDS:
+    for kind in PLACEHOLDERS:
         mark, at = PLACEHOLDERS[kind], 0
         while (at := text.find(mark, at)) >= 0:
             spans.append(Span(at, at + len(mark), kind))
@@ -856,14 +858,14 @@ def _extract_line_identifier(f: dict, extract: dict | None) -> bool:
         if not isinstance(text, str) or any(PLACEHOLDERS[k] in text for k in IDENTIFIER_KINDS):
             return True  # 줄 글자가 없거나 가린 자리가 남아 있다
     in_range = "\n".join(texts[n] for n in range(start, end + 1))
-    if next(iter_quote_matches(f["excerpt"], in_range, []), None) is not None:
+    if next(iter_quote_matches(f["excerpt"], in_range, _placeholder_spans(in_range)), None) is not None:
         return False
     whole = "\n".join(texts[n] for n in sorted(texts))
     elsewhere = list(iter_quote_matches(f["excerpt"], whole, _placeholder_spans(whole)))
     if elsewhere:
         return any(s.kind in IDENTIFIER_KINDS for m in elsewhere for s in m.spans)
     return (any(isinstance(c, dict) and c.get("type") in IDENTIFIER_KINDS for c in candidates)
-            or bool(_placeholder_spans(whole)))
+            or any(s.kind in IDENTIFIER_KINDS for s in _placeholder_spans(whole)))
 
 
 def quote_has_identifier(f: dict, source_text: str | None, names: tuple[str, ...] = (),
