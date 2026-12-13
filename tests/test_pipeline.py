@@ -453,6 +453,22 @@ class ReportTests(unittest.TestCase):
         expected = (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
         self.assertEqual(render(report), expected)
 
+    def test_non_kr_market_limitation(self):
+        # 이슈 #21: market이 KR이 아니면 지원 범위의 한계를 보고서(JSON, Markdown)에 남긴다. KR이면 남기지 않는다.
+        from calculate_status import LIMIT_MARKET_NOT_KR
+
+        base = load_json(ROOT / "examples" / "spend-10m.draft.json")
+        extract_json, content = load_json(ROOT / EXAMPLE_EXTRACT), (ROOT / EXAMPLE_CONTENT).read_bytes()
+        for market, expected in (("US", True), ("jp", True), ("KR", False), (" kr ", False)):
+            with self.subTest(market=market):
+                report, errors = run_status({**base, "market": market}, extract_json, content)
+                self.assertEqual(errors, [])
+                self.assertEqual(LIMIT_MARKET_NOT_KR in report["limitations"], expected)
+                self.assertEqual(f"- {LIMIT_MARKET_NOT_KR}" in render(report), expected)
+                if expected:  # 다른 한계는 그대로이고 이 한계 하나만 더해진다
+                    kr, _ = run_status(base, extract_json, content)
+                    self.assertEqual([x for x in report["limitations"] if x != LIMIT_MARKET_NOT_KR], kr["limitations"])
+
     def test_insufficient_report_renders(self):
         res = run("scripts/calculate_status.py", "examples/no-search.draft.json", "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -742,6 +758,18 @@ class SkillFileTests(unittest.TestCase):
         for ref in refs:
             with self.subTest(ref=ref):
                 self.assertTrue((ROOT / ref).is_file(), ref)
+
+    # SKILL.md 한 줄(이 파일에서는 한 문단)의 글자 수 상한(이슈 #19). 400자를 넘던 줄은 모두 서로 다른 지침을
+    # 여럿 묶고 있었다(나누기 전 2단계 check-queries 문단 865자, 5단계 종료 코드 문단 591자, 4단계 후보 처리 문단
+    # 402자). 지침 단위로 나눈 뒤 가장 긴 줄은 1단계의 지역·공개 시각 문단(331자)이다. 긴 줄은 한 지침을 고칠 때
+    # 같은 줄의 다른 지침과 어긋나기 쉽다(#19의 79행 1,039자). 넘으면 지침 단위로 문단을 나눈다.
+    # 단위는 바이트가 아니라 글자(코드 포인트)다. 한글은 UTF-8로 3바이트지만 읽는 길이는 한 글자다.
+    MAX_LINE_CHARS = 400
+
+    def test_line_length(self):
+        long_lines = [(n, len(line)) for n, line in enumerate(self.text().splitlines(), start=1)
+                      if len(line) > self.MAX_LINE_CHARS]
+        self.assertEqual(long_lines, [], f"SKILL.md에 {self.MAX_LINE_CHARS}자를 넘는 줄(행, 글자 수)이 있다. 지침 단위로 문단을 나눈다")
 
     def test_authorized_content_principle(self):
         self.assertIn("본인 또는 검사 권한이 있는 콘텐츠만", self.text())

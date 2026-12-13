@@ -20,8 +20,16 @@
 - `SKILL.md` 2단계의 `check-queries` 예시가 검색어 목록 앞에 `--`를 넣는다. 없으면 `--help`처럼 `-`로 시작하는 검색어를 argparse가 옵션으로 읽어, 검사하지 않고 도움말과 종료 코드 0으로 끝났다. 통과 조건을 "종료 코드 0이고 표준 출력이 `{"ok": true, "problems": []}`"로 적었다. ([#30])
 - README와 ROADMAP의 옛 내용을 고쳤다. 보고서 스키마 버전은 손으로 적지 않고 스키마 파일의 `schema_version`을 가리킨다. Codex 설치 위치는 2026-12-09 E2E에서 확인한 프로젝트의 `.agents/skills/narak-detector`로 고치고 실행 확인 사실을 적었다. ADR 목록은 `docs/adr/` 폴더 링크로 바꿨다. ROADMAP의 호출 확인과 E2E 상태도 그 기록에 맞췄다. ([#18])
 - **지침 변경**: `SKILL.md`의 중복과 어긋난 지시를 정리했다. 작업 폴더 이름은 입력 파일 이름에서 마지막 확장자를 뺀 것으로 정했다(`spend-10m.md` → `narak-reports/spend-10m/`). 근거 유형 셋 중 어느 것에도 연결할 수 없는 후보는 초안에 넣지 않고, 연결했지만 계산 단계가 근거 부족으로 보류한 지적은 고칠 수 없으면 지우지 말고 보류된 채로 알린다. 근거 유형의 자세한 조건은 `references/risk-taxonomy.md`에만 두고, 검색 실패 처리를 한 곳으로 모으면서 검색이 실패해도 실제로 보낸 검색어는 `freshness.queries`에 그대로 기록하게 하고(보낸 검색어가 없을 때만 빈 목록), 참고 문서마다 읽을 시점을 표로 적었다. "MVP 범위 밖", "M2 범위" 같은 내부 용어를 뺐다. ([#19])
-- README와 `SKILL.md`(description과 원칙)에 한국어 콘텐츠·한국 공개 환경 기준임을 밝혔다. 개인정보 후보 감지는 이메일 말고는 한국 형식만 알고, 기준 시간대를 아는 지역은 KR 하나다. KR이 아닌 `--market`일 때 보고서에 한계를 남기는 스크립트 변경은 아직 하지 않았다. ([#21])
+- README와 `SKILL.md`(description과 원칙)에 한국어 콘텐츠·한국 공개 환경 기준임을 밝혔다. 개인정보 후보 감지는 이메일 말고는 한국 형식만 알고, 기준 시간대를 아는 지역은 KR 하나다. 초안의 `market`이 KR이 아니면 `calculate_status.py`가 보고서의 한계(`limitations`, Markdown의 "한계" 절)에 "개인정보 후보 감지와 맥락 조사 기준은 한국 기준"이라는 한 줄을 더한다. KR이면 보고서는 이전과 같다. 보고서 형식(`schema_version`)은 그대로다. ([#21])
 - **지침 변경**: `SKILL.md` description 끝에 쓰지 않는 경우(남의 글·발언에서 공격할 거리를 찾는 용도, 이미지·영상·음성 파일)를 넣었다. 지금까지는 본문에만 있어 스킬이 불린 뒤에야 읽혔다. 불러야 할 요청 3개와 부르지 말아야 할 요청 3개로 Claude Code의 호출 여부를 확인한 기록은 `docs/eval/skill-trigger-2026-12-13.md`에 있다. ([#20])
+- `SKILL.md`에서 서로 다른 지침을 여럿 묶은 긴 문단 셋(2단계 `check-queries`, 4단계 후보 처리, 5단계 종료 코드)을 지침 단위로 나눴다. 문장과 순서는 그대로다. `SKILL.md`의 한 줄이 400자를 넘으면 테스트가 실패한다. ([#19])
+
+### 수정
+
+- 표준 출력에 쓸 수 없을 때 남아 있던 경로도 `오류: 파일을 쓸 수 없다: - (<사유>)` 한 줄과 종료 코드 2로 끝난다. `generate_report.py -o <파일>`의 결과 요약을 받는 쪽이 파이프를 먼저 닫은 경우(이전: 종료 코드 120과 파이썬 경고, `python -u`이면 `처리하지 못한 오류: OSError`), 표준 출력을 `os.devnull`로 돌리지 못한 경우(이전: 120), 실행 전에 표준 출력이 닫혀 있던 경우(이전: 트레이스백과 종료 코드 1)다. 요약을 쓰지 못해도 Markdown 파일은 남는다. **동작 변경**: 파이썬이 표준 출력 없이 시작해 `sys.stdout`이 `None`이면, `generate_report.py -o <파일>`은 이전에 요약 없이 종료 코드 0으로 끝났고 이제 2로 끝난다(다른 스크립트는 이전에도 2였다). 정상일 때 요약의 바이트(Windows의 CRLF 포함)는 그대로다. 표준 오류가 닫힌 경우는 다루지 않는다. ([#34], ADR 0007)
+- `search_support.py normalize`가 성공할 때 표준 오류에 내는 `제외: ` 줄도 오류 줄처럼 개인정보 후보를 통일 표기로 가리고 줄바꿈 문자를 이스케이프해, 빠진 출처마다 한 줄이다. 이전에는 URL과 사유를 그대로 써서 줄바꿈이 든 URL이 여러 줄로 나갔다. ([#34])
+- `extract_content.py`의 `-o`와 `--draft-out`이 둘 다 이미 있는 파일이면 다른 이름으로 준 같은 파일(하드 링크, Windows 짧은 이름, 심볼릭 링크)도 같은 파일로 보고 종료 코드 2로 거절한다. 이전에는 정규화한 경로만 비교해, 초안이 추출본을 덮고 0으로 끝났다. 아직 없는 경로는 이전처럼 정규화한 경로로만 비교한다. ([#35], ADR 0007)
+- 종료 코드 설명을 고쳤다. `SKILL.md` 5단계의 종료 코드 2 안내가 인자 오류(`usage:`와 `error:` 줄)도 다룬다. README, ADR 0007, `calculate_status.py` 설명이 원문(`--content`) 파일을 열지 못한 경우(경고하고 계속)와 열었지만 UTF-8이 아닌 경우(종료 코드 1, `draft: `)를 나눠 적는다. `SKILL.md`와 `extract_content.py`·`search_support.py` 설명의 "2이면 표준 출력은 비어 있다"에 표준 출력에 쓰다가 실패한 경우의 예외를 적었다. ([#35])
 
 ### 삭제
 
@@ -85,3 +93,5 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#26]: https://github.com/djtutol/narak-detector-project/pull/26
 [#28]: https://github.com/djtutol/narak-detector-project/issues/28
 [#30]: https://github.com/djtutol/narak-detector-project/issues/30
+[#34]: https://github.com/djtutol/narak-detector-project/issues/34
+[#35]: https://github.com/djtutol/narak-detector-project/issues/35

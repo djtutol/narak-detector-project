@@ -10,7 +10,8 @@
     1  보고서가 스키마를 통과하지 못했다. 표준 오류에 "schema: "로 시작하는 줄로 이유를 쓴다.
     2  실행 오류. 인자 오류는 "usage:"로 시작하는 여러 줄이다. 보고서 파일을 읽을 수 없음("오류: 파일을 읽을 수
        없다: "), JSON 형식이 아님, Markdown을 쓸 수 없음(-o 파일, 또는 끊긴 파이프. "오류: 파일을 쓸 수 없다: ")은
-       표준 오류 전체가 "오류: "로 시작하는 한 줄이다. 이때 요약은 내지 않는다.
+       표준 오류 전체가 "오류: "로 시작하는 한 줄이다. 이때 요약은 내지 않는다. -o 파일을 쓴 뒤 요약을 표준 출력에
+       쓰지 못하면(끊긴 파이프, 닫힌 표준 출력) Markdown 파일은 남고 "오류: 파일을 쓸 수 없다: -"로 끝난다.
 
 성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 재검사, 면책 문구)을 표준 출력에 낸다.
 Markdown을 표준 출력으로 내면(-o 생략 또는 -o -) 요약은 표준 오류로 낸다(ADR 0006).
@@ -23,7 +24,16 @@ import re
 import sys
 from string import Template
 
-from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, ArgumentParser, error_line, read_json_file, run_guarded, write_output
+from narak_cli import (
+    EXIT_CHECK_FAILED,
+    EXIT_OK,
+    ArgumentParser,
+    error_line,
+    print_stdout,
+    read_json_file,
+    run_guarded,
+    write_output,
+)
 from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, utf8_stdio, validate
 from narak_text import URL_MASK
 
@@ -268,7 +278,7 @@ def _run(args) -> int:
         print(summary(report), end="", file=sys.stderr)
     else:
         write_output(args.output, data)  # 쓰지 못하면 요약 없이 한 줄 오류로 끝난다
-        print(summary(report), end="")
+        print_stdout(summary(report))  # 파이프가 끊기면 Markdown 파일은 남고 쓰기 오류로 끝난다
     return EXIT_OK
 
 

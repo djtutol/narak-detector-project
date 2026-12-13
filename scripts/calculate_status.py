@@ -4,7 +4,7 @@
     python scripts/calculate_status.py draft.json --extract extract.json --content post.md -o report.json
 
 --content는 원문 파일이다. 계산 단계가 원문을 직접 다시 읽어 extract.json(--extract)의 해시·줄 번호·
-텍스트·개인정보 후보가 한 글자라도 다르면 실패한다. 원문을 읽을 수 없으면 content_property 지적을
+텍스트·개인정보 후보가 한 글자라도 다르면 실패한다. 원문 파일을 열 수 없으면 content_property 지적을
 판정에 쓰지 않고 한계에 적는다. 검증한 원문으로 content_property 인용을 대조하고, 실제로 보낸 검색어
 (freshness.queries)를 check-queries와 같은 규칙으로 다시 검사한다(ADR 0004).
 
@@ -19,11 +19,13 @@
     0  보고서를 썼다.
     1  초안 검증 실패. 초안·추출본의 형식(스키마), 초안 수준의 값(공개 시각, 검색 시각 등), 구조 규칙(중복 ID,
        없는 ID 참조 등), 원문 무결성이 틀렸다. 표준 오류에 "draft: "로 시작하는 줄로 이유를 쓴다. 초안을 고친다.
+       원문 파일을 열었지만 UTF-8이 아니어도 1이다("draft: 원문(--content)을 UTF-8로 읽을 수 없다"). 원문 파일을 확인한다.
     2  실행 오류. 인자 오류는 "usage:"로 시작하는 여러 줄이다. 초안·추출본 파일을 읽을 수 없음
        ("오류: 파일을 읽을 수 없다: "), JSON 형식이 아님, -o에 쓸 수 없음("오류: 파일을 쓸 수 없다: ")은
        표준 오류 전체가 "오류: "로 시작하는 한 줄이다.
-원문(--content)을 읽을 수 없는 것은 오류가 아니다. 경고를 쓰고 계속한다(ADR 0004). 이 경고와 검색어·보류 참고는
-보고서를 쓴 뒤에만 낸다. 그래서 1이면 표준 오류의 모든 줄이 "draft: "로, 2이면 "오류: "나 "usage:"로 시작한다.
+원문(--content) 파일을 열 수 없는 것(없음, 폴더, 권한)은 오류가 아니다. 경고를 쓰고 계속한다(ADR 0004).
+이 경고와 검색어·보류 참고는 보고서를 쓴 뒤에만 낸다. 그래서 1이면 표준 오류의 모든 줄이 "draft: "로,
+2이면 "오류: "나 "usage:"로 시작한다.
 """
 
 from __future__ import annotations
@@ -79,6 +81,11 @@ LIMIT_NO_SOCIAL = "시의성 및 사회적 맥락 항목을 검토하지 못했�
 LIMIT_RECHECK = "검색 시점이 공개 예정 시각보다 24시간 넘게 이르다. 공개 직전에 다시 검사해야 한다."
 LIMIT_PUBLISH_ASSUMED = "공개 예정 시각이 주어지지 않아 분석 시점을 공개 시각으로 가정했다."
 LIMIT_TZ_ASSUMED = "시간대가 없는 공개 시각을 한국 시간(KST, +09:00)으로 가정했다."
+# 지원 범위는 README와 SKILL.md의 "한국어 콘텐츠를 한국에 공개하는 경우" 문구와 같은 뜻으로 적는다(이슈 #21).
+LIMIT_MARKET_NOT_KR = (
+    "대상 지역(market)이 KR이 아니다. 개인정보 후보 감지(이메일 말고는 한국 형식만)와 맥락 조사 기준은 한국 기준이고,"
+    " 지정한 지역의 기준으로 바뀌지 않았다."
+)
 LIMIT_QUERY_VIOLATIONS = (
     "실제로 보낸 검색어 {count}개({indexes}번째)가 검색어 규칙(원문 30자 이상 복사, 개인정보 형식, 80자 초과)을"
     " 어겼다(freshness.query_violations). 미공개 원문이나 개인정보가 검색 서비스로 나갔을 수 있다."
@@ -380,6 +387,8 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
         limitations.append(LIMIT_PUBLISH_ASSUMED)
     if timing["timezone_assumed"]:
         limitations.append(LIMIT_TZ_ASSUMED)
+    if market != "KR":
+        limitations.append(LIMIT_MARKET_NOT_KR)
     limitations.append(LIMIT_COMMUNITY)
 
     # 공백·보이지 않는 문자(U+200B 등)만 있는 검색어는 검색어로 치지 않는다. 규칙 검사는 원래 문자열로 한다.
