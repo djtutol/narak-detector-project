@@ -21,6 +21,7 @@
          초안에 market·timing.publish_at이 없음, 출처 JSON이 배열이 아님 등).
     "오류: " 줄과 argparse의 error 줄은 개인정보 후보(이메일, 전화번호 등)를 통일 표기로 가리고, 줄바꿈 문자를 \\n처럼
     이스케이프해 한 줄로 유지한다. 그 밖의 입력값(잘못된 시각 문자열 등)은 오류 줄에 실릴 수 있다.
+    normalize가 성공하면 빠진 출처마다 표준 오류에 "제외: <URL> (<사유>)" 한 줄을 낸다. 이 줄도 같은 방식으로 가린다.
 
 check-queries는 검색어 목록 앞에 --를 넣는다. 없으면 "--help"처럼 -로 시작하는 검색어를 argparse가 옵션으로
 읽어 검사하지 않고 도움말과 0으로 끝난다. 통과는 0이고 표준 출력이 위 JSON일 때뿐이다.
@@ -56,6 +57,7 @@ from narak_cli import (
     EXIT_ERROR,
     EXIT_OK,
     CliError,
+    error_line,
     print_error,
     read_json_file,
     read_text_file,
@@ -237,8 +239,9 @@ def _run(args, now: datetime) -> int:
             raise CliError(f"출처 JSON이 배열이 아니다: {args.sources}")
         result = normalize(sources, publish_at, iso(now), market=market)
         write_json(result, args.output)
-        for item in result["excluded"]:
-            print(f"제외: {item['url']} ({item['reason']})", file=sys.stderr)
+        for item in result["excluded"]:  # 항목마다 한 줄. 오류 줄처럼 개인정보 후보를 가린다
+            line = error_line(f"{item['url']} ({item['reason']})")
+            print(f"제외: {line}", file=sys.stderr)
         return EXIT_OK
     except ValueError as e:  # --publish-at·초안 시각 형식, 시간대가 필요한 market 등 입력값 오류
         print_error(str(e))

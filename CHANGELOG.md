@@ -23,6 +23,11 @@
 - README와 `SKILL.md`(description과 원칙)에 한국어 콘텐츠·한국 공개 환경 기준임을 밝혔다. 개인정보 후보 감지는 이메일 말고는 한국 형식만 알고, 기준 시간대를 아는 지역은 KR 하나다. KR이 아닌 `--market`일 때 보고서에 한계를 남기는 스크립트 변경은 아직 하지 않았다. ([#21])
 - **지침 변경**: `SKILL.md` description 끝에 쓰지 않는 경우(남의 글·발언에서 공격할 거리를 찾는 용도, 이미지·영상·음성 파일)를 넣었다. 지금까지는 본문에만 있어 스킬이 불린 뒤에야 읽혔다. 불러야 할 요청 3개와 부르지 말아야 할 요청 3개로 Claude Code의 호출 여부를 확인한 기록은 `docs/eval/skill-trigger-2026-12-13.md`에 있다. ([#20])
 
+### 수정
+
+- 표준 출력에 쓸 수 없을 때 남아 있던 경로도 `오류: 파일을 쓸 수 없다: - (<사유>)` 한 줄과 종료 코드 2로 끝난다. `generate_report.py -o <파일>`의 결과 요약을 받는 쪽이 파이프를 먼저 닫은 경우(이전: 종료 코드 120과 파이썬 경고, `python -u`이면 `처리하지 못한 오류: OSError`), 표준 출력을 `os.devnull`로 돌리지 못한 경우(이전: 120), 실행 전에 표준 출력이 닫혀 있던 경우(이전: 트레이스백과 종료 코드 1)다. 요약을 쓰지 못해도 Markdown 파일은 남는다. 정상일 때 요약의 바이트(Windows의 CRLF 포함)는 그대로다. 표준 오류가 닫힌 경우는 다루지 않는다. ([#34], ADR 0007)
+- `search_support.py normalize`가 성공할 때 표준 오류에 내는 `제외: ` 줄도 오류 줄처럼 개인정보 후보를 통일 표기로 가리고 줄바꿈 문자를 이스케이프해, 빠진 출처마다 한 줄이다. 이전에는 URL과 사유를 그대로 써서 줄바꿈이 든 URL이 여러 줄로 나갔다. ([#34])
+
 ### 삭제
 
 - 내용 없는 자리 표시 파일 `references/historical-cases.md`를 뺐다. M3 과거 사례 DB에서 정할 것은 `docs/ROADMAP.md`로, 비슷한 과거 사례를 찾을 때의 기록 규칙(유형만 쓰고 개인을 특정하지 않음)은 `references/source-policy.md`로 옮겼다. ([#24])
@@ -85,3 +90,4 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#26]: https://github.com/djtutol/narak-detector-project/pull/26
 [#28]: https://github.com/djtutol/narak-detector-project/issues/28
 [#30]: https://github.com/djtutol/narak-detector-project/issues/30
+[#34]: https://github.com/djtutol/narak-detector-project/issues/34

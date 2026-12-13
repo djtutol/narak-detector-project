@@ -402,6 +402,7 @@ def utf8_stdio() -> None:
 
     인자 오류(argparse)도 UTF-8로 나가게 인자를 읽기 전에 부른다. 표준 오류는 짝 없는 surrogate 같은
     문자를 \\udc80처럼 적어, 그런 문자가 든 경로·인자 오류가 트레이스백으로 끝나지 않게 한다(ADR 0006, 0007).
+    표준 출력이 없거나 닫혀 있으면 그대로 둔다. 표준 출력에 쓸 때 쓰기 오류(종료 코드 2)로 끝난다(narak_cli).
     """
     for stream, errors in ((sys.stdout, None), (sys.stderr, "backslashreplace")):
         try:
@@ -409,7 +410,7 @@ def utf8_stdio() -> None:
                 stream.reconfigure(encoding="utf-8", errors=errors)
             else:
                 stream.reconfigure(encoding="utf-8")
-        except (AttributeError, ValueError):
+        except (AttributeError, ValueError, OSError):
             pass
 
 
