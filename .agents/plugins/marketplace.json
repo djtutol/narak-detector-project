@@ -1,0 +1,12 @@
+{
+  "name": "narak-detector",
+  "interface": { "displayName": "나락 감지기" },
+  "plugins": [
+    {
+      "name": "narak-detector",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

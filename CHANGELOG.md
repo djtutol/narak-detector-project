@@ -9,9 +9,12 @@
 - MIT 라이선스 전문(`LICENSE`)을 더하고 README에 라이선스를 밝혔다. ([#12])
 - 스킬 버전을 `VERSION` 파일에 두고 이 변경 기록을 만들었다. 버전 규칙은 ADR 0005에 있고, `tests/test_version.py`가 `VERSION`과 이 파일의 첫 번째 릴리스 제목(코드 블록 밖의 `## [x.y.z] - YYYY-MM-DD`)이 같은지, 그 제목의 형식과 날짜가 맞는지 확인한다. ([#12])
 - `generate_report.py`가 성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 공개 직전 재검사, 마지막 줄의 면책 문구)을 낸다. 요약에는 경로 같은 자유 입력을 넣지 않는다. `SKILL.md` 5단계는 이 요약을 고치지 말고 최종 응답에 넣게 한다. 면책 문구는 `generate_report.DISCLAIMER` 한 곳에 두고 Markdown 보고서도 같은 문장을 쓴다(보고서 내용은 그대로다). ([#17], [#26], ADR 0006)
+- Claude Code·Codex 플러그인 매니페스트(`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`)를 더했다. 저장소를 받은 폴더를 마켓플레이스로 추가해 `claude plugin install narak-detector@narak-detector`나 `codex plugin add narak-detector@narak-detector`로 설치한다. 플러그인으로 설치하면 스킬 이름은 `narak-detector:narak-detector`로 보인다. 두 매니페스트의 `version`은 `VERSION`과 같아야 하고 `tests/test_version.py`가 확인한다. 버전의 원본은 ADR 0005의 계획과 달리 계속 `VERSION`이다. 설치와 스킬 목록은 격리한 설정 폴더에서 확인했고, 에이전트가 플러그인의 스킬을 골라 실행하는 것은 확인하지 않았다. ([#13], ADR 0008)
+- `tests/test_skill_folder.py`가 스킬 폴더에 허용한 폴더와 파일만 있는지, 스킬 폴더만 복사해도 스크립트가 보고서까지 만드는지 검사한다. ([#13])
 
 ### 변경
 
+- **동작 변경**: 스킬 파일(`SKILL.md`, `references/`, `scripts/`, `schemas/`, `templates/`, `examples/`)을 `skills/narak-detector/`로 옮겼다. 테스트, 문서, CI는 저장소 루트에 남는다. 스크립트와 `SKILL.md`의 내용은 그대로이고, 같은 입력의 출력(파일, 표준 출력, 표준 오류, 종료 코드)은 실행 시각(`analyzed_at`)을 빼면 옮기기 전과 바이트 단위로 같다. 저장소 루트에 `SKILL.md`가 없어져 예전 README의 설치(저장소 전체를 `~/.claude/skills/narak-detector`나 `.agents/skills/narak-detector`에 clone)는 그대로 맞지 않는다. 그렇게 설치한 폴더에서 `git pull`을 하면 Claude Code 2.1.346(개인 스킬 폴더)은 그 폴더를 스킬 폴더 플러그인으로, codex-cli 0.177.3(프로젝트 `.agents/skills`)은 안쪽의 `skills/narak-detector/SKILL.md`를 찾아 계속 불렀지만 스킬 이름이 `narak-detector:narak-detector`로 바뀐다. Claude Code 프로젝트 스킬 폴더와 이보다 오래된 호스트는 확인하지 않았다. clone을 스킬 폴더 밖으로 옮기고 `skills/narak-detector`를 복사하거나 플러그인으로 다시 설치하기를 권한다(README "예전 방식에서 옮기기"). 지난 기록 속 경로가 어디로 옮겨졌는지는 ADR 0008에 있다. ([#13], ADR 0008)
 - **동작 변경**: `search_support.py`에서 입력 파일(`--content`, `--draft`, 출처 JSON)을 읽을 수 없으면 트레이스백과 종료 코드 1 대신 `오류: 파일을 읽을 수 없다: <경로> (<사유>)` 한 줄과 종료 코드 2로 끝난다. UTF-8이 아닌 파일은 이전에도 종료 코드 2였고, 오류의 첫머리와 사유만 위 형식으로 바뀌었다. 종료 코드 1은 `check-queries`의 검색어 거절에만 쓴다. 2의 원인은 표준 오류 첫머리(`오류: 파일을 읽을 수 없다: `, `usage:`, 그 밖의 `오류: `)로 가린다. 한글이 든 인자 오류도 UTF-8로 나온다. 나머지 경로와 다른 스크립트도 아래 [#28] 항목에서 같은 규칙을 따른다. ([#22], [#26], ADR 0006)
 - **동작 변경**: `generate_report.py -o <파일>`이 표준 출력에 위 결과 요약을 낸다(이전에는 아무것도 내지 않았다). `-o`를 생략하거나 `-o -`이면 표준 출력은 이전과 같은 Markdown뿐이고 요약은 표준 오류로 나온다. ([#17], [#26])
 - **동작 변경**: 네 스크립트의 종료 코드를 한 규칙으로 맞췄다: 0 성공, 1 그 스크립트가 맡은 검사에서 걸림(`check-queries`의 검색어 거절, `calculate_status.py`의 초안 검증 실패 `draft: `, `generate_report.py`의 스키마 실패 `schema: `), 2 실행 오류. 트레이스백과 종료 코드 1로 끝나던 경우(`calculate_status.py`·`generate_report.py`의 입력 파일 없음, 잘못된 JSON, UTF-8 아님, 출력 경로 오류, `search_support.py windows`·`normalize`의 초안 키 없음과 `normalize -o` 쓰기 실패, `extract_content.py`의 읽기 권한 없음과 출력 경로 오류)는 `오류: `로 시작하는 한 줄과 종료 코드 2로 끝난다. 출력 경로 오류와 끊긴 파이프에는 새 첫머리 `오류: 파일을 쓸 수 없다: `를 쓴다. `오류: ` 줄, `draft: `·`schema: ` 진단, 인자 오류의 `error:` 줄은 개인정보 후보(경로에 든 것 포함)를 통일 표기로 가린다. 그 밖의 입력값은 진단에 실릴 수 있다. JSON 형식 오류는 위치만 적는다. `calculate_status.py`의 원문 경고와 참고는 보고서를 쓴 뒤에만 나온다(실패하면 진단 줄만 남는다). ([#28], ADR 0007)
@@ -85,6 +88,7 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#4]: https://github.com/djtutol/narak-detector-project/pull/4
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
+[#13]: https://github.com/djtutol/narak-detector-project/issues/13
 [#14]: https://github.com/djtutol/narak-detector-project/issues/14
 [#17]: https://github.com/djtutol/narak-detector-project/issues/17
 [#18]: https://github.com/djtutol/narak-detector-project/issues/18

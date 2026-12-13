@@ -22,7 +22,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+SKILL_DIR = ROOT / "skills" / "narak-detector"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from calculate_status import (  # noqa: E402
@@ -46,8 +47,8 @@ from narak_text import (  # noqa: E402
 from search_support import check_queries  # noqa: E402
 from test_status import base_draft, event_finding, finding, rejection, source, with_findings  # noqa: E402
 
-EXAMPLE_EXTRACT = ROOT / "examples" / "spend-10m.extract.json"
-EXAMPLE_CONTENT = ROOT / "examples" / "spend-10m.md"
+EXAMPLE_EXTRACT = SKILL_DIR / "examples" / "spend-10m.extract.json"
+EXAMPLE_CONTENT = SKILL_DIR / "examples" / "spend-10m.md"
 LEAKS = ("010-1234-5678", "01012345678", "김가상")
 
 
@@ -251,15 +252,15 @@ class IntegrityTests(unittest.TestCase):
             (d / "null.json").write_text("null", encoding="utf-8")
             base = [sys.executable, "scripts/calculate_status.py", "examples/spend-10m.draft.json"]
             res = subprocess.run(base + ["--extract", str(d / "null.json"), "--content", str(EXAMPLE_CONTENT)],
-                                 cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+                                 cwd=SKILL_DIR, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 1)
             self.assertIn("추출본", res.stderr)
             res = subprocess.run(base + ["--extract", str(EXAMPLE_EXTRACT), "--content", str(d / "missing.md")],
-                                 cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+                                 cwd=SKILL_DIR, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn(LIMIT_SOURCE_UNVERIFIED, json.loads(res.stdout)["limitations"])
             res = subprocess.run(base + ["--extract", str(EXAMPLE_EXTRACT)],
-                                 cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+                                 cwd=SKILL_DIR, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(res.returncode, 2)  # --content는 필수
 
 
@@ -408,7 +409,7 @@ class FindingIsolationTests(unittest.TestCase):
             res = subprocess.run(
                 [sys.executable, "scripts/calculate_status.py", str(p), "--extract", str(EXAMPLE_EXTRACT),
                  "--content", str(EXAMPLE_CONTENT)],
-                cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+                cwd=SKILL_DIR, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(json.loads(res.stdout)["withheld_findings"][0]["id"], "F002")
         self.assertIn("F002", res.stderr)
@@ -426,7 +427,7 @@ class NoPiiInOutputsTests(unittest.TestCase):
             streams = []
 
             def cli(*args):
-                res = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True,
+                res = subprocess.run([sys.executable, *args], cwd=SKILL_DIR, capture_output=True, text=True,
                                      encoding="utf-8")
                 streams.extend([res.stdout, res.stderr])
                 return res
