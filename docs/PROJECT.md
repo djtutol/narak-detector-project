@@ -4,7 +4,7 @@
 - 문서 유형: 프로젝트 기획 및 개발 실행 명세
 - 상태: MVP(M0+M1) 텍스트 스킬 구현 중
 - 목표: 공개 전 콘텐츠의 사회적 맥락 및 평판 리스크를 근거 기반으로 검토하는 Agent Skill
-- 개정: v0.2 (2026-12-09) 기획서 비판 리뷰와 코드 리뷰 반영. 결정과 이유는 [`docs/adr/0002-critical-review-response.md`](adr/0002-critical-review-response.md). 브랜딩은 [`BRANDING.md`](BRANDING.md), 비즈니스 열린 질문은 [`BUSINESS.md`](BUSINESS.md)로 옮겼다.
+- 개정: v0.2 (2026-12-09) 기획서 비판 리뷰와 코드 리뷰 반영. 결정과 이유는 [`docs/adr/0002-critical-review-response.md`](adr/0002-critical-review-response.md). 브랜딩과 비즈니스 열린 질문은 별도 문서로 옮겼고, 그 문서는 저장소에서 뺐다.
 
 ## 1. 배경과 필요성
 
@@ -25,7 +25,7 @@
 
 Social Context-aware Content Linter / Pre-publication Reputation Risk Analyzer. 코드 공개 전 린터와 보안 스캐너를 실행하듯 콘텐츠 공개 전에 맥락을 검사한다. 표현의 자유와 창의성을 존중하고, 비판 가능성과 실제 잘못을 구별한다. 특정 정치적 견해 자체를 위험으로 취급하지 않는다.
 
-대상: 개인 블로거, 유튜버, 기업 마케팅팀, SNS 운영자, AI 콘텐츠 생성 에이전트. 누가 비용을 낼지는 정하지 않았다([`BUSINESS.md`](BUSINESS.md)).
+대상: 개인 블로거, 유튜버, 기업 마케팅팀, SNS 운영자, AI 콘텐츠 생성 에이전트. 누가 비용을 낼지는 정하지 않았다.
 
 **본인 또는 검사 권한이 있는 콘텐츠만 검사한다.** 남의 콘텐츠에서 공격 지점을 뽑는 "나락 보내기" 용도로 쓰지 않으며, 출력은 작성자가 고칠 수 있는 수정 지향 형식으로 제한한다.
 
@@ -187,7 +187,7 @@ narak-detector/            (저장소 루트 = 스킬 폴더)
 │   ├── test_status.py
 │   └── test_pipeline.py
 └── docs/
-    ├── PROJECT.md, ROADMAP.md, BUSINESS.md, BRANDING.md
+    ├── PROJECT.md, ROADMAP.md
     └── adr/
 ```
 
@@ -230,7 +230,7 @@ MVP는 M0+M1. Vercel/Supabase 웹 서비스는 MVP 검증 후에 도입한다. �
 
 ## 12. 개발 환경과 실행 지시
 
-Orca는 오너가 쓰는 에이전트 오케스트레이션 데스크톱 앱이다. 봇과 워커를 띄워 Claude Code / Codex 에이전트를 돌린다. 스킬 자체는 Orca 전용 형식이 아니라 Claude Code / Codex의 표준 `SKILL.md` 형식을 따른다.
+스킬 자체는 Orca 전용 형식이 아니라 Claude Code / Codex의 표준 `SKILL.md` 형식을 따른다.
 
 이 문서를 프로젝트의 원본 요구사항으로 사용한다. 명세에 없는 구현 사항은 ADR(`docs/adr/`)에 가정과 근거를 기록한다.
 

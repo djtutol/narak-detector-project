@@ -34,6 +34,8 @@
 ### 삭제
 
 - 내용 없는 자리 표시 파일 `references/historical-cases.md`를 뺐다. M3 과거 사례 DB에서 정할 것은 `docs/ROADMAP.md`로, 비슷한 과거 사례를 찾을 때의 기록 규칙(유형만 쓰고 개인을 특정하지 않음)은 `references/source-policy.md`로 옮겼다. ([#24])
+- 2026-12-09 E2E의 실행별 산출물 폴더 `docs/eval/e2e-2026-12-09/`(파일 51개)를 main에서 뺐다. 요약 `docs/eval/e2e-2026-12-09.md`는 남기고, 뺀 파일을 가리키던 링크를 그 파일이 마지막으로 들어 있던 커밋(`7f813b1`)으로 바꿨다. 뺀 파일은 git 이력에 남아 있다. 스킬 파일과 동작은 바뀌지 않는다. ([#14])
+- 스킬 사용자에게 필요 없는 내부 문서 `docs/BUSINESS.md`(사업 관련 열린 질문)와 `docs/BRANDING.md`를 main에서 뺐고, `docs/PROJECT.md` 12장에서 소유자의 작업 도구를 소개한 두 문장을 뺐다. README 구조 표와 `docs/PROJECT.md`의 링크를 맞췄다. 뺀 파일은 git 이력에 남아 있다. 스킬 파일과 동작은 바뀌지 않는다. ([#23])
 
 ## [0.1.0] - 2026-12-11
 
@@ -83,12 +85,14 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#4]: https://github.com/djtutol/narak-detector-project/pull/4
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
+[#14]: https://github.com/djtutol/narak-detector-project/issues/14
 [#17]: https://github.com/djtutol/narak-detector-project/issues/17
 [#18]: https://github.com/djtutol/narak-detector-project/issues/18
 [#19]: https://github.com/djtutol/narak-detector-project/issues/19
 [#20]: https://github.com/djtutol/narak-detector-project/issues/20
 [#21]: https://github.com/djtutol/narak-detector-project/issues/21
 [#22]: https://github.com/djtutol/narak-detector-project/issues/22
+[#23]: https://github.com/djtutol/narak-detector-project/issues/23
 [#24]: https://github.com/djtutol/narak-detector-project/issues/24
 [#26]: https://github.com/djtutol/narak-detector-project/pull/26
 [#28]: https://github.com/djtutol/narak-detector-project/issues/28
