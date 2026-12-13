@@ -13,7 +13,8 @@
 
 출처(evidence) 하나에 문제가 있으면 그 출처만 finding의 excluded_evidence로 옮기고 계속한다.
 판정에 쓸 근거가 없는 finding은 withheld_findings로 옮기고 계속한다. 보고서와 표준 출력·오류에는 개인정보
-후보를 통일 표기([전화번호] 등)로 가려 쓴다.
+후보를 통일 표기([전화번호] 등)로 가려 쓴다. 이 계산이 스스로 넣는 한계 문장(ToolText)은 원문에서 온 글자가
+없어 가리지 않는다(이슈 #52).
 
 종료 코드(ADR 0007, narak_cli):
     0  보고서를 썼다.
@@ -69,38 +70,51 @@ from narak_text import (
     query_problems,
 )
 
-LIMIT_COMMUNITY = (
+
+class ToolText(str):
+    """이 계산이 스스로 넣는 한계 문장. 출력 가림을 하지 않는다(이슈 #52).
+
+    서식 자리에는 정수, 검증을 거친 finding ID(F000 형식), 고정된 조사 구간 이름, 심각도 이름만 들어간다.
+    초안에서 온 한계는 str이라 가린다. 초안의 한계가 이 계산이 넣은 문장과 글자까지 같으면 한 줄로 합쳐지고
+    (_merge_limitations) 도구의 문장으로 남는다.
+    """
+
+    def format(self, *args, **kwargs) -> "ToolText":
+        return ToolText(super().format(*args, **kwargs))
+
+
+LIMIT_COMMUNITY = ToolText(
     "커뮤니티 실시간 여론(더쿠, 디시인사이드, 네이트판, X 등)은 일반 웹 검색으로 잘 잡히지 않는다."
     " 이 보고서는 검색으로 확인한 공개 보도와 원문 분석에 근거한다."
 )
-LIMIT_NO_WEB = "최신 이슈 검색을 하지 못해(web_verified=false) 공개 시점의 사회적 맥락을 확인하지 못했다."
-LIMIT_NO_AS_OF = "검색 시각(freshness.as_of)이 없어 맥락의 최신성을 확인할 수 없다."
-LIMIT_NO_QUERIES = "실제로 보낸 검색어(freshness.queries)가 기록되지 않았다(공백만 있는 검색어는 무시)."
-LIMIT_MISSING_WINDOWS = "필수 조사 구간 {missing}을(를) 조사하지 않았다(freshness.windows_checked)."
-LIMIT_NO_SOCIAL = "시의성 및 사회적 맥락 항목을 검토하지 못했다(level=null)."
-LIMIT_RECHECK = "검색 시점이 공개 예정 시각보다 24시간 넘게 이르다. 공개 직전에 다시 검사해야 한다."
-LIMIT_PUBLISH_ASSUMED = "공개 예정 시각이 주어지지 않아 분석 시점을 공개 시각으로 가정했다."
-LIMIT_TZ_ASSUMED = "시간대가 없는 공개 시각을 한국 시간(KST, +09:00)으로 가정했다."
+LIMIT_NO_WEB = ToolText("최신 이슈 검색을 하지 못해(web_verified=false) 공개 시점의 사회적 맥락을 확인하지 못했다.")
+LIMIT_NO_AS_OF = ToolText("검색 시각(freshness.as_of)이 없어 맥락의 최신성을 확인할 수 없다.")
+LIMIT_NO_QUERIES = ToolText("실제로 보낸 검색어(freshness.queries)가 기록되지 않았다(공백만 있는 검색어는 무시).")
+LIMIT_MISSING_WINDOWS = ToolText("필수 조사 구간 {missing}을(를) 조사하지 않았다(freshness.windows_checked).")
+LIMIT_NO_SOCIAL = ToolText("시의성 및 사회적 맥락 항목을 검토하지 못했다(level=null).")
+LIMIT_RECHECK = ToolText("검색 시점이 공개 예정 시각보다 24시간 넘게 이르다. 공개 직전에 다시 검사해야 한다.")
+LIMIT_PUBLISH_ASSUMED = ToolText("공개 예정 시각이 주어지지 않아 분석 시점을 공개 시각으로 가정했다.")
+LIMIT_TZ_ASSUMED = ToolText("시간대가 없는 공개 시각을 한국 시간(KST, +09:00)으로 가정했다.")
 # 지원 범위는 README와 SKILL.md의 "한국어 콘텐츠를 한국에 공개하는 경우" 문구와 같은 뜻으로 적는다(이슈 #21).
-LIMIT_MARKET_NOT_KR = (
+LIMIT_MARKET_NOT_KR = ToolText(
     "대상 지역(market)이 KR이 아니다. 개인정보 후보 감지(이메일 말고는 한국 형식만)와 맥락 조사 기준은 한국 기준이고,"
     " 지정한 지역의 기준으로 바뀌지 않았다."
 )
-LIMIT_QUERY_VIOLATIONS = (
+LIMIT_QUERY_VIOLATIONS = ToolText(
     "실제로 보낸 검색어 {count}개({indexes}번째)가 검색어 규칙(원문 30자 이상 복사, 개인정보 형식, 80자 초과)을"
     " 어겼다(freshness.query_violations). 미공개 원문이나 개인정보가 검색 서비스로 나갔을 수 있다."
 )
-LIMIT_SOURCE_UNVERIFIED = (
+LIMIT_SOURCE_UNVERIFIED = ToolText(
     "원문 파일을 다시 읽지 못해 원문 무결성을 확인하지 못했다. 원문 자체의 문제(content_property) 지적은"
     " 판정 근거로 쓰지 않았다."
 )
-LIMIT_WITHHELD = "근거가 부족한 지적 {count}개({ids})를 판정에서 뺐다(withheld_findings)."
-LIMIT_UNPROVABLE = (
+LIMIT_WITHHELD = ToolText("근거가 부족한 지적 {count}개({ids})를 판정에서 뺐다(withheld_findings).")
+LIMIT_UNPROVABLE = ToolText(
     "원문만으로 코드가 입증할 수 없는 지적({ids})은 수동 검토로 넘기고 판정 심각도를 {cap}로 제한했다."
     " 자동 보류는 인용 범위에 확정 식별자(전화번호, 이메일, 주민등록번호)가 있을 때만 한다."
 )
-LIMIT_SUGGESTION_WITHHELD = "시점 조정 제안의 근거 finding이 모두 보류되어 제안을 뺐다."
-LIMIT_QUERIES_UNVERIFIED = (
+LIMIT_SUGGESTION_WITHHELD = ToolText("시점 조정 제안의 근거 finding이 모두 보류되어 제안을 뺐다.")
+LIMIT_QUERIES_UNVERIFIED = ToolText(
     "원문을 다시 읽지 못해 검색어에 든 이름을 확인할 수 없어, 보낸 검색어는 개수만 남기고 내용은 가렸다."
 )
 QUERY_UNVERIFIED = "[원문 미확인 검색어]"
@@ -471,8 +485,22 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
     report["confidence"] = confidence
     sources = report["manual_review"].get("sources") or reason_sources(report)
     report["manual_review"] = {"required": bool(reasons), "reasons": list(reasons), "sources": sources}
-    report["limitations"] = list(dict.fromkeys(limitations))
+    report["limitations"] = _merge_limitations(limitations)
     return report
+
+
+def _merge_limitations(items: list[str]) -> list[str]:
+    """같은 한계를 한 줄로 합친다(처음 나온 자리). 같은 글자의 도구 문장(ToolText)이 하나라도 있으면 그것을 남긴다."""
+    merged = {}
+    for x in items:
+        if x not in merged or isinstance(x, ToolText):
+            merged[x] = x
+    return list(merged.values())
+
+
+def mask_limitations(items: list[str], names: tuple[str, ...]) -> list[str]:
+    """초안에서 온 한계는 가리고, 이 계산이 넣은 문장(ToolText)은 그대로 둔다(이슈 #52)."""
+    return [str(x) if isinstance(x, ToolText) else mask_pii(x, names) for x in items]
 
 
 def mask_tree(value, names: tuple[str, ...] = (), key: str | None = None):
@@ -515,7 +543,10 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
         if problem:
             return None, [problem]
     staged = isolate_evidence({**COMPUTED_PLACEHOLDERS, **draft})
-    errors = validate(_market_normalized(staged))
+    if isinstance(staged.get("limitations"), list):  # 초안의 한계는 라이브러리로 상수를 넘겨도 초안의 글이다
+        staged["limitations"] = [str(x) if isinstance(x, ToolText) else x for x in staged["limitations"]]
+    # 보고서에는 초안의 market을 그대로 쓰므로 원래 값과 정규화한 값이 모두 형식을 만족해야 한다(이슈 #52).
+    errors = list(dict.fromkeys(validate(_market_normalized(staged)) + validate(staged)))
     if errors:
         return None, errors
     source_text, errors = verify_source(staged, extracted, raw)
@@ -555,8 +586,9 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
         report["limitations"].append(LIMIT_WITHHELD.format(count=len(withheld), ids=", ".join(w["id"] for w in withheld)))
     if source_text is None:
         report["limitations"].append(LIMIT_SOURCE_UNVERIFIED)
-    report["limitations"] = list(dict.fromkeys(report["limitations"]))
+    limitations = mask_limitations(_merge_limitations(report["limitations"]), names)
     report = mask_tree(report, names)
+    report["limitations"] = limitations  # 한계는 초안에서 온 것만 가린다(mask_limitations)
     errors = validate(report)
     return (report, []) if not errors else (None, errors)
 
