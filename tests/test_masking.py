@@ -8,6 +8,8 @@
 - MaskedPositionTests(#61-3): 합성 입력에 넣은 식별자의 원래 위치와 실제로 가린 위치를 비교한다. 남는 조합은 알려진 한계로
   고정한다(tests/fixtures/masking-positions/expected.json).
 - NoLessMaskingTests: main(PR #59 병합)의 가림 구간이 모두 남는다(무작위 입력).
+- QueryMaskTests(PR #62 검증 1회차의 1번): 기록용 검색어의 가림(mask_query)은 main과 같다.
+- PlaceholderLetterTests(같은 검증의 2번): 이름 치환이 가림이 넣은 통일 표기의 글자를 바꾸지 않는다.
 
 입력은 모두 지어낸 값이다(번호는 010-1234-5678 꼴, 주소는 example.invalid).
 """
@@ -37,16 +39,23 @@ from extract_content import content_text, draft_skeleton, extract_bytes  # noqa:
 from narak_subtitle import marked_spans, mask_marked, parse_subtitle  # noqa: E402
 from narak_text import (  # noqa: E402
     _HEAD_PATTERNS,
+    QUERY_REDACTED,
     _SURNAMES,
     CONTENT_PATTERNS,
     PLACEHOLDERS,
     Span,
     known_names,
     mask_pii,
+    mask_query,
+    normalize_for_check,
+    pii_kinds_in_query,
     pii_spans,
+    quote_spans,
     settle,
     settled_spans,
 )
+from generate_report import render  # noqa: E402
+from search_support import check_queries  # noqa: E402
 from test_status import base_draft  # noqa: E402
 
 POSITIONS = ROOT / "tests" / "fixtures" / "masking-positions" / "expected.json"
@@ -89,7 +98,8 @@ def ref_mask(text: str, spans: list[Span], names: tuple[str, ...] = ()) -> str:
 def covered(text: str, spans: list[Span], names: tuple[str, ...], again: bool) -> tuple[str, set[int]]:
     """가린 글을 구간과 이름에서 다시 만들고, 가려진 원래 위치를 함께 돌려준다. 부르는 쪽이 실제 출력과 같은지 확인한다.
 
-    again이면 이름을 바꾼 글에서 settled_spans로 다시 찾은 구간도 가린다(ADR 0012의 가림). 아니면 main의 가림이다.
+    again이면 지금의 가림(ADR 0012)이다: 이름은 원문 조각에서만 바꾸고(가림이 넣은 통일 표기의 글자는 그대로), 이름을 바꾼
+    글에서 settled_spans로 다시 찾은 구간도 가린다. 아니면 main의 가림이다(이름을 통일 표기 안에서도 바꾼다).
     """
     pieces, pos = [], 0
     for s in spans:
@@ -100,7 +110,7 @@ def covered(text: str, spans: list[Span], names: tuple[str, ...], again: bool) -
         nxt = []
         for piece, origin in pieces:
             if not isinstance(origin, int):
-                nxt.append((piece.replace(name, PLACEHOLDERS["kr_name"]), origin))
+                nxt.append((piece if again else piece.replace(name, PLACEHOLDERS["kr_name"]), origin))
                 continue
             for k, part in enumerate(piece.split(name)):
                 if k:
@@ -315,6 +325,21 @@ class SettleTests(unittest.TestCase):
                 expected = marked_spans(text, cuts)
             self.assertEqual(marked_spans(text, cuts), expected, (text, cuts))
 
+    def test_empty_and_bounded_settle_match_reference(self):
+        # 함수 단위: 초기 구간이 빈 호출과 start·end를 준 호출(PR #62 검증 1회차의 4번). 첫 줄은 첫 이메일 후보 안에서
+        # 시작해 그 밖에서 끝나는 후보를 꼬리의 첫 자리 뒤에서 다시 찾아야 하는 입력이다.
+        text = "010 1234 5678@example.invalida@example.invalid"
+        self.assertEqual(settle(text, []), [Span(0, 13, "kr_phone"), Span(14, 46, "email")])
+        self.assertEqual(settle(text, []), ref_settle(text, []))
+        rng = random.Random(1215)
+        lines = [t for t, _ in random_lines(1215, 1500)] + [text, "+82 10 1234 5678" * 6, "김별씨" + LONG_EMAIL * 2]
+        for line in lines:
+            self.assertEqual(settle(line, []), ref_settle(line, []), line)
+            for _ in range(3):
+                a = rng.randint(0, len(line))
+                b = rng.randint(a, len(line))
+                self.assertEqual(settle(line, [], a, b), ref_settle(line, [], a, b), (line, a, b))
+
     def test_chain_finishes_without_rescanning_the_rest(self):
         for n in (1000, 5000):
             with self.subTest(n=n):
@@ -419,6 +444,131 @@ class NameReplacementTests(unittest.TestCase):
                     report = judge(text, name, masked_line(text, name))
                     self.assertEqual([w["id"] for w in report["withheld_findings"]], ["F001"])
                     self.assertEqual(report["status"], "review_required")
+
+
+# ------------------------------------------------------------ 검증 1회차 ---
+
+def main_mask_query(query: str, names: tuple[str, ...]) -> str:
+    """main 9586380의 mask_query: 한 번의 구간 가림(pii_spans)과 이름 치환 뒤에 개인정보가 남으면 통째로 가린다."""
+    masked = ref_mask(query, pii_spans(query), names)
+    return QUERY_REDACTED if pii_kinds_in_query(normalize_for_check(masked), names) else masked
+
+
+class QueryMaskTests(unittest.TestCase):
+    """기록용 검색어(check-queries의 problems[].query, 계산 JSON의 freshness.queries)는 main처럼 가린다.
+
+    출력 본문처럼 다시 찾기로 일부만 가리면, main이 통째로 가리던 검색어에서 같은 검색어의 다른 자리에 있는 이름이나 번호가
+    드러난다(PR #62 검증 1회차의 1번).
+    """
+
+    SOURCE = "김별씨 연락 010-1234-5678"
+    QUERIES = ["김별김봄씨 김봄", "010 1234 5678a@example.invalid 010 1234 5678010 1234 5678",
+               "010 1234 5678a@example.invalida@example.invalid"]
+
+    def test_review_queries_are_redacted(self):
+        names = known_names(self.SOURCE)
+        self.assertEqual([mask_query(q, names) for q in self.QUERIES], [QUERY_REDACTED] * 3)
+        self.assertEqual([p["query"] for p in check_queries(self.QUERIES, self.SOURCE)], [QUERY_REDACTED] * 3)
+        with tempfile.TemporaryDirectory() as d:
+            content = Path(d) / "z.md"
+            content.write_text(self.SOURCE + "\n", encoding="utf-8")
+            res = subprocess.run([sys.executable, str(SKILL_DIR / "scripts" / "search_support.py"), "check-queries",
+                                  "--content", str(content), "--", *self.QUERIES], capture_output=True, text=True,
+                                 encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual([p["query"] for p in json.loads(res.stdout)["problems"]], [QUERY_REDACTED] * 3)
+        raw = (self.SOURCE + "\n").encode("utf-8")
+        ex = extract_bytes(raw, "z.md")
+        draft = base_draft()
+        draft["input"] = {"path": "z.md", "line_count": ex["line_count"], "sha256": ex["sha256"]}
+        draft["freshness"]["queries"] = ["동네 빵집 예약 안내", *self.QUERIES]
+        report, errors = run(draft, ex, raw)
+        self.assertEqual(errors, [])
+        self.assertEqual(report["freshness"]["queries"], ["동네 빵집 예약 안내", *[QUERY_REDACTED] * 3])
+        shown = json.dumps(report, ensure_ascii=False) + render(report)
+        for raw_value in ("김봄", "1234", "example.invalid"):
+            self.assertNotIn(raw_value, shown)
+
+    def test_same_as_main_on_combined_queries(self):
+        # 이름, 번호 여러 표기, 이메일, 일반어를 셋씩 순서 있게 고르고 구분 없이 또는 공백으로 이었다(14 × 14 × 14 × 2).
+        source = "김별씨 연락 010-1234-5678 이메일씨 전화님"
+        names = known_names(source)
+        self.assertEqual(set(names), {"김별", "이메일", "전화"})
+        tokens = ["김별", "김별씨", "김봄씨", "이메일씨", "전화", "010-1234-5678", "010 1234 5678", "01012345678",
+                  "+82 10 1234 5678", "991332-1234567", "a@example.invalid", LONG_EMAIL, "동네 빵집", "예약"]
+        queries = [sep.join(c) for c in itertools.product(tokens, repeat=3) for sep in ("", " ")]
+        self.assertEqual(len(queries), 5488)
+        diff = [q for q in queries if mask_query(q, names) != main_mask_query(q, names)]
+        self.assertEqual(diff, [])
+
+
+class PlaceholderLetterTests(unittest.TestCase):
+    """이름 치환은 원문 조각에서만 한다: 가림이 넣은 통일 표기([이메일] 등)의 글자는 이름과 겹쳐도 바뀌지 않는다.
+
+    PR #62 검증 1회차의 2번. 원문에 사용자가 직접 쓴 통일 표기의 글자는 원문 조각이라 이전처럼 바뀐다
+    (NameReplacementTests.test_known_quote_limits_unchanged).
+    """
+
+    REPRO = {
+        # 원문: (추출본, 보고서에 보이는 인용)
+        "이메일씨 010 1234 5678a@example.invalid": ("[이름]씨 [전화번호][이메일]", "[이름]씨 [전화번호][[이름]]"),
+        "이메님 010 1234 5678a@example.invalid": ("[이름]님 [전화번호][이메일]", "[이름]님 [전화번호][[이름]일]"),
+    }
+
+    def test_quote_of_extract_holds(self):
+        # 추출본 줄을 그대로 인용한 critical 지적이 남는다(095eb83은 세 형식 모두, main은 SRT·VTT에서 빠졌다).
+        # 보고서에 보이는 인용은 보고서의 모든 글을 다시 가리는 mask_tree(mask_pii)가 인용 글의 `[이메일]`을 글자로 보고
+        # 이름을 바꾼 것이다. main의 텍스트 입력도 같은 인용이 같게 보인다. 이 변경 밖이라 지금 동작을 고정한다.
+        for body, (shown, displayed) in self.REPRO.items():
+            for name, text in (("a.md", body), ("a.srt", srt(body)), ("a.vtt", vtt(body))):
+                with self.subTest(body=body, name=name):
+                    self.assertEqual(masked_line(text, name), shown)
+                    report = judge(text, name, shown)
+                    self.assertEqual((report["withheld_findings"], report["status"]), ([], "hold_recommended"))
+                    self.assertEqual(report["findings"][0]["excerpt"], displayed)
+                    out = json.dumps(report, ensure_ascii=False) + render(report)
+                    for raw_value in ("example.invalid", "1234", body.split(" ")[0]):
+                        self.assertNotIn(raw_value, out)
+
+    def test_names_sharing_placeholder_letters(self):
+        # 이름이 통일 표기의 글자와 겹치는 경우. 마지막 자리는 호칭 없이 되풀이된 이름(이름 치환으로 가린다).
+        values = "010-1234-5678 a@example.invalid 991332-1234567"
+        masked_values = "[전화번호] [이메일] [주민등록번호]"
+        for person in ("전화번호", "주민등록번호"):  # 이름 후보가 아니다(성씨 + 1~2글자가 아님): main과 같다
+            text = f"{person}씨 {values} 김별님 다시 {person}"
+            names = known_names(text)
+            self.assertEqual(names, ("김별",))
+            self.assertEqual(mask_pii(text, names), ref_mask(text, pii_spans(text), names))
+        for person in ("이메일", "이메", "전화", "주민", "주민등", "이름"):
+            text = f"{person}씨 {values} 김별님 다시 {person}"
+            names = known_names(text)
+            self.assertIn(person, names)
+            with self.subTest(person):
+                after = f"[이름]씨 {masked_values} [이름]님 다시 [이름]"
+                self.assertEqual(mask_pii(text, names), after)
+                self.assertEqual(mask_marked(text, marked_spans(text), names), after)
+                self.assertNotEqual(ref_mask(text, pii_spans(text), names), after)  # main은 통일 표기 안도 바꾼다
+                for name, source in (("a.md", text), ("a.srt", srt(text)), ("a.vtt", vtt(text))):
+                    ex = extract_bytes(source.encode("utf-8"), name)
+                    self.assertEqual(masked_line(source, name), after, name)
+                    self.assertEqual(left_after_masking(ex), [], name)
+
+    def test_placeholder_written_in_source_is_a_source_piece(self):
+        # 원문의 `[이메일]`은 원문 조각이라 main처럼 그 안의 이름도 바꾼다. 가림이 넣은 [이메일]은 그대로다.
+        text = "표기 [이메일] 이메일씨 a@example.invalid"
+        names = known_names(text)
+        self.assertEqual(mask_pii(text, names), "표기 [[이름]] [이름]씨 [이메일]")
+        self.assertEqual(ref_mask(text, pii_spans(text), names), "표기 [[이름]] [이름]씨 [[이름]]")  # main
+
+    def test_located_spans_match_output(self):
+        # 이름 치환 뒤 새로 찾은 구간의 원문 위치(quote_spans)가 가린 출력과 맞는다: 그 구간을 처음부터 주고 가리면(이름은
+        # 원문 조각에서만 바꾼다) 출력과 같고, 더 찾을 것이 없다.
+        for text in ("김별씨 김별김봄씨", "예약자 김가상 씨김별 그리고 김별님", "이메일씨 이메일김봄씨 a@example.invalid",
+                     "김별씨 " + "김별김봄씨 " * 50):
+            names = known_names(text)
+            spans = quote_spans(text, names)
+            with self.subTest(text[:30]):
+                self.assertEqual(narak_text.finish_mask(text, spans, names, locate=True), (mask_pii(text, names), []))
 
 
 # ------------------------------------------------------------ #61-3 ---
