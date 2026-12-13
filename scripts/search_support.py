@@ -8,6 +8,19 @@
                    통과한 문자열을 그대로 보낸다. 바꾸면(날짜 추가 포함) 다시 검사한다.
     normalize      호스트 검색으로 찾은 출처 목록을 evidence 형식으로 정리하고 경고를 붙인다.
 
+종료 코드(ADR 0006). 보장하는 범위는 check-queries 전체와 세 하위 명령의 파일 읽기다.
+    0  성공. check-queries는 표준 출력이 {"ok": true, "problems": []}인 JSON이다(-h는 도움말과 0).
+    1  check-queries의 검색어 거절. 표준 출력이 "ok": false와 problems(순번·사유)를 가진 JSON이다.
+       1을 거절로 읽는 것은 하위 명령이 check-queries이고 표준 출력이 이 JSON일 때뿐이다.
+    2  실행 오류. 표준 출력은 비어 있다. 표준 오류의 첫머리로 종류를 가린다.
+       - "오류: 파일을 읽을 수 없다: "로 시작하는 한 줄: 파일이 없거나, 폴더이거나, 권한이 없거나,
+         UTF-8이 아니다. 세 하위 명령의 입력 파일(--content, --draft, 출처 JSON)에 같다.
+       - "usage:"로 시작: 인자가 잘못됐다(argparse).
+       - 그 밖의 "오류: "로 시작하는 한 줄: 입력값이나 내용이 잘못됐다(--publish-at 형식, JSON 형식, 날짜 등).
+    "오류: " 줄에 넣는 경로와 사유의 줄바꿈 문자는 \\n처럼 이스케이프해 한 줄로 유지한다.
+    아직 보장하지 않는 것: windows·normalize에서 초안의 키가 없거나 출처 JSON이 배열이 아닐 때,
+    normalize -o에 쓸 수 없을 때는 트레이스백과 함께 1로 끝날 수 있다(이슈 #28).
+
 사용:
     python scripts/search_support.py windows --draft work/draft.json
     python scripts/search_support.py check-queries --content post.md "화재 참사" "연말 파티 논란"
@@ -17,6 +30,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -24,7 +38,6 @@ from pathlib import Path
 from narak_lib import (
     dump_json,
     iso,
-    load_json,
     local_date,
     market_tz,
     norm_market,
@@ -59,9 +72,42 @@ def check_queries(queries: list[str], content: str) -> list[dict]:
     """문제가 있는 검색어 목록({index, query, reasons})을 돌려준다. 빈 목록이면 모두 통과.
 
     규칙은 narak_text.query_problems다. 출력의 query는 개인정보를 가린 값이다(원래 값은 사용자가 이미 안다).
+    UTF-8로 적을 수 없는 문자(짝 없는 surrogate)는 \\udc80처럼 적어, 거절이 출력 오류(2)로 바뀌지 않게 한다.
     """
     names = known_names(content)
-    return [{**p, "query": mask_query(p["query"], names)} for p in query_problems(queries, content)]
+    return [
+        {**p, "query": mask_query(p["query"], names).encode("utf-8", "backslashreplace").decode("utf-8")}
+        for p in query_problems(queries, content)
+    ]
+
+
+# str.splitlines()가 줄을 나누는 문자. 오류 메시지를 한 줄로 유지하려고 이스케이프한다.
+_LINE_BREAKS = {c: c.encode("unicode_escape").decode("ascii")
+                for c in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"}
+
+
+def one_line(text: str) -> str:
+    return text.translate(str.maketrans(_LINE_BREAKS))
+
+
+class FileReadError(Exception):
+    def __init__(self, path: str, reason: str):
+        super().__init__(f"파일을 읽을 수 없다: {path} ({reason})")
+
+
+def read_text_file(path: str) -> str:
+    """UTF-8 텍스트 파일을 읽는다. 읽을 수 없으면 FileReadError(한 줄 사유)를 낸다."""
+    try:
+        return Path(path).read_text(encoding="utf-8-sig")
+    except OSError as e:
+        raise FileReadError(path, e.strerror or type(e).__name__) from e
+    except UnicodeDecodeError as e:
+        raise FileReadError(path, "UTF-8 텍스트가 아니다") from e
+
+
+def read_json_file(path: str):
+    """JSON 파일을 읽는다. 파일을 읽을 수 없으면 FileReadError, 형식이 틀리면 ValueError를 낸다."""
+    return json.loads(read_text_file(path))
 
 
 def _latest_moment(published: date | datetime, publish_at: datetime, market: str) -> datetime:
@@ -141,7 +187,7 @@ def _normalize_one(src, publish_at: datetime, retrieved_default: str, market: st
 def resolve_target(args, now: datetime) -> tuple[datetime, str]:
     """(공개 시각, market). --draft가 있으면 초안의 정규화된 값을 쓴다."""
     if args.draft:
-        draft = load_json(args.draft)
+        draft = read_json_file(args.draft)
         market = norm_market(draft["market"])
         return parse_datetime(draft["timing"]["publish_at"], market=market), market
     market = norm_market(args.market)
@@ -151,7 +197,20 @@ def resolve_target(args, now: datetime) -> tuple[datetime, str]:
     return now.astimezone(tz), market
 
 
+def _utf8_stdio() -> None:
+    """표준 입출력을 UTF-8로 고정하고, 표준 오류는 짝 없는 surrogate 같은 문자를 \\udc80처럼 적는다.
+
+    utf8_stdio()는 표준 오류를 strict로 바꿔, 그런 문자가 든 경로·인자 오류가 트레이스백과 1로 끝났다.
+    """
+    utf8_stdio()
+    try:
+        sys.stderr.reconfigure(errors="backslashreplace")
+    except (AttributeError, ValueError):
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -173,7 +232,6 @@ def main(argv: list[str] | None = None) -> int:
     p_norm.add_argument("-o", "--output", default="-")
 
     args = parser.parse_args(argv)
-    utf8_stdio()
     now = now_utc()
 
     try:
@@ -182,19 +240,19 @@ def main(argv: list[str] | None = None) -> int:
             dump_json(windows(publish_at), None)
             return 0
         if args.cmd == "check-queries":
-            content = Path(args.content).read_text(encoding="utf-8-sig")
+            content = read_text_file(args.content)
             problems = check_queries(args.queries, content)
             dump_json({"ok": not problems, "problems": problems}, None)
             return 0 if not problems else 1
         if args.cmd == "normalize":
             publish_at, market = resolve_target(args, now)
-            result = normalize(load_json(args.sources), publish_at, iso(now), market=market)
+            result = normalize(read_json_file(args.sources), publish_at, iso(now), market=market)
             dump_json(result, args.output)
             for item in result["excluded"]:
                 print(f"제외: {item['url']} ({item['reason']})", file=sys.stderr)
             return 0
-    except ValueError as e:
-        print(f"오류: {e}", file=sys.stderr)
+    except (FileReadError, ValueError) as e:
+        print(f"오류: {one_line(str(e))}", file=sys.stderr)
         return 2
     return 2
 
