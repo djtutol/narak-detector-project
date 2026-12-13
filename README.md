@@ -44,7 +44,7 @@ git clone https://github.com/djtutol/narak-detector-project .agents/skills/narak
 
 자연어로도 부를 수 있다: "이 글 내일 저녁 7시에 올릴 건데 나락 감지 좀 해 줘: ./blog-post.md"
 
-결과는 현재 디렉터리의 `narak-reports/<파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
+결과는 현재 디렉터리의 `narak-reports/<확장자를 뺀 파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
 
 예시 보고서: [`examples/spend-10m.report.md`](examples/spend-10m.report.md) (명세 7장의 가상 사례)
 
