@@ -78,3 +78,7 @@ python -m unittest discover -s tests -v
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
 | `examples/` | 예시 입력, 초안, 보고서 |
 | `docs/` | 명세, 로드맵, ADR, 비즈니스 열린 질문, 브랜딩 |
+
+## 라이선스
+
+MIT 라이선스로 배포한다. 전문은 [`LICENSE`](LICENSE)에 있다.
