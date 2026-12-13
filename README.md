@@ -58,13 +58,13 @@ python scripts/calculate_status.py examples/spend-10m.draft.json --extract examp
 python scripts/generate_report.py work/report.json -o work/report.md
 ```
 
-`scripts/search_support.py`의 종료 코드는 0 성공, 1 검색어 거절, 2 실행 오류다([ADR 0006](docs/adr/0006-cli-exit-codes-and-summary.md)). 보장 범위는 `check-queries` 전체와 세 하위 명령의 입력 파일 읽기다. 1을 거절로 읽는 것은 하위 명령이 `check-queries`이고 표준 출력이 `ok: false`와 `problems`를 가진 JSON일 때뿐이다. 2이면 표준 출력은 비어 있고 표준 오류의 첫머리로 종류를 가린다: `오류: 파일을 읽을 수 없다: `로 시작하는 한 줄은 파일 없음·폴더·권한·UTF-8 아님, `usage:`는 인자 오류, 그 밖의 `오류: `로 시작하는 한 줄은 입력값이나 내용의 오류(`--publish-at` 형식, JSON 형식, 날짜 등)다. `windows`·`normalize`에서 초안의 키가 없거나 출처 JSON이 배열이 아니거나 `-o`에 쓸 수 없으면 아직 트레이스백과 1로 끝날 수 있다(이슈 #28).
+스크립트의 종료 코드는 네 스크립트(`extract_content.py`, `search_support.py`, `calculate_status.py`, `generate_report.py`)에 같다([ADR 0007](docs/adr/0007-cli-exit-codes-all-scripts.md)). 0은 성공이다. 1은 그 스크립트가 맡은 검사에서 걸린 경우뿐이다: `search_support.py check-queries`의 검색어 거절(표준 출력이 `ok: false`와 `problems`를 가진 JSON), `calculate_status.py`의 초안 검증 실패(표준 오류의 `draft: ` 줄), `generate_report.py`의 보고서 스키마 실패(`schema: ` 줄). `extract_content.py`와 `search_support.py`의 `windows`·`normalize`는 1로 끝나지 않는다. 2는 실행 오류이고 표준 출력에는 아무것도 쓰지 않는다(표준 출력에 쓰다가 파이프가 끊기면 이미 넘어간 바이트는 되돌릴 수 없다). 인자 오류는 `usage:`로 시작하는 사용법과 `error:` 줄로 여러 줄이다. 그 밖의 2는 표준 오류 전체가 `오류: `로 시작하는 한 줄이고, 첫머리로 종류를 가린다: `오류: 파일을 읽을 수 없다: `는 입력 파일 없음·폴더·권한·UTF-8 아님, `오류: 파일을 쓸 수 없다: `는 출력 경로(`-o`, `--draft-out`, 끊긴 파이프는 `-`)에 쓸 수 없음, 그 밖의 `오류: `는 입력값이나 내용의 오류(JSON 형식, `--publish-at` 형식, 초안에 필요한 키가 없음, 출처 JSON이 배열이 아님, `extract_content.py`의 두 출력이 둘 다 표준 출력이거나 같은 파일 등)다. `오류: ` 줄, `draft: `·`schema: ` 진단, 인자 오류의 `error:` 줄은 개인정보 후보(이메일, 전화번호, 주민등록번호, 호칭이 붙은 이름. 경로에 든 것 포함)를 통일 표기로 가린다. 그 밖의 입력값(잘못된 시각 문자열, 허용값 밖의 값 등)은 진단에 실릴 수 있다. JSON 형식 오류는 위치(행, 열)만 적는다. `calculate_status.py`가 원문(`--content`)을 읽지 못하는 것은 오류가 아니라 경고이고, 이 경고는 보고서를 쓴 뒤에만 나온다(ADR 0004).
 
 ## 데이터 흐름
 
 - 원문 전체는 스킬을 실행하는 호스트 에이전트의 LLM 제공자(예: Anthropic, OpenAI)에게 전달된다. 엠바고 콘텐츠라면 해당 제공자의 데이터 처리 조건을 먼저 확인한다.
 - 검색 엔진에는 원문이 아닌 주제어만 전달된다(`search_support.py check-queries`로 확인).
-- 스크립트는 로컬에서만 실행되고 네트워크에 접속하지 않는다. 결과는 표준 출력이나 `-o`·`--draft-out`으로 받은 경로에만 쓴다. 스킬로 실행할 때는 에이전트가 `narak-reports/` 아래 경로를 지정한다.
+- 스크립트는 로컬에서만 실행되고 네트워크에 접속하지 않는다. JSON과 Markdown 산출물은 표준 출력이나 `-o`·`--draft-out`으로 받은 경로에만 쓴다. 오류·경고와, `generate_report.py`가 Markdown을 표준 출력으로 낼 때의 결과 요약은 표준 오류로 나온다(ADR 0006). 스킬로 실행할 때는 에이전트가 `narak-reports/` 아래 경로를 지정한다.
 
 ## 테스트
 

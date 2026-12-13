@@ -3,7 +3,14 @@
 사용:
     python scripts/generate_report.py report.json -o report.md
 
-입력은 calculate_status.py의 출력이다. 스키마를 통과하지 못하면 종료 코드 1을 낸다.
+입력은 calculate_status.py의 출력이다.
+
+종료 코드(ADR 0007, narak_cli):
+    0  Markdown과 결과 요약을 썼다.
+    1  보고서가 스키마를 통과하지 못했다. 표준 오류에 "schema: "로 시작하는 줄로 이유를 쓴다.
+    2  실행 오류. 인자 오류는 "usage:"로 시작하는 여러 줄이다. 보고서 파일을 읽을 수 없음("오류: 파일을 읽을 수
+       없다: "), JSON 형식이 아님, Markdown을 쓸 수 없음(-o 파일, 또는 끊긴 파이프. "오류: 파일을 쓸 수 없다: ")은
+       표준 오류 전체가 "오류: "로 시작하는 한 줄이다. 이때 요약은 내지 않는다.
 
 성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 재검사, 면책 문구)을 표준 출력에 낸다.
 Markdown을 표준 출력으로 내면(-o 생략 또는 -o -) 요약은 표준 오류로 낸다(ADR 0006).
@@ -12,13 +19,12 @@ Markdown을 표준 출력으로 내면(-o 생략 또는 -o -) 요약은 표준 �
 
 from __future__ import annotations
 
-import argparse
 import re
 import sys
-from pathlib import Path
 from string import Template
 
-from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, load_json, utf8_stdio, validate
+from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, ArgumentParser, error_line, read_json_file, run_guarded, write_output
+from narak_lib import DIMENSION_LABELS, LEVEL_LABELS, ROOT, utf8_stdio, validate
 from narak_text import URL_MASK
 
 TEMPLATE_PATH = ROOT / "templates" / "report.md"
@@ -240,41 +246,30 @@ def render(report: dict) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def _utf8_stdio() -> None:
-    """표준 입출력을 UTF-8로 고정하고, 표준 오류는 짝 없는 surrogate 같은 문자를 \\udc80처럼 적는다.
-
-    utf8_stdio()는 표준 오류를 strict로 바꿔, 그런 문자가 든 경로·인자 오류가 트레이스백과 1로 끝났다.
-    """
-    utf8_stdio()
-    try:
-        sys.stderr.reconfigure(errors="backslashreplace")
-    except (AttributeError, ValueError):
-        pass
-
-
 def main(argv: list[str] | None = None) -> int:
-    _utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
+    parser = ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("report", help="보고서 JSON 경로")
     parser.add_argument("-o", "--output", default="-", help="Markdown 경로(기본: 표준 출력)")
     args = parser.parse_args(argv)
+    return run_guarded(lambda: _run(args))
 
-    report = load_json(args.report)
+
+def _run(args) -> int:
+    report = read_json_file(args.report)
     errors = validate(report)
     if errors:
         for e in errors:
-            print(f"schema: {e}", file=sys.stderr)
-        return 1
+            print(f"schema: {error_line(e)}", file=sys.stderr)
+        return EXIT_CHECK_FAILED
     data = render(report).encode("utf-8")
     if args.output == "-":
-        sys.stdout.buffer.write(data)
-        sys.stdout.flush()
+        write_output("-", data)  # 파이프가 끊기면 요약 없이 쓰기 오류로 끝난다
         print(summary(report), end="", file=sys.stderr)
     else:
-        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.output).write_bytes(data)
+        write_output(args.output, data)  # 쓰지 못하면 요약 없이 한 줄 오류로 끝난다
         print(summary(report), end="")
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":

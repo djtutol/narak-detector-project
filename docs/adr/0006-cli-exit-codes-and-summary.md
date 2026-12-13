@@ -21,7 +21,7 @@
   - 그 밖의 `오류: `: 입력값이나 내용의 오류.
 - 파일 오류와 인자 오류는 둘 다 "명령을 고친다"로 대응이 같다. argparse는 이미 인자 오류에 2를 쓴다. 종료 코드 3을 더하면 이슈의 완료 기준("없는 파일은 2")과도 어긋난다.
 - `오류: ` 줄은 한 줄이다. 경로와 사유에 든 줄바꿈 문자(`str.splitlines()`가 나누는 문자)는 `\n`처럼 이스케이프한다. 표준 입출력은 인자를 읽기 전에 UTF-8로 고정한다. 표준 오류는 짝 없는 surrogate 같은 문자를 `\udc80`처럼 적어 트레이스백을 막는다.
-- **보장 범위**: `check-queries` 전체와 세 하위 명령(`windows`, `check-queries`, `normalize`)의 입력 파일 읽기다. 1을 거절로 읽는 것은 하위 명령이 `check-queries`이고 표준 출력이 `ok: false`와 `problems`를 가진 JSON일 때뿐이다. `windows`·`normalize`의 초안 구조 오류, 배열이 아닌 출처 JSON, `-o` 쓰기 실패는 아직 트레이스백과 1로 끝날 수 있다. 다른 스크립트(`calculate_status.py`, `generate_report.py`, `extract_content.py`)의 종료 코드도 이 계약을 따르지 않는다. 둘 다 이슈 #28에서 다룬다.
+- **보장 범위**: `check-queries` 전체와 세 하위 명령(`windows`, `check-queries`, `normalize`)의 입력 파일 읽기다. 1을 거절로 읽는 것은 하위 명령이 `check-queries`이고 표준 출력이 `ok: false`와 `problems`를 가진 JSON일 때뿐이다. `windows`·`normalize`의 초안 구조 오류, 배열이 아닌 출처 JSON, `-o` 쓰기 실패는 아직 트레이스백과 1로 끝날 수 있다. 다른 스크립트(`calculate_status.py`, `generate_report.py`, `extract_content.py`)의 종료 코드도 이 계약을 따르지 않는다. 둘 다 이슈 #28에서 다룬다. (ADR 0007이 이 규칙을 네 스크립트 전체로 넓혔다.)
 
 ### 2. `generate_report.py` 결과 요약
 
