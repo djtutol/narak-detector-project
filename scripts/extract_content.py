@@ -11,15 +11,16 @@
 --draft-out을 주면 calculate_status.py가 읽는 초안 뼈대를 함께 쓴다.
 
 종료 코드(ADR 0007, narak_cli): 0 성공, 2 실행 오류. 이 스크립트는 1을 쓰지 않는다.
-2이면 표준 출력은 비어 있다. 표준 오류는 "usage:"(인자) 또는 "오류: "로 시작하는 한 줄이다:
+2이면 표준 출력은 비어 있다. 표준 오류는 "usage:"로 시작하는 여러 줄(인자 오류)이거나 "오류: "로 시작하는 한 줄이다:
 "오류: 파일을 읽을 수 없다: "(입력 파일이 없음, 폴더, 권한 없음, UTF-8 아님), "오류: 파일을 쓸 수 없다: "
-(-o, --draft-out), 그 밖의 "오류: "(지원하지 않는 형식, --publish-at 형식). 파일 출력을 모두 쓴 뒤에
-표준 출력을 쓴다. 이미 있는 폴더를 출력 경로로 주면 아무것도 쓰기 전에 끝난다.
+(-o, --draft-out), 그 밖의 "오류: "(지원하지 않는 형식, --publish-at 형식, 두 출력이 같은 곳).
+-o와 --draft-out 중 표준 출력(-)은 하나만 되고, 두 출력이 같은 파일이면 거절한다. 파일 출력을 모두 쓴 뒤에
+표준 출력을 쓴다. 이미 있는 폴더를 출력 경로로 주면 아무것도 쓰기 전에 끝난다. 폴더 확인 뒤 쓰기에서 실패하면
+(읽기 전용 파일 등) 먼저 쓴 파일은 남을 수 있지만 표준 출력은 비어 있다.
 """
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import re
 import sys
@@ -28,12 +29,14 @@ from pathlib import Path
 
 from narak_cli import (
     EXIT_OK,
+    ArgumentParser,
     CliError,
     check_output_path,
     decode_utf8,
+    json_bytes,
     read_bytes_file,
     run_guarded,
-    write_json,
+    write_outputs,
 )
 from narak_lib import (
     DIMENSION_LABELS,
@@ -176,7 +179,7 @@ def draft_skeleton(extracted: dict, meta: dict) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("input", help="텍스트 또는 Markdown 파일")
     parser.add_argument("--publish-at", help="공개 예정 시각(ISO-8601). 없으면 분석 시점으로 가정")
     parser.add_argument("--market", default="KR", help="대상 지역(기본 KR). KR이 아니면 --publish-at에 시간대를 넣는다")
@@ -216,9 +219,10 @@ def _run(args) -> int:
         "audience": args.audience,
     }
     extracted["meta"] = meta
+    outputs = [("-o", args.output, json_bytes(extracted))]
     if args.draft_out:
-        write_json(draft_skeleton(extracted, meta), args.draft_out)
-    write_json(extracted, args.output)
+        outputs.append(("--draft-out", args.draft_out, json_bytes(draft_skeleton(extracted, meta))))
+    write_outputs(outputs)  # 파일을 모두 쓴 뒤에 표준 출력을 쓴다
     return EXIT_OK
 
 

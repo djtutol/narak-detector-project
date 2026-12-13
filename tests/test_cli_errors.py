@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -183,6 +184,18 @@ class CalculateStatusErrorTests(CliCase):
         self.assert_check_failed(self.calc(self.write("null.json", "null")), "draft: ")
         self.assert_check_failed(self.calc(str(DRAFT), self.write("list.json", "[]")), "draft: ")
 
+    def test_content_warning_does_not_precede_errors(self):
+        # 검증 1회차 발견 2: 원문 경고가 오류 줄보다 먼저 나와 "표준 오류 첫머리" 보장과 어긋났다.
+        missing = str(self.tmp / "none.md")
+        res = run("scripts/calculate_status.py", str(DRAFT), "--extract", str(EXTRACT), "--content", missing,
+                  "-o", str(self.tmp))
+        self.assert_error(res, WRITE_ERROR)  # 표준 오류는 이 한 줄뿐이다
+        invalid = self.draft(market=None)
+        res = run("scripts/calculate_status.py", self.write("invalid.json", data=invalid), "--extract", str(EXTRACT),
+                  "--content", missing)
+        self.assert_check_failed(res, "draft: ")  # 모든 줄이 draft: 로 시작한다
+        self.assertNotIn("경고:", res.stderr)
+
     def test_unreadable_content_still_warns_and_continues(self):
         # ADR 0004: 원문(--content)을 열 수 없는 것은 오류가 아니다.
         res = run("scripts/calculate_status.py", str(DRAFT), "--extract", str(EXTRACT),
@@ -264,6 +277,92 @@ class ExtractContentErrorTests(CliCase):
                 self.assertFalse((self.tmp / "x.json").exists())  # 아무것도 쓰기 전에 끝난다
 
 
+class ExtractOutputOrderTests(CliCase):
+    """검증 1회차 발견 1: 한 출력이 표준 출력이고 다른 출력을 쓰지 못하면 표준 출력은 비어 있어야 한다."""
+
+    def unwritable_targets(self) -> dict[str, str]:
+        ro = Path(self.write("ro.json", "{}"))
+        os.chmod(ro, stat.S_IREAD)
+        self.addCleanup(os.chmod, ro, stat.S_IREAD | stat.S_IWRITE)
+        targets = {"상위가 파일": str(Path(self.write("afile.txt", "x")) / "out.json")}
+        try:
+            with open(ro, "ab"):
+                pass
+        except PermissionError:
+            targets["읽기 전용 파일"] = str(ro)
+        # root처럼 읽기 전용 파일에도 쓸 수 있는 환경에서는 그 경우를 뺀다
+        return targets
+
+    def test_failed_file_output_leaves_stdout_empty(self):
+        targets = self.unwritable_targets()
+        for label, target in targets.items():
+            for args in (("--draft-out", "-", "-o", target), ("-o", "-", "--draft-out", target)):
+                with self.subTest(target=label, args=args[:2]):
+                    res = run("scripts/extract_content.py", str(CONTENT), *args)
+                    self.assert_error(res, WRITE_ERROR + target)  # 표준 출력 0 B 포함
+
+    def test_stdout_written_after_file(self):
+        out = self.tmp / "extract.json"
+        res = run("scripts/extract_content.py", str(CONTENT), "-o", str(out), "--draft-out", "-")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["schema_version"], json.loads(DRAFT.read_text(encoding="utf-8"))["schema_version"])
+        self.assertIn("lines", json.loads(out.read_text(encoding="utf-8")))
+
+    def test_both_outputs_to_stdout_or_same_file_rejected(self):
+        res = run("scripts/extract_content.py", str(CONTENT), "--draft-out", "-")
+        self.assert_error(res, "오류: -o와 --draft-out을 둘 다 표준 출력(-)으로 쓸 수 없다")
+        same = str(self.tmp / "same.json")
+        res = run("scripts/extract_content.py", str(CONTENT), "-o", same, "--draft-out", same)
+        self.assert_error(res, "오류: -o와 --draft-out이 같은 파일이다: ")
+        self.assertFalse(Path(same).exists())
+
+
+class BrokenPipeTests(unittest.TestCase):
+    """검증 1회차 발견 4: 표준 출력의 읽는 쪽이 닫혀 있으면 쓰기 오류(2)로 끝난다. 처리하지 못한 오류가 아니다."""
+
+    # 읽는 쪽을 닫은 파이프를 fd 1에 연결한 뒤 스크립트를 실행한다(경쟁 없이 쓰기가 늘 실패한다).
+    RUNNER = (
+        "import os, runpy, sys\n"
+        "r, w = os.pipe(); os.close(r); os.dup2(w, 1)\n"
+        "sys.argv = sys.argv[1:]\n"
+        "sys.path.insert(0, os.path.dirname(sys.argv[0]))\n"
+        "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+    )
+    CALLS = {
+        "extract_content": ("scripts/extract_content.py", str(CONTENT)),
+        "search_support windows": ("scripts/search_support.py", "windows", "--draft", str(DRAFT)),
+        "calculate_status": ("scripts/calculate_status.py", str(DRAFT), "--extract", str(EXTRACT), "--content", str(CONTENT)),
+        "generate_report": ("scripts/generate_report.py", str(REPORT)),
+    }
+
+    def test_closed_stdout_is_write_error(self):
+        for name, call in self.CALLS.items():
+            with self.subTest(script=name):
+                res = subprocess.run([sys.executable, "-c", self.RUNNER, *call], cwd=ROOT, capture_output=True,
+                                     env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                err = res.stderr.decode("utf-8")
+                self.assertEqual(res.returncode, 2, err)
+                self.assertEqual(len(err.splitlines()), 1, err)  # 종료할 때 다시 비우다 나는 오류도 없다
+                self.assertTrue(err.startswith(WRITE_ERROR + "- ("), err)
+
+
+class ArgumentErrorMaskingTests(unittest.TestCase):
+    """검증 1회차 발견 3: argparse의 error 줄도 개인정보 후보를 가린다."""
+
+    def test_bad_argument_value_is_masked(self):
+        for name, call in ArgumentErrorEncodingTests.CALLS.items():
+            with self.subTest(script=name):
+                res = run(*call, "--오타=sample@example.invalid", "010-1234-5678")
+                self.assertEqual(res.returncode, 2)
+                self.assertEqual(res.stdout, "")
+                self.assertTrue(res.stderr.startswith("usage:"), res.stderr)
+                self.assertNotIn("sample@example.invalid", res.stderr)
+                self.assertNotIn("010-1234-5678", res.stderr)
+                last = res.stderr.splitlines()[-1]
+                self.assertIn(": error: ", last)
+                self.assertIn("[이메일]", last)
+
+
 class ArgumentErrorEncodingTests(unittest.TestCase):
     """한글이 든 인자 오류가 PYTHONUTF8·PYTHONIOENCODING 없이도 UTF-8로 나온다(utf8_stdio를 파싱 전에)."""
 
@@ -299,7 +398,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(code, 2)
         lines = err.getvalue().splitlines()
         self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith(f"오류: {UNHANDLED}: KeyError (test_cli_errors.py:"), lines[0])
+        self.assertRegex(lines[0], rf"^오류: {UNHANDLED}: KeyError \(test_cli_errors\.py:[0-9]+\)$")
         self.assertNotIn("010-1234-5678", lines[0])
         self.assertNotIn("김가윤", lines[0])
 
