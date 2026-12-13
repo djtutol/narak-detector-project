@@ -470,6 +470,50 @@ class ReportTests(unittest.TestCase):
                     kr, _ = run_status(base, extract_json, content)
                     self.assertEqual([x for x in report["limitations"] if x != LIMIT_MARKET_NOT_KR], kr["limitations"])
 
+    def test_market_changed_to_kr_drops_only_the_automatic_limitation(self):
+        # 이슈 #37: 비 KR로 계산한 보고서를 초안으로 다시 쓰며 market만 KR로 바꾸면(이전: 종료 코드 0이고 지역 한계가
+        # 남았다) 이 계산이 넣은 바로 그 문장만 빠진다. 사용자가 쓴 한계는 비슷한 문장이어도 남는다.
+        from calculate_status import LIMIT_MARKET_NOT_KR
+
+        base = load_json(SKILL_DIR / "examples" / "spend-10m.draft.json")
+        extract_json, content = load_json(SKILL_DIR / EXAMPLE_EXTRACT), (SKILL_DIR / EXAMPLE_CONTENT).read_bytes()
+        mine = ["해외 독자의 반응은 따로 보지 않았다.", LIMIT_MARKET_NOT_KR + " 번역본은 따로 검토한다."]
+        us, errors = run_status({**base, "market": "US", "limitations": [*base.get("limitations", []), *mine]},
+                                extract_json, content)
+        self.assertEqual(errors, [])
+        self.assertIn(LIMIT_MARKET_NOT_KR, us["limitations"])
+        again, errors = run_status(us, extract_json, content)  # 같은 지역으로 다시 계산하면 한계 목록이 그대로다
+        self.assertEqual(errors, [])
+        self.assertEqual(again["limitations"], us["limitations"])
+        kr, errors = run_status({**us, "market": "KR"}, extract_json, content)
+        self.assertEqual(errors, [])
+        self.assertNotIn(LIMIT_MARKET_NOT_KR, kr["limitations"])
+        self.assertEqual(kr["limitations"], [x for x in us["limitations"] if x != LIMIT_MARKET_NOT_KR])
+        for line in mine:
+            self.assertIn(line, kr["limitations"])
+        self.assertNotIn(f"- {LIMIT_MARKET_NOT_KR}\n", render(kr))
+
+    def test_blank_market_fails_like_extract_market(self):
+        # 이슈 #37: 초안의 market도 정규화한 뒤 길이를 검증한다. 공백만 있는 값(이전: 정규화 뒤 빈 값이 되어 KR이 아닌
+        # 지역으로 처리되고 종료 코드 0)은 extract_content.py --market으로 같은 값을 준 경우와 같이 검증에서 걸린다.
+        base = load_json(SKILL_DIR / "examples" / "spend-10m.draft.json")
+        extract_json, content = load_json(SKILL_DIR / EXAMPLE_EXTRACT), (SKILL_DIR / EXAMPLE_CONTENT).read_bytes()
+        with tempfile.TemporaryDirectory() as d:
+            draft_path = Path(d) / "draft.json"
+            res = run("scripts/extract_content.py", EXAMPLE_CONTENT, "-o", str(Path(d) / "x.json"),
+                      "--draft-out", str(draft_path), "--market", "  ")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            via_extract = load_json(draft_path)["market"]
+        self.assertEqual(via_extract, "")
+        expected = run_status({**base, "market": via_extract}, extract_json, content)
+        self.assertEqual(expected, (None, ["$.market: 길이가 2보다 짧다"]))
+        for market in ("  ", "   ", " x", "　　"):
+            with self.subTest(market=market):
+                self.assertEqual(run_status({**base, "market": market}, extract_json, content), expected)
+        report, errors = run_status({**base, "market": " Kr "}, extract_json, content)  # 보고서의 값은 초안 그대로다
+        self.assertEqual(errors, [])
+        self.assertEqual(report["market"], " Kr ")
+
     def test_insufficient_report_renders(self):
         res = run("scripts/calculate_status.py", "examples/no-search.draft.json", "--extract", EXAMPLE_EXTRACT, "--content", EXAMPLE_CONTENT)
         self.assertEqual(res.returncode, 0, res.stderr)
