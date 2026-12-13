@@ -14,6 +14,7 @@
 
 - **동작 변경**: `search_support.py`에서 입력 파일(`--content`, `--draft`, 출처 JSON)을 읽을 수 없으면 트레이스백과 종료 코드 1 대신 `오류: 파일을 읽을 수 없다: <경로> (<사유>)` 한 줄과 종료 코드 2로 끝난다. 종료 코드 1은 `check-queries`의 검색어 거절에만 쓴다. 2의 원인은 표준 오류 첫머리(`오류: 파일을 읽을 수 없다: `, `usage:`, 그 밖의 `오류: `)로 가린다. 한글이 든 인자 오류도 UTF-8로 나온다. 보장 범위는 `check-queries` 전체와 세 하위 명령의 입력 파일 읽기이고, 나머지 경로는 [#28]에서 다룬다. ([#22], [#26], ADR 0006)
 - **동작 변경**: `generate_report.py -o <파일>`이 표준 출력에 위 결과 요약을 낸다(이전에는 아무것도 내지 않았다). `-o`를 생략하거나 `-o -`이면 표준 출력은 이전과 같은 Markdown뿐이고 요약은 표준 오류로 나온다. ([#17], [#26])
+- README와 ROADMAP의 옛 내용을 고쳤다. 보고서 스키마 버전은 손으로 적지 않고 스키마 파일의 `schema_version`을 가리킨다. Codex 설치 위치는 2026-12-09 E2E에서 확인한 프로젝트의 `.agents/skills/narak-detector`로 고치고 실행 확인 사실을 적었다. ADR 목록은 `docs/adr/` 폴더 링크로 바꿨다. ROADMAP의 호출 확인과 E2E 상태도 그 기록에 맞췄다. ([#18])
 
 ### 삭제
 
@@ -68,6 +69,7 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
 [#17]: https://github.com/djtutol/narak-detector-project/issues/17
+[#18]: https://github.com/djtutol/narak-detector-project/issues/18
 [#22]: https://github.com/djtutol/narak-detector-project/issues/22
 [#24]: https://github.com/djtutol/narak-detector-project/issues/24
 [#26]: https://github.com/djtutol/narak-detector-project/pull/26

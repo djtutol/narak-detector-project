@@ -4,7 +4,7 @@
 
 - 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
 - 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
-- 명세에 없던 결정: [`docs/adr/0001-mvp-assumptions.md`](docs/adr/0001-mvp-assumptions.md), [`docs/adr/0002-critical-review-response.md`](docs/adr/0002-critical-review-response.md)
+- 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순, 파일마다 결정 하나)
 
 현재 범위는 MVP(M0+M1)의 텍스트 입력이다. 이미지·영상·음성은 M2에서 다룬다. 등급은 실제 논란 확률이 아니며, `no_material_risk_found`도 안전을 보증하지 않는다. 판정 기준은 검증 전 가설이다. 커뮤니티 실시간 여론은 일반 웹 검색으로 잘 잡히지 않는다.
 
@@ -25,7 +25,13 @@ git clone https://github.com/djtutol/narak-detector-project .claude/skills/narak
 
 ### Codex
 
-Codex도 같은 `SKILL.md` 형식(Agent Skills)을 읽는다. `~/.codex/skills/narak-detector`에 두면 된다. Codex에서의 실행은 아직 확인하지 않았다(ROADMAP 참고).
+Codex도 같은 `SKILL.md` 형식(Agent Skills)을 읽는다. 프로젝트의 `.agents/skills/narak-detector`에 둔다.
+
+```sh
+git clone https://github.com/djtutol/narak-detector-project .agents/skills/narak-detector
+```
+
+2026-12-09 E2E에서 codex-cli 0.172.0이 이 위치의 스킬을 자연어 요청으로 골라 입력 4개를 끝까지 실행했다. 비대화형 `codex exec`에는 `-c web_search="live"`를 줘 웹 검색을 켰다([기록](docs/eval/e2e-2026-12-09.md)). 개인 범위 설치 경로는 확인하지 않았다.
 
 ## 사용
 
@@ -73,7 +79,7 @@ python -m unittest discover -s tests -v
 | `SKILL.md` | 스킬 본문(단계와 완료 기준) |
 | `references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계 |
 | `scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
-| `schemas/report.schema.json` | 보고서 JSON 스키마(v0.2) |
+| `schemas/report.schema.json` | 보고서 JSON 스키마(현재 버전은 파일의 `schema_version`) |
 | `templates/report.md` | Markdown 보고서 틀 |
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
 | `examples/` | 예시 입력, 초안, 보고서 |
