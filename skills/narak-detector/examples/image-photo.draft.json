@@ -1,0 +1,201 @@
+{
+  "schema_version": "0.8",
+  "status": "insufficient_evidence",
+  "grade": null,
+  "max_severity": "none",
+  "confidence": "low",
+  "analyzed_at": "2026-12-10T15:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "instagram",
+  "audience": "동네 구독자",
+  "input": {
+    "path": "examples/image-photo.text.md",
+    "line_count": 5,
+    "sha256": "2df3a76ef1e77af9cd1a9bc81eaa6363e6665ae85ee9fe48773a85997ac5e10b",
+    "kind": "image",
+    "derived_from": {
+      "media_ids": [
+        "M001"
+      ],
+      "document_sha256": "2df3a76ef1e77af9cd1a9bc81eaa6363e6665ae85ee9fe48773a85997ac5e10b",
+      "tool": "호스트 에이전트",
+      "tool_version": null,
+      "model": null,
+      "model_version": null,
+      "created_at": "2026-12-10T15:10:00+09:00"
+    },
+    "media": [
+      {
+        "id": "M001",
+        "kind": "image",
+        "path": "image-photo.jpg",
+        "sha256": "85b7d2f75dac8d922f9351cda957eff36c0d7f72ba9dcfe9b0a0ae7672131015",
+        "width": 320,
+        "height": 240,
+        "format": "jpeg",
+        "size_bytes": 1994,
+        "metadata_kinds": [
+          "gps",
+          "device",
+          "datetime"
+        ]
+      }
+    ]
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T15:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "동네 빵집 소식",
+      "가게 앞 주차 논란"
+    ]
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "legal_ethical": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 사람 얼굴과 자동차 번호판이 보인다(F001, F002).",
+      "finding_ids": [
+        "F001",
+        "F002"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "사람 얼굴이 보인다",
+      "location": {
+        "kind": "image_region",
+        "image_id": "M001",
+        "region": {
+          "x": 48,
+          "y": 80,
+          "width": 48,
+          "height": 40
+        }
+      },
+      "category": "legal_ethical",
+      "severity": "critical",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 게시물의 주인공이 아닌 사람의 얼굴이 알아볼 수 있는 크기로 나온다. 동의 없이 올리면 초상권·개인정보 문제가 될 수 있다.",
+      "evidence": [],
+      "counterargument": "본인이거나 동의를 받은 사람이면 문제가 아니다.",
+      "suggested_edit": "얼굴 부분을 가리거나 잘라 낸 사본을 올린다.",
+      "edit_reason": "알아볼 수 있는 제3자의 얼굴을 빼다."
+    },
+    {
+      "id": "F002",
+      "excerpt": "자동차 번호판이 보인다",
+      "location": {
+        "kind": "image_region",
+        "image_id": "M001",
+        "region": {
+          "x": 208,
+          "y": 152,
+          "width": 64,
+          "height": 32
+        }
+      },
+      "category": "legal_ethical",
+      "severity": "high",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 가게 앞에 선 자동차의 번호판 자리가 보인다. 번호를 읽을 수 있으면 차 주인을 알아낼 수 있다.",
+      "evidence": [],
+      "counterargument": "번호를 읽을 수 없는 해상도면 문제가 작다.",
+      "suggested_edit": "번호판 부분을 가린 사본을 올린다.",
+      "edit_reason": "제3자의 차량을 알아볼 수 없게 한다."
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 가게 앞 풍경 사진으로 보인다."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 지나가는 사람의 얼굴을 허락 없이 찍었는지 물을 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 사진 속 사람과 차 주인이 원하지 않게 노출될 수 있다(F001, F002).",
+      "finding_ids": [
+        "F001",
+        "F002"
+      ]
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 확인할 사실 주장이 없다."
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 사진 한 장이라 잘라서 뜻이 바뀌는 부분은 없다."
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "personal_information"
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 사진 역할 그림과 메타데이터(기기 이름, 촬영 시각, 촬영 위치)는 지어낸 것이다(tools/make_image_examples.py로 만든 그림)."
+  ]
+}
