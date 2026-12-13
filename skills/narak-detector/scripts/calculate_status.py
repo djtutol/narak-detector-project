@@ -14,7 +14,8 @@
 출처(evidence) 하나에 문제가 있으면 그 출처만 finding의 excluded_evidence로 옮기고 계속한다.
 판정에 쓸 근거가 없는 finding은 withheld_findings로 옮기고 계속한다. 보고서와 표준 출력·오류에는 개인정보
 후보를 통일 표기([전화번호] 등)로 가려 쓴다. 이 계산이 스스로 넣는 한계 문장(ToolText)은 원문에서 온 글자가
-없어 가리지 않는다(이슈 #52).
+없어 가리지 않는다. 추출기가 초안에 넣은 지시 의심 한계도 원문을 검증한 실행에서 그 원문으로 다시 만든 문장과
+글자가 정확히 같을 때만 같게 다룬다(이슈 #52).
 
 종료 코드(ADR 0007, narak_cli):
     0  보고서를 썼다.
@@ -36,7 +37,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from extract_content import extract_bytes
+from extract_content import extract_bytes, injection_limitation
 from narak_lib import (
     CONFIDENCE_ORDER,
     CONTENT_PROPERTY_REASON,
@@ -75,6 +76,7 @@ class ToolText(str):
     """이 계산이 스스로 넣는 한계 문장. 출력 가림을 하지 않는다(이슈 #52).
 
     서식 자리에는 정수, 검증을 거친 finding ID(F000 형식), 고정된 조사 구간 이름, 심각도 이름만 들어간다.
+    추출기의 지시 의심 한계(줄 번호만 들어간다)는 mark_extractor_limitation이 검증한 원문에서 다시 만들어 표시한다.
     초안에서 온 한계는 str이라 가린다. 초안의 한계가 이 계산이 넣은 문장과 글자까지 같으면 한 줄로 합쳐지고
     (_merge_limitations) 도구의 문장으로 남는다.
     """
@@ -252,6 +254,17 @@ def verify_source(draft: dict, extracted: dict | None, raw: bytes | None) -> tup
                     where = f"({bad}번째 줄 항목부터)"
                 return None, [f"추출본(--extract)의 {key}가 원문(--content)에서 다시 만든 값과 다르다{where}"]
     return raw.decode("utf-8-sig"), []
+
+
+def mark_extractor_limitation(draft: dict, raw: bytes) -> None:
+    """검증한 원문에서 추출기의 한계 문장을 다시 만들어, 글자가 정확히 같은 초안 한계만 도구 문장으로 바꾼다(이슈 #52).
+
+    문장은 extract_content.injection_limitation이 같은 판정과 줄 번호로 만든다. 한 글자라도 다르거나 덧붙인
+    한계는 초안의 글로 남아 가려진다. 원문을 검증하지 못한 실행에서는 부르지 않는다(모두 초안의 글로 가린다).
+    """
+    expected = injection_limitation(extract_bytes(raw, draft["input"]["path"]))
+    if expected is not None:
+        draft["limitations"] = [ToolText(x) if x == expected else x for x in draft["limitations"]]
 
 
 def check_rules(draft: dict) -> list[str]:
@@ -552,6 +565,8 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
     source_text, errors = verify_source(staged, extracted, raw)
     if errors:
         return None, errors
+    if source_text is not None:
+        mark_extractor_limitation(staged, raw)
     # content_property는 보류 여부와 관계없이 사람이 봐야 한다. 사유마다 출처(초안 또는 finding ID)를 남긴다.
     for f in staged["findings"]:
         f.pop("judged_severity", None)  # 계산 필드: 초안 값은 쓰지 않는다

@@ -125,11 +125,11 @@ def write_stdout(data: bytes) -> None:
     """표준 출력에 바이트를 쓰고 비운다. 실패하면(파이프 끊김, 닫힌 표준 출력 등) FileWriteError("-").
 
     표준 출력에 바이트 층(buffer)이 없으면(같은 프로세스에서 io.StringIO로 바꾼 경우, buffer가 None이거나 write가
-    없는 경우) 그 객체를 건드리지 않고 FileWriteError("-")를 낸다. 바이트 층은 한 번만 조회한다. 조회가 OSError나
-    ValueError(분리된 스트림 등)를 내면 쓰다가 실패한 경우로 다룬다.
+    없는 경우) 그 객체를 건드리지 않고 FileWriteError("-")를 낸다. 바이트 층과 그 write는 한 번씩만 조회하고, 검사한
+    write를 그대로 부른다. 조회가 OSError나 ValueError(분리된 스트림 등)를 내면 쓰다가 실패한 경우로 다룬다.
     """
     _require_stdout()
-    _guard_stdout(lambda: _stdout_buffer().write(data))
+    _guard_stdout(lambda: _stdout_buffer_write()(data))
 
 
 def print_stdout(text: str) -> None:
@@ -150,8 +150,8 @@ def _require_stdout() -> None:
         raise FileWriteError("-", "표준 출력이 없다")
 
 
-def _stdout_buffer():
-    """표준 출력의 바이트 층. 없으면(속성 없음, None, write 없음) FileWriteError("-")를 낸다.
+def _stdout_buffer_write():
+    """표준 출력 바이트 층의 write 메서드. 없으면(속성 없음, None, write 없음) FileWriteError("-")를 낸다.
 
     FileWriteError는 _guard_stdout이 받지 않으므로 복구 없이 그대로 나간다. 조회 중의 OSError·ValueError는
     _guard_stdout이 쓰기 실패로 다룬다.
@@ -160,9 +160,10 @@ def _stdout_buffer():
         buffer = sys.stdout.buffer
     except AttributeError:
         buffer = None
-    if buffer is None or not callable(getattr(buffer, "write", None)):
+    write = None if buffer is None else getattr(buffer, "write", None)
+    if not callable(write):
         raise FileWriteError("-", "표준 출력에 바이트를 쓸 수 없다")
-    return buffer
+    return write
 
 
 def _guard_stdout(write: Callable[[], object]) -> None:
