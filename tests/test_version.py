@@ -2,11 +2,12 @@
 
 `VERSION`은 `MAJOR.MINOR.PATCH` 한 줄이고, `CHANGELOG.md`의 첫 번째 릴리스 제목과 같아야 한다.
 릴리스 제목은 `## [x.y.z] - YYYY-MM-DD` 형식이다. 코드 블록 안의 예시는 제목으로 보지 않는다.
-#13에서 버전 원본을 매니페스트로 옮기면 이 검사의 대상도 바꾼다.
+버전의 원본은 계속 `VERSION`이고, 플러그인 매니페스트의 `version`은 그와 같아야 한다(ADR 0008).
 """
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from datetime import date
@@ -65,6 +66,45 @@ class VersionTests(unittest.TestCase):
         version, _ = latest_release((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
         self.assertEqual(version, self.version_text().strip(),
                          "CHANGELOG.md의 첫 번째 릴리스 제목과 VERSION이 다르다")
+
+
+class ManifestVersionTests(unittest.TestCase):
+    """플러그인 매니페스트의 버전과 이름이 저장소의 버전 원본(`VERSION`)·서로와 어긋나지 않는다(ADR 0008)."""
+
+    # version을 가진 매니페스트. 마켓플레이스 항목에는 version을 두지 않는다(아래 검사).
+    PLUGIN_MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
+    MARKETPLACES = (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json")
+    NAME = "narak-detector"
+
+    def load(self, rel: str) -> dict:
+        return json.loads((ROOT / rel).read_text(encoding="utf-8"))
+
+    def test_plugin_manifest_versions_match_version_file(self):
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        for rel in self.PLUGIN_MANIFESTS:
+            with self.subTest(manifest=rel):
+                self.assertEqual(self.load(rel).get("version"), version,
+                                 f"{rel}의 version이 VERSION({version})과 다르다. 릴리스 때 함께 고친다")
+
+    def test_plugin_names(self):
+        for rel in self.PLUGIN_MANIFESTS:
+            with self.subTest(manifest=rel):
+                self.assertEqual(self.load(rel)["name"], self.NAME)
+
+    def test_marketplace_entries_point_to_repo_root_without_version(self):
+        # 버전을 플러그인 매니페스트 한 곳에만 두어, 마켓플레이스 항목과 어긋날 자리를 만들지 않는다.
+        for rel in self.MARKETPLACES:
+            with self.subTest(marketplace=rel):
+                plugins = self.load(rel)["plugins"]
+                self.assertEqual([p["name"] for p in plugins], [self.NAME])
+                self.assertNotIn("version", plugins[0])
+                source = plugins[0]["source"]
+                path = source["path"] if isinstance(source, dict) else source
+                self.assertEqual(path, "./")
+
+    def test_codex_skills_path_holds_the_skill(self):
+        skills = self.load(".codex-plugin/plugin.json")["skills"]
+        self.assertTrue((ROOT / skills / self.NAME / "SKILL.md").is_file(), skills)
 
 
 class ReleaseHeadingCheckTests(unittest.TestCase):
