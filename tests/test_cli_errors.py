@@ -335,6 +335,44 @@ class ExtractOutputOrderTests(CliCase):
         self.assert_error(res, "오류: -o와 --draft-out이 같은 파일이다: ")
         self.assertFalse(Path(same).exists())
 
+    def assert_other_name_rejected(self, first: Path, second: str) -> None:
+        before = first.read_bytes()
+        res = run("scripts/extract_content.py", str(CONTENT), "-o", str(first), "--draft-out", second)
+        self.assert_error(res, "오류: -o와 --draft-out이 같은 파일이다: ")
+        self.assertEqual(first.read_bytes(), before)  # 아무것도 쓰기 전에 거절한다
+
+    def test_hard_link_to_same_file_rejected(self):
+        # 이슈 #35: 이미 있는 파일은 다른 이름이어도 같은 파일인지 비교한다(이전: 초안이 추출본을 덮고 0).
+        first = self.tmp / "extract.json"
+        first.write_text("{}", encoding="utf-8")
+        link = self.tmp / "link.json"
+        try:
+            os.link(first, link)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"하드 링크를 만들 수 없다: {e}")
+        self.assert_other_name_rejected(first, str(link))
+
+    @unittest.skipUnless(os.name == "nt", "Windows 짧은 이름(8.3)")
+    def test_short_name_to_same_file_rejected(self):
+        import ctypes
+
+        first = self.tmp / "extract-long-file-name.json"
+        first.write_text("{}", encoding="utf-8")
+        buf = ctypes.create_unicode_buffer(1024)
+        n = ctypes.windll.kernel32.GetShortPathNameW(str(first), buf, len(buf))
+        if not n or os.path.normcase(buf.value) == os.path.normcase(str(first)):
+            self.skipTest("이 볼륨은 짧은 이름을 만들지 않는다")
+        self.assert_other_name_rejected(first, buf.value)
+
+    def test_different_existing_files_still_allowed(self):
+        a, b = self.tmp / "a.json", self.tmp / "b.json"
+        a.write_text("{}", encoding="utf-8")
+        b.write_text("{}", encoding="utf-8")
+        res = run("scripts/extract_content.py", str(CONTENT), "-o", str(a), "--draft-out", str(b))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("lines", json.loads(a.read_text(encoding="utf-8")))
+        self.assertIn("findings", json.loads(b.read_text(encoding="utf-8")))
+
 
 class BrokenPipeTests(unittest.TestCase):
     """검증 1회차 발견 4, 이슈 #34: 표준 출력에 쓸 수 없으면 쓰기 오류(2)로 끝난다.
@@ -511,6 +549,22 @@ class ExitCodeDocsTests(unittest.TestCase):
         rule = self.section("SKILL.md", "스크립트의 종료 코드")
         for word in ("0", "1", "2", "check-queries", "calculate_status.py", "`usage:`", "`오류: `"):
             self.assertIn(word, rule)
+        self.assertIn("예외", rule)  # 이슈 #35: 표준 출력에 쓰다가 실패한 경우
+
+    def test_skill_md_step5_exit_2_covers_argument_errors(self):
+        # 이슈 #35: 5단계의 종료 코드 2 안내가 인자 오류(usage:)에서도 맞는다.
+        rule = self.section("SKILL.md", "종료 코드 2이면")
+        self.assertIn("`usage:`", rule)
+        self.assertIn("`오류: `", rule)
+
+    def test_unreadable_content_cases_are_separated(self):
+        # 이슈 #35: 원문 파일을 열지 못한 경우(경고)와 UTF-8이 아닌 경우(1)를 나눠 적는다.
+        readme = self.section("README.md", "스크립트의 종료 코드")
+        adr = (ROOT / "docs" / "adr" / "0007-cli-exit-codes-all-scripts.md").read_text(encoding="utf-8")
+        doc = (ROOT / "scripts" / "calculate_status.py").read_text(encoding="utf-8").split('"""')[1]
+        for text in (readme, adr, doc):
+            self.assertRegex(text, "열(지 못| 수 없)")
+            self.assertIn("UTF-8이 아니", text)
 
 
 if __name__ == "__main__":

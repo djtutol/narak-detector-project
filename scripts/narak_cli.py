@@ -172,7 +172,9 @@ def write_json(data, path) -> None:
 def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
     """출력 여러 개를 쓴다. 각 항목은 (옵션 이름, 경로, 내용)이다.
 
-    표준 출력은 하나만 받고, 같은 파일을 두 번 받지 않는다(CliError). 이미 있는 폴더는 아무것도 쓰기 전에 거절한다.
+    표준 출력은 하나만 받고, 같은 파일을 두 번 받지 않는다(CliError). 같은 파일은 정규화한 경로(abspath, normcase)가
+    같은 경우와, 두 경로가 모두 이미 있는 파일이고 장치·파일 번호가 같은 경우(하드 링크, Windows 짧은 이름, 심볼릭 링크)다.
+    아직 없는 경로는 정규화한 경로로만 비교한다. 이미 있는 폴더는 아무것도 쓰기 전에 거절한다.
     파일을 모두 쓴 뒤에 표준 출력을 쓴다. 그래서 파일 하나라도 쓰지 못하면 표준 출력은 비어 있다
     (먼저 쓴 파일은 남을 수 있다).
     """
@@ -184,12 +186,25 @@ def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
         if is_stdout(path):
             continue
         check_output_path(path)
-        key = os.path.normcase(os.path.abspath(path))
-        if key in seen:
-            raise CliError(f"{seen[key]}와 {name}이 같은 파일이다: {path}")
-        seen[key] = name
+        keys = [os.path.normcase(os.path.abspath(path)), _file_id(path)]
+        other = next((seen[k] for k in keys if k is not None and k in seen), None)
+        if other is not None:
+            raise CliError(f"{other}와 {name}이 같은 파일이다: {path}")
+        seen.update((k, name) for k in keys if k is not None)
     for _, path, data in sorted(outputs, key=lambda o: is_stdout(o[1])):
         write_output(path, data)
+
+
+def _file_id(path):
+    """이미 있는 파일의 (장치 번호, 파일 번호). 없거나 확인할 수 없으면 None.
+
+    파일 번호가 0이면(파일 번호를 주지 않는 파일 시스템) 서로 다른 파일을 같다고 보지 않게 None으로 둔다.
+    """
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return ("file-id", st.st_dev, st.st_ino) if st.st_ino else None
 
 
 def write_bytes_file(path, data: bytes) -> None:
