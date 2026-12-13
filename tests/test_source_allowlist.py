@@ -17,7 +17,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+SKILL_DIR = ROOT / "skills" / "narak-detector"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from calculate_status import run  # noqa: E402
@@ -329,7 +330,7 @@ class PerSourceIsolationTests(unittest.TestCase):
                     res = subprocess.run(
                         [sys.executable, "scripts/search_support.py", "normalize", str(src_path),
                          "--draft", str(draft_path), "-o", str(ev_path)],
-                        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env=env)
+                        cwd=SKILL_DIR, capture_output=True, text=True, encoding="utf-8", env=env)
                     self.assertEqual(res.returncode, 0, res.stderr)
                     out = load_json(ev_path)
                     self.assertEqual((len(out["evidence"]), len(out["excluded"])), (1, 1))
@@ -342,7 +343,7 @@ class PerSourceIsolationTests(unittest.TestCase):
                         [sys.executable, "scripts/calculate_status.py", str(calc_path),
                          "--extract", "examples/spend-10m.extract.json",
                          "--content", "examples/spend-10m.md"],
-                        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env=env)
+                        cwd=SKILL_DIR, capture_output=True, text=True, encoding="utf-8", env=env)
                     self.assertEqual(res.returncode, 0, res.stderr)
                     report = json.loads(res.stdout)
                     self.assertEqual(report["status"], "hold_recommended")

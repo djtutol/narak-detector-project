@@ -14,9 +14,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SKILL_DIR = ROOT / "skills" / "narak-detector"
 EXAMPLE_EXTRACT = "examples/spend-10m.extract.json"
 EXAMPLE_CONTENT = "examples/spend-10m.md"
-SCRIPTS = ROOT / "scripts"
+SCRIPTS = SKILL_DIR / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from calculate_status import run as run_status  # noqa: E402
@@ -38,13 +39,13 @@ STATUS_ORDER = ["no_material_risk_found", "review_required", "hold_recommended"]
 def run_raw_env(*args: str) -> subprocess.CompletedProcess:
     """PYTHONIOENCODING·PYTHONUTF8 없이 실행하고 바이트로 받는다(Windows 기본 인코딩 조건)."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
-    return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, env=env)
+    return subprocess.run([sys.executable, *args], cwd=SKILL_DIR, capture_output=True, env=env)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, *args],
-        cwd=ROOT,
+        cwd=SKILL_DIR,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -268,7 +269,7 @@ class SearchSupportTests(unittest.TestCase):
     def test_cli_uses_market_and_publish_at_from_draft(self):
         # 이슈 #2-4 재현: 미국 공개, 시간대 없는 출처 → 안내 명령이 KST를 적용해 72h로 분류했다.
         with tempfile.TemporaryDirectory() as d:
-            draft = load_json(ROOT / "examples" / "spend-10m.draft.json")
+            draft = load_json(SKILL_DIR / "examples" / "spend-10m.draft.json")
             draft["market"] = "US"
             draft["timing"]["publish_at"] = "2026-12-10T12:00:00-05:00"
             dp, sp, op = Path(d) / "draft.json", Path(d) / "src.json", Path(d) / "ev.json"
@@ -394,7 +395,7 @@ class SearchSupportExitCodeTests(TempFileMixin, unittest.TestCase):
 
     def skill_check_queries_command(self) -> list[str]:
         """SKILL.md 2단계 코드 블록의 check-queries 명령을 인자 목록으로(검색어 자리 표시 제외)."""
-        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
         line = next(ln for ln in text.splitlines() if "search_support.py check-queries" in ln and ln.startswith("python"))
         args = shlex.split(line.replace("...", ""))
         self.assertEqual(args[1], "SKILL_DIR/scripts/search_support.py", line)
@@ -416,7 +417,7 @@ class SearchSupportExitCodeTests(TempFileMixin, unittest.TestCase):
         self.assertEqual([p["index"] for p in json.loads(res.stdout)["problems"]], [1])
 
     def test_skill_md_pass_condition_includes_stdout(self):
-        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn('통과는 종료 코드가 0이고 표준 출력이 `{"ok": true, "problems": []}`일 때뿐이다', text)
 
     def test_malformed_json_is_content_error_not_file_error(self):
@@ -446,19 +447,19 @@ class ReportTests(unittest.TestCase):
         self.assertLess(md.index("## 공개 타이밍"), md.index("## 발견 사항"))
 
     def test_committed_example_report_is_current(self):
-        report, errors = run_status(load_json(ROOT / "examples" / "spend-10m.draft.json"),
-                                    load_json(ROOT / EXAMPLE_EXTRACT), (ROOT / EXAMPLE_CONTENT).read_bytes())
+        report, errors = run_status(load_json(SKILL_DIR / "examples" / "spend-10m.draft.json"),
+                                    load_json(SKILL_DIR / EXAMPLE_EXTRACT), (SKILL_DIR / EXAMPLE_CONTENT).read_bytes())
         self.assertEqual(errors, [])
-        self.assertEqual(report, load_json(ROOT / "examples" / "spend-10m.report.json"))
-        expected = (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
+        self.assertEqual(report, load_json(SKILL_DIR / "examples" / "spend-10m.report.json"))
+        expected = (SKILL_DIR / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
         self.assertEqual(render(report), expected)
 
     def test_non_kr_market_limitation(self):
         # 이슈 #21: market이 KR이 아니면 지원 범위의 한계를 보고서(JSON, Markdown)에 남긴다. KR이면 남기지 않는다.
         from calculate_status import LIMIT_MARKET_NOT_KR
 
-        base = load_json(ROOT / "examples" / "spend-10m.draft.json")
-        extract_json, content = load_json(ROOT / EXAMPLE_EXTRACT), (ROOT / EXAMPLE_CONTENT).read_bytes()
+        base = load_json(SKILL_DIR / "examples" / "spend-10m.draft.json")
+        extract_json, content = load_json(SKILL_DIR / EXAMPLE_EXTRACT), (SKILL_DIR / EXAMPLE_CONTENT).read_bytes()
         for market, expected in (("US", True), ("jp", True), ("KR", False), (" kr ", False)):
             with self.subTest(market=market):
                 report, errors = run_status({**base, "market": market}, extract_json, content)
@@ -477,7 +478,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("수행하지 못함", md)
 
     def test_invalid_draft_fails(self):
-        bad = load_json(ROOT / "examples" / "spend-10m.draft.json")
+        bad = load_json(SKILL_DIR / "examples" / "spend-10m.draft.json")
         bad["findings"][0]["category"] = "politics"
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "bad.json"
@@ -500,7 +501,7 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
     PII = ("김가윤", "sample@example.invalid", "010-1234-5678")
 
     def write_report(self, d: str, status: str, grade, severity: str, manual: bool = True, recheck: bool = True) -> Path:
-        report = load_json(ROOT / "examples" / "spend-10m.report.json")
+        report = load_json(SKILL_DIR / "examples" / "spend-10m.report.json")
         report.update(status=status, grade=grade, max_severity=severity)
         report["manual_review"]["required"] = manual
         report["timing"]["recheck_before_publish"] = recheck
@@ -533,10 +534,10 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
                     self.assert_summary(to_stdout.stderr, "review_required", "나락 주의보", "high", manual, recheck)
 
     def test_template_uses_single_disclaimer(self):
-        template = (ROOT / "templates" / "report.md").read_text(encoding="utf-8")
+        template = (SKILL_DIR / "templates" / "report.md").read_text(encoding="utf-8")
         self.assertIn("$disclaimer", template)
         self.assertNotIn("안전을 보증하지 않으며", template)  # 문구는 generate_report.DISCLAIMER 한 곳에만
-        self.assertIn(DISCLAIMER, (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8"))
+        self.assertIn(DISCLAIMER, (SKILL_DIR / "examples" / "spend-10m.report.md").read_text(encoding="utf-8"))
 
     def test_stdout_summary_has_disclaimer_for_every_status(self):
         for status, grade, severity in self.CASES:
@@ -550,13 +551,13 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
                 self.assertIn(DISCLAIMER, md.read_text(encoding="utf-8"))
 
     def test_summary_goes_to_stderr_when_markdown_on_stdout(self):
-        expected = (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
+        expected = (SKILL_DIR / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
         for extra in ((), ("-o", "-")):
             with self.subTest(extra=extra):
                 res = run("scripts/generate_report.py", "examples/spend-10m.report.json", *extra)
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(res.stdout, expected)
-                ex = load_json(ROOT / "examples" / "spend-10m.report.json")
+                ex = load_json(SKILL_DIR / "examples" / "spend-10m.report.json")
                 self.assert_summary(res.stderr, "review_required", "나락 주의보", "high",
                                     ex["manual_review"]["required"], ex["timing"]["recheck_before_publish"])
 
@@ -593,7 +594,7 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
         self.assertIn("--오타", res.stderr.decode("utf-8"))
 
     def test_skill_md_tells_agent_to_relay_summary_verbatim(self):
-        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
         start = text.index("### 5.")
         nxt = re.search(r"\n#{2,3} ", text[start + 1:])
         step5 = text[start:start + 1 + nxt.start()] if nxt else text[start:]
@@ -617,7 +618,7 @@ class SchemaTests(unittest.TestCase):
         schema = load_schema()
         jsonschema.Draft202012Validator.check_schema(schema)
         checker = jsonschema.Draft202012Validator.FORMAT_CHECKER
-        report = load_json(ROOT / "examples" / "spend-10m.report.json")
+        report = load_json(SKILL_DIR / "examples" / "spend-10m.report.json")
         jsonschema.validate(report, schema, format_checker=checker)
         if "date-time" not in checker.checkers:
             self.skipTest("rfc3339-validator 미설치(CI에서 실행)")
@@ -628,7 +629,7 @@ class SchemaTests(unittest.TestCase):
                     jsonschema.validate(report, schema, format_checker=checker)
 
     def test_validator_rejects_bad_values(self):
-        report = load_json(ROOT / "examples" / "spend-10m.report.json")
+        report = load_json(SKILL_DIR / "examples" / "spend-10m.report.json")
         report["dimensions"]["factuality"]["level"] = 5
         report["findings"][0]["location"] = "line 12"
         report["extra"] = 1
@@ -636,7 +637,7 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(len(errors), 3, errors)
 
     def test_strict_datetime_format(self):
-        report = load_json(ROOT / "examples" / "spend-10m.report.json")
+        report = load_json(SKILL_DIR / "examples" / "spend-10m.report.json")
         # 이슈 #2-4 재현: 2월 30일, 초 없는 시각이 통과했다.
         for bad in ["2026-12-10", "2026-12-10T19:00:00", "next tuesday", "2026-02-30T09:45:00+09:00",
                     "2026-12-10T18:00+09:00", "2026-12-10T25:00:00+09:00", "2026-12-10T18:00:00+24:00",
@@ -646,7 +647,7 @@ class SchemaTests(unittest.TestCase):
                 self.assertTrue(validate(report))
 
     def test_strict_datetime_accepts_valid(self):
-        report = load_json(ROOT / "examples" / "spend-10m.report.json")
+        report = load_json(SKILL_DIR / "examples" / "spend-10m.report.json")
         for good in ["2026-12-10T18:00:00+09:00", "2026-12-10T09:00:00Z", "2026-12-10T09:00:00.123-05:00"]:
             with self.subTest(good=good):
                 report["analyzed_at"] = good
@@ -741,7 +742,7 @@ class DatasetTests(unittest.TestCase):
 
 class SkillFileTests(unittest.TestCase):
     def text(self):
-        return (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        return (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
 
     def test_frontmatter(self):
         m = re.match(r"^---\n(.*?)\n---\n", self.text(), re.DOTALL)
@@ -757,7 +758,7 @@ class SkillFileTests(unittest.TestCase):
         self.assertTrue(refs)
         for ref in refs:
             with self.subTest(ref=ref):
-                self.assertTrue((ROOT / ref).is_file(), ref)
+                self.assertTrue((SKILL_DIR / ref).is_file(), ref)
 
     # SKILL.md 한 줄(이 파일에서는 한 문단)의 글자 수 상한(이슈 #19). 400자를 넘던 줄은 모두 서로 다른 지침을
     # 여럿 묶고 있었다(나누기 전 2단계 check-queries 문단 865자, 5단계 종료 코드 문단 591자, 4단계 후보 처리 문단
@@ -775,9 +776,9 @@ class SkillFileTests(unittest.TestCase):
         self.assertIn("본인 또는 검사 권한이 있는 콘텐츠만", self.text())
 
     def test_no_m2_media_examples(self):
-        for path in ["SKILL.md", "README.md", "docs/PROJECT.md"]:
-            with self.subTest(path=path):
-                text = (ROOT / path).read_text(encoding="utf-8")
+        for path in [SKILL_DIR / "SKILL.md", ROOT / "README.md", ROOT / "docs" / "PROJECT.md"]:
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                text = path.read_text(encoding="utf-8")
                 m = re.search(r"/narak-detector \S+\.(png|jpg|mp4|mp3|wav)", text)
                 self.assertIsNone(m, m and m.group(0))
 

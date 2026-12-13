@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+SKILL_DIR = ROOT / "skills" / "narak-detector"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
 from calculate_status import (  # noqa: E402
     LIMIT_COMMUNITY,
@@ -21,7 +22,7 @@ from calculate_status import (  # noqa: E402
 from generate_report import render  # noqa: E402
 from narak_lib import DIMENSION_LABELS, load_json, validate  # noqa: E402
 
-EXAMPLE_DRAFT = ROOT / "examples" / "spend-10m.draft.json"
+EXAMPLE_DRAFT = SKILL_DIR / "examples" / "spend-10m.draft.json"
 
 
 def base_draft() -> dict:
@@ -179,7 +180,7 @@ class InsufficientEvidenceTests(unittest.TestCase):
                 self.assertIn("수동 검토 필요", md)
 
     def test_no_search_example(self):
-        report, errors = run(load_json(ROOT / "examples" / "no-search.draft.json"))
+        report, errors = run(load_json(SKILL_DIR / "examples" / "no-search.draft.json"))
         self.assertEqual(errors, [])
         self.assertEqual(report["status"], "insufficient_evidence")
 
