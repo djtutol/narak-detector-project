@@ -20,6 +20,7 @@ EXCERPT = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 REPORT = "skills/narak-detector/examples/spend-10m.report.md"
+INPUT = "skills/narak-detector/examples/spend-10m.md"
 
 
 def readme() -> str:
@@ -28,6 +29,25 @@ def readme() -> str:
 
 def headings(text: str) -> list[str]:
     return [line[3:] for line in text.splitlines() if line.startswith("## ")]
+
+
+def section(text: str, heading: str) -> str:
+    """`## <heading>` 절의 본문(다음 `## ` 제목 앞까지)."""
+    start = text.index(f"\n## {heading}\n")
+    end = text.find("\n## ", start + 1)
+    return text[start:] if end < 0 else text[start:end]
+
+
+def sh_blocks(text: str) -> list[list[str]]:
+    """```sh 코드 블록마다 주석과 빈 줄을 뺀 명령 줄."""
+    blocks = re.findall(r"^```sh\n(.*?)\n```$", text, re.MULTILINE | re.DOTALL)
+    return [[line for line in b.splitlines() if line.strip() and not line.lstrip().startswith("#")] for b in blocks]
+
+
+def without_and(line: str) -> str:
+    """줄 끝의 연결 기호 `&&`만 뗀다(명령끼리 비교할 때)."""
+    line = line.rstrip()
+    return line[:-2].rstrip() if line.endswith("&&") else line
 
 
 class ReadmeExcerptTests(unittest.TestCase):
@@ -50,6 +70,16 @@ class ReadmeExcerptTests(unittest.TestCase):
         body = "\n".join(m["body"] for m in report)
         for word in ("| 상태 |", "### F001", "- 최소 수정안: "):
             self.assertIn(word, body)
+
+    def test_input_line_and_disclaimer_are_excerpted(self):
+        # 검증 1회차 발견 3: 입력 발췌 블록이나 보고서의 면책 문구가 통째로 빠져도 위 검사는 통과한다.
+        found = self.excerpts()
+        self.assertTrue([m for m in found if m["path"] == INPUT], f"README에 입력 파일({INPUT}) 발췌가 없다")
+        source = (ROOT / REPORT).read_text(encoding="utf-8").splitlines()
+        disclaimer = [line for line in source if line.startswith("> ") and "안전을 보증하지 않으며" in line]
+        self.assertEqual(len(disclaimer), 1, "예시 보고서에서 면책 문구 줄을 찾지 못했다")
+        body = "\n".join(m["body"] for m in found if m["path"] == REPORT)
+        self.assertIn(disclaimer[0], body.splitlines(), "README 보고서 발췌에 면책 문구가 없다")
 
     def test_prose_names_the_excerpted_report_lines(self):
         # 본문이 밝힌 행 범위("3–8행")가 발췌 표시의 범위와 같아야 줄인 곳을 믿을 수 있다.
@@ -76,6 +106,30 @@ class ReadmeFirstScreenTests(unittest.TestCase):
             with self.subTest(link=link):
                 self.assertIn(link, text)
                 self.assertGreater(text.index(link), install)
+
+
+class QuickInstallTests(unittest.TestCase):
+    def quick(self) -> list[str]:
+        blocks = sh_blocks(section(readme(), "빠른 설치"))
+        self.assertEqual(len(blocks), 1, "빠른 설치 절에는 sh 코드 블록이 하나 있어야 한다")
+        self.assertEqual(len(blocks[0]), 2, "빠른 설치는 clone 줄과 복사 줄 두 줄이다")
+        return blocks[0]
+
+    def test_commands_match_detailed_install(self):
+        # 검증 1회차 발견 3: 빠른 설치는 상세 설치 절에서 확인한 명령을 그대로 쓴다(연결 기호 &&만 다르다).
+        clone, copy = (without_and(line) for line in self.quick())
+        detailed = [without_and(line) for block in sh_blocks(section(readme(), "설치")) for line in block]
+        self.assertTrue(clone.startswith("git clone "), clone)
+        self.assertIn(clone, detailed, "빠른 설치의 clone 줄이 상세 설치 절에 없다")
+        self.assertIn(copy, detailed, "빠른 설치의 복사 줄이 상세 설치 절에 없다")
+
+    def test_copy_runs_only_after_clone_succeeds(self):
+        # 검증 1회차 발견 1: 이미 clone한 폴더가 있으면 clone이 실패하는데, 줄이 이어져 있지 않으면 예전 clone의
+        # 내용으로 설치본을 덮어쓰고 0으로 끝났다.
+        clone, copy = self.quick()
+        self.assertTrue(clone.startswith("git clone "), clone)
+        self.assertTrue(clone.rstrip().endswith("&&"), "clone 줄이 &&로 끝나야 clone이 성공했을 때만 복사한다")
+        self.assertIn("cp -R ", copy)
 
 
 class ReplaceInstallExampleTests(unittest.TestCase):

@@ -45,10 +45,11 @@
 Claude Code 개인 스킬로 복사하는 방법이다. Python 3.10 이상이 필요하고 외부 패키지는 없다.
 
 ```sh
-git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project
+git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project &&
 mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-project/skills/narak-detector/." "$HOME/.claude/skills/narak-detector/"
 ```
 
+- 두 줄은 `&&`로 이어져 있어 `git clone`이 실패하면 복사하지 않는다. 이미 clone해 둔 폴더가 있으면 clone이 실패하므로, 이 블록 대신 [스킬 폴더 복사](#스킬-폴더-복사-claude-code-codex)의 갱신 방법(clone을 갱신하고 복사 줄을 다시 실행)을 쓴다.
 - 저장소가 비공개라 지금은 이 저장소를 읽을 권한이 있어야 `git clone`이 된다.
 - POSIX 셸 명령이다. Windows Git Bash에서 실행해 확인했고, macOS·Linux에서는 실행하지 않았다. PowerShell용 명령은 싣지 않는다.
 - 프로젝트 스킬, Codex, 플러그인 설치와 갱신은 [설치](#설치)에 있다.
