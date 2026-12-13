@@ -71,7 +71,7 @@ python -m unittest discover -s tests -v
 | 경로 | 내용 |
 |---|---|
 | `SKILL.md` | 스킬 본문(단계와 완료 기준) |
-| `references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계, 과거 사례(M3 자리) |
+| `references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계 |
 | `scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
 | `schemas/report.schema.json` | 보고서 JSON 스키마(v0.2) |
 | `templates/report.md` | Markdown 보고서 틀 |
