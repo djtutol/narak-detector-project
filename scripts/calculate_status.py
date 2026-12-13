@@ -12,9 +12,16 @@
 숫자 점수는 쓰지 않는다(ADR 0002). 산술은 정수와 시각 비교뿐이다.
 
 출처(evidence) 하나에 문제가 있으면 그 출처만 finding의 excluded_evidence로 옮기고 계속한다.
-판정에 쓸 근거가 없는 finding은 withheld_findings로 옮기고 계속한다. 초안 수준의 값(공개 시각, 검색 시각
-등), 구조 규칙(중복 ID, 없는 ID 참조 등), 원문 무결성이 틀리면 종료 코드 1로 끝나고 이유를 표준 오류에 쓴다.
-보고서와 표준 출력·오류에는 개인정보 후보를 통일 표기([전화번호] 등)로 가려 쓴다.
+판정에 쓸 근거가 없는 finding은 withheld_findings로 옮기고 계속한다. 보고서와 표준 출력·오류에는 개인정보
+후보를 통일 표기([전화번호] 등)로 가려 쓴다.
+
+종료 코드(ADR 0007, narak_cli):
+    0  보고서를 썼다.
+    1  초안 검증 실패. 초안·추출본의 형식(스키마), 초안 수준의 값(공개 시각, 검색 시각 등), 구조 규칙(중복 ID,
+       없는 ID 참조 등), 원문 무결성이 틀렸다. 표준 오류에 "draft: "로 시작하는 줄로 이유를 쓴다. 초안을 고친다.
+    2  실행 오류. 인자("usage:"), 초안·추출본 파일을 읽을 수 없음("오류: 파일을 읽을 수 없다: "),
+       JSON 형식이 아님, -o에 쓸 수 없음("오류: 파일을 쓸 수 없다: ")은 "오류: "로 시작하는 한 줄이다.
+원문(--content)을 읽을 수 없는 것은 오류가 아니다. 경고를 쓰고 계속한다(ADR 0004).
 """
 
 from __future__ import annotations
@@ -35,11 +42,9 @@ from narak_lib import (
     SEVERITY_OUTCOME,
     SOURCE_ERRORS,
     UNPROVABLE_SEVERITY_CAP,
-    dump_json,
     excluded_entry,
     has_visible_text,
     iso,
-    load_json,
     load_schema,
     norm_market,
     parse_datetime,
@@ -49,6 +54,7 @@ from narak_lib import (
     utf8_stdio,
     validate,
 )
+from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, error_line, read_json_file, run_guarded, write_json
 from narak_text import (
     IDENTIFIER_KINDS,
     MIN_QUOTE_CHARS,
@@ -540,31 +546,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--content", required=True, help="분석한 원문 파일 경로(무결성 확인과 인용 대조에 쓴다)")
     parser.add_argument("-o", "--output", default="-", help="보고서 JSON 경로(기본: 표준 출력)")
     args = parser.parse_args(argv)
+    return run_guarded(lambda: _run(args))
 
-    draft, extracted = load_json(args.draft), load_json(args.extract)
+
+def _run(args) -> int:
+    draft, extracted = read_json_file(args.draft), read_json_file(args.extract)
     for label, value in (("초안", draft), ("추출본(--extract)", extracted)):
         if not isinstance(value, dict) or not value:
             print(f"draft: {label}이 비어 있거나 JSON 객체가 아니다", file=sys.stderr)
-            return 1
+            return EXIT_CHECK_FAILED
     try:
         raw = Path(args.content).read_bytes()
-    except OSError:
+    except (OSError, ValueError):
         raw = None
         print("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다", file=sys.stderr)
 
     report, errors = run(draft, extracted, raw)
     if errors:
         for e in errors:
-            print(f"draft: {mask_pii(e)}", file=sys.stderr)  # 오류 문구는 원문 값을 싣지 않지만 한 번 더 가린다
-        return 1
+            print(f"draft: {error_line(e)}", file=sys.stderr)  # 오류 문구는 원문 값을 싣지 않지만 한 번 더 가린다
+        return EXIT_CHECK_FAILED
+    write_json(report, args.output)  # 쓰지 못하면 아래 경고·참고 없이 한 줄 오류로 끝난다
     violations = report["freshness"].get("query_violations", [])
     if violations:
         detail = "; ".join(f"{v['index']}번째({', '.join(v['reasons'])})" for v in violations)
         print(f"경고: 규칙을 어긴 검색어 {len(violations)}개를 보냈다: {detail}", file=sys.stderr)
     for w in report["withheld_findings"]:
         print(f"참고: {w['id']}를 근거 부족으로 판정에서 뺐다: {'; '.join(w['reasons'])}", file=sys.stderr)
-    dump_json(report, args.output)
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":
