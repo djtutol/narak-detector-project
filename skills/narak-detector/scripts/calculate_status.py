@@ -77,6 +77,7 @@ from narak_text import (
     mask_query,
     match_quote,
     query_problems,
+    quote_spans,
 )
 
 
@@ -522,13 +523,14 @@ def critical_reason_errors(findings: list[dict], sources: list[dict]) -> list[st
 
 
 def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | None,
-                     cues: list | None = None) -> tuple[list[str], bool]:
+                     cues: list | None = None, names: tuple[str, ...] = ()) -> tuple[list[str], bool]:
     """(finding 하나를 판정에 쓸 수 없는 이유, 코드가 입증했는지). 이유가 빈 목록이면 쓸 수 있다.
 
     입증은 personal_information 인용 범위에 확정 식별자(IDENTIFIER_KINDS)가 있을 때뿐이다. 이름 후보만
     있으면 쓸 수는 있지만 입증하지 못한 것으로 본다(가림 전용). content_property면 인용을 가린 값으로 바꾼다.
     cues는 검증한 원문이 자막 파일일 때의 칸 목록이다. 시간 위치의 인용은 구간 안에 온전히 든 칸의 본문(태그를 뺀 것)을
-    시간 순서로 이어 대조한다(ADR 0011). 개인정보 후보 구간은 추출본의 가림과 같은 구간(cue_quote_text)이다.
+    시간 순서로 이어 대조한다(ADR 0011). 개인정보 후보 구간은 추출본의 가림과 같은 구간이다(자막은 cue_quote_text, 텍스트는
+    quote_spans). names는 원문에서 찾은 이름이고, 이름 치환 뒤에 새로 찾은 후보의 구간을 정하는 데 쓴다(ADR 0012).
     """
     basis = f["basis"]
     if basis["type"] == "current_event":
@@ -548,7 +550,7 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
         inside = cues_in_range(cues, loc["start_ms"], loc["end_ms"])
         if not inside:
             return [WITHHOLD_NO_CUE.format(span=span)], False
-        match = match_quote(f["excerpt"], *cue_quote_text(inside))
+        match = match_quote(f["excerpt"], *cue_quote_text(inside, names))
         if match is None:
             return [WITHHOLD_CUE_QUOTE.format(span=span, min=MIN_QUOTE_CHARS)], False
     elif location_kind(loc) != "lines":
@@ -556,7 +558,8 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
         return [message.format(kind=location_kind(loc))], False
     else:
         lines = source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]]
-        match = match_quote(f["excerpt"], "\n".join(lines))
+        quoted = "\n".join(lines)
+        match = match_quote(f["excerpt"], quoted, quote_spans(quoted, names))
         if match is None:
             return [WITHHOLD_QUOTE.format(start=loc["line_start"], end=loc["line_end"], min=MIN_QUOTE_CHARS)], False
     if basis["property"] == "personal_information" and not match.spans:
@@ -566,7 +569,7 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
     return [], proven
 
 
-def withhold(draft: dict, source_text: str | None, cues: list | None = None) -> list[dict]:
+def withhold(draft: dict, source_text: str | None, cues: list | None = None, names: tuple[str, ...] = ()) -> list[dict]:
     """근거가 부족한 finding을 판정에서 빼 withheld 목록으로 돌려준다. draft를 고쳐 쓴다(참조 정리 포함).
 
     남는 finding에는 판정 심각도(judged_severity)를 적는다. cues는 검증한 자막 원문의 칸 목록이다(withhold_reasons).
@@ -574,7 +577,7 @@ def withhold(draft: dict, source_text: str | None, cues: list | None = None) -> 
     cutoff = judgment_cutoff(draft)
     kept, withheld = [], []
     for f in draft["findings"]:
-        reasons, proven = withhold_reasons(f, draft, cutoff, source_text, cues)
+        reasons, proven = withhold_reasons(f, draft, cutoff, source_text, cues, names)
         if reasons:
             withheld.append({k: f[k] for k in ("id", "category", "severity", "location")} | {"reasons": reasons})
         else:
@@ -872,7 +875,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
         check_text = None
     names = known_names(check_text or "")
     try:
-        withheld = withhold(staged, source_text, cues)
+        withheld = withhold(staged, source_text, cues, names)
         report = compute(staged, check_text, names, source_verified=source_text is not None)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
         return None, [str(e)]
