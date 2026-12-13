@@ -8,6 +8,15 @@
                    통과한 문자열을 그대로 보낸다. 바꾸면(날짜 추가 포함) 다시 검사한다.
     normalize      호스트 검색으로 찾은 출처 목록을 evidence 형식으로 정리하고 경고를 붙인다.
 
+종료 코드(세 하위 명령 공통):
+    0  성공. check-queries는 모든 검색어가 통과했다.
+    1  check-queries에서 검색어가 하나 이상 거절됐다. 표준 출력 JSON의 problems에 순번과 사유가 있다.
+    2  실행 오류. 표준 출력에는 아무것도 쓰지 않는다. 표준 오류의 첫머리로 종류를 가린다.
+       - "오류: 파일을 읽을 수 없다: <경로> (<사유>)" 한 줄: 경로가 없거나, 폴더이거나,
+         권한이 없거나, UTF-8이 아니다.
+       - "usage: ..."로 시작하고 "error: ..."로 끝남: 인자가 잘못됐다(argparse).
+       - 그 밖의 "오류: ..." 한 줄: 파일은 읽었지만 내용이 잘못됐다(JSON 형식, 날짜 형식 등).
+
 사용:
     python scripts/search_support.py windows --draft work/draft.json
     python scripts/search_support.py check-queries --content post.md "화재 참사" "연말 파티 논란"
@@ -17,6 +26,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -24,7 +34,6 @@ from pathlib import Path
 from narak_lib import (
     dump_json,
     iso,
-    load_json,
     local_date,
     market_tz,
     norm_market,
@@ -62,6 +71,26 @@ def check_queries(queries: list[str], content: str) -> list[dict]:
     """
     names = known_names(content)
     return [{**p, "query": mask_query(p["query"], names)} for p in query_problems(queries, content)]
+
+
+class FileReadError(Exception):
+    def __init__(self, path: str, reason: str):
+        super().__init__(f"파일을 읽을 수 없다: {path} ({reason})")
+
+
+def read_text_file(path: str) -> str:
+    """UTF-8 텍스트 파일을 읽는다. 읽을 수 없으면 FileReadError(한 줄 사유)를 낸다."""
+    try:
+        return Path(path).read_text(encoding="utf-8-sig")
+    except OSError as e:
+        raise FileReadError(path, e.strerror or type(e).__name__) from e
+    except UnicodeDecodeError as e:
+        raise FileReadError(path, "UTF-8 텍스트가 아니다") from e
+
+
+def read_json_file(path: str):
+    """JSON 파일을 읽는다. 파일을 읽을 수 없으면 FileReadError, 형식이 틀리면 ValueError를 낸다."""
+    return json.loads(read_text_file(path))
 
 
 def _latest_moment(published: date | datetime, publish_at: datetime, market: str) -> datetime:
@@ -141,7 +170,7 @@ def _normalize_one(src, publish_at: datetime, retrieved_default: str, market: st
 def resolve_target(args, now: datetime) -> tuple[datetime, str]:
     """(공개 시각, market). --draft가 있으면 초안의 정규화된 값을 쓴다."""
     if args.draft:
-        draft = load_json(args.draft)
+        draft = read_json_file(args.draft)
         market = norm_market(draft["market"])
         return parse_datetime(draft["timing"]["publish_at"], market=market), market
     market = norm_market(args.market)
@@ -182,18 +211,18 @@ def main(argv: list[str] | None = None) -> int:
             dump_json(windows(publish_at), None)
             return 0
         if args.cmd == "check-queries":
-            content = Path(args.content).read_text(encoding="utf-8-sig")
+            content = read_text_file(args.content)
             problems = check_queries(args.queries, content)
             dump_json({"ok": not problems, "problems": problems}, None)
             return 0 if not problems else 1
         if args.cmd == "normalize":
             publish_at, market = resolve_target(args, now)
-            result = normalize(load_json(args.sources), publish_at, iso(now), market=market)
+            result = normalize(read_json_file(args.sources), publish_at, iso(now), market=market)
             dump_json(result, args.output)
             for item in result["excluded"]:
                 print(f"제외: {item['url']} ({item['reason']})", file=sys.stderr)
             return 0
-    except ValueError as e:
+    except (FileReadError, ValueError) as e:
         print(f"오류: {e}", file=sys.stderr)
         return 2
     return 2

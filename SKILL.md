@@ -45,7 +45,7 @@ python3 SKILL_DIR/scripts/search_support.py windows --draft OUT/draft.json
 python3 SKILL_DIR/scripts/search_support.py check-queries --content <파일> "<검색어1>" "<검색어2>" ...
 ```
 
-`check-queries`는 검색어를 정규화(퍼센트 디코딩, NFKC, 보이지 않는 문자 제거, 대시·공백 통일)한 값으로 원문 복사와 개인정보 형식(국내·국제 표기 전화번호, 이메일, 주민등록번호, 원문의 이름)을 검사한다. 통과한 문자열을 **그대로** 호스트 에이전트의 웹 검색에 보낸다. 날짜("2026년 12월")나 검색 연산자를 덧붙이는 등 조금이라도 바꾸면 바꾼 문자열로 `check-queries`를 다시 돌린 뒤 보낸다. 이렇게 검색해 공개 시각 기준 24시간·72시간·7일 이슈를 찾는다. 장기 이슈는 원문과 직접 관련될 때만 찾는다. 찾은 출처를 `OUT/sources.json`(배열: `url`, `title`, `published_at`, `event_date`, `relevance`)에 적고 정리한다. 날짜는 `YYYY-MM-DD` 또는 `2026-12-10T18:00:00+09:00` 같은 RFC 3339 시각으로만 적는다(모르면 `null`). 다른 형식이면 그 출처는 빠진다.
+`check-queries`는 검색어를 정규화(퍼센트 디코딩, NFKC, 보이지 않는 문자 제거, 대시·공백 통일)한 값으로 원문 복사와 개인정보 형식(국내·국제 표기 전화번호, 이메일, 주민등록번호, 원문의 이름)을 검사한다. 종료 코드 0은 모두 통과, 1은 검색어 거절(표준 출력 `problems`에 순번과 사유)이다. 2는 검색어가 아니라 명령의 문제다: 표준 오류가 `오류: 파일을 읽을 수 없다`이면 `--content` 경로를, `usage:`로 시작하면 인자를 고쳐 다시 실행한다. 통과한 문자열을 **그대로** 호스트 에이전트의 웹 검색에 보낸다. 날짜("2026년 12월")나 검색 연산자를 덧붙이는 등 조금이라도 바꾸면 바꾼 문자열로 `check-queries`를 다시 돌린 뒤 보낸다. 이렇게 검색해 공개 시각 기준 24시간·72시간·7일 이슈를 찾는다. 장기 이슈는 원문과 직접 관련될 때만 찾는다. 찾은 출처를 `OUT/sources.json`(배열: `url`, `title`, `published_at`, `event_date`, `relevance`)에 적고 정리한다. 날짜는 `YYYY-MM-DD` 또는 `2026-12-10T18:00:00+09:00` 같은 RFC 3339 시각으로만 적는다(모르면 `null`). 다른 형식이면 그 출처는 빠진다.
 
 ```sh
 python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft OUT/draft.json -o OUT/evidence.json
