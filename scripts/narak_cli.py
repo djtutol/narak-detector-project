@@ -122,21 +122,38 @@ def json_bytes(data) -> bytes:
 
 
 def write_stdout(data: bytes) -> None:
-    """표준 출력에 쓰고 비운다. 실패하면(파이프 끊김 등) FileWriteError("-").
+    """표준 출력에 바이트를 쓰고 비운다. 실패하면(파이프 끊김, 닫힌 표준 출력 등) FileWriteError("-")."""
+    _guard_stdout(lambda: sys.stdout.buffer.write(data))
 
-    실패한 뒤에는 표준 출력을 os.devnull로 돌려, 종료할 때 같은 스트림을 다시 비우다 나는 오류를 막는다.
-    이미 파이프로 넘어간 바이트는 되돌릴 수 없다.
+
+def print_stdout(text: str) -> None:
+    """표준 출력에 글을 print(text, end="")와 같은 바이트로 쓰고(Windows의 줄바꿈 변환 포함) 비운다.
+
+    실패하면 write_stdout과 같이 FileWriteError("-").
+    """
+    _guard_stdout(lambda: sys.stdout.write(text))
+
+
+def _guard_stdout(write: Callable[[], object]) -> None:
+    """표준 출력에 쓰고 비운다. 실패하면 종료할 때 같은 스트림을 다시 비우지 않게 막고 FileWriteError("-")를 낸다.
+
+    막는 방법은 표준 출력을 os.devnull로 돌리는 것이고(파이썬 문서의 방법), 그것이 실패하면 표준 출력을 닫는다.
+    닫다가 나는 오류는 버린다(닫힌 스트림은 종료할 때 다시 비우지 않는다). 이미 파이프로 넘어간 바이트는 되돌릴 수 없다.
     """
     try:
-        sys.stdout.buffer.write(data)
+        write()
         sys.stdout.flush()
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, AttributeError) as e:  # AttributeError: 표준 출력이 없다(sys.stdout이 None)
         try:
             devnull = os.open(os.devnull, os.O_WRONLY)
             os.dup2(devnull, sys.stdout.fileno())
         except (OSError, ValueError, AttributeError):
-            pass
-        raise FileWriteError("-", getattr(e, "strerror", None) or type(e).__name__) from e
+            try:
+                sys.stdout.close()
+            except (OSError, ValueError, AttributeError):
+                pass
+        reason = "표준 출력이 없다" if isinstance(e, AttributeError) else getattr(e, "strerror", None) or type(e).__name__
+        raise FileWriteError("-", reason) from e
 
 
 def write_output(path, data: bytes) -> None:

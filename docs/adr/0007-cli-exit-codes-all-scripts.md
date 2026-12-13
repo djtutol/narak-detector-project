@@ -36,7 +36,7 @@ ADR 0006은 `search_support.py check-queries`와 세 하위 명령의 파일 읽
 
 ### 2. 오류 줄에 입력 내용을 그대로 싣지 않는다
 
-- `오류: ` 줄, `draft: `·`schema: ` 진단, argparse의 `error: ` 줄은 `narak_text.mask_pii`로 개인정보 후보를 통일 표기로 가린다. 경로에 든 것도 가린다. `calculate_status.py`가 이미 `draft: ` 줄에 하던 일을 넓힌 것이다. argparse는 파서의 `error`를 재정의해 사유 줄만 가린다(`narak_cli.ArgumentParser`, 하위 명령 파서에도 이어진다).
+- `오류: ` 줄, `draft: `·`schema: ` 진단, argparse의 `error: ` 줄, `search_support.py normalize`가 성공할 때 빠진 출처마다 내는 `제외: ` 줄(이슈 #34에서 더함)은 `narak_text.mask_pii`로 개인정보 후보를 통일 표기로 가린다. 경로에 든 것도 가린다. `calculate_status.py`가 이미 `draft: ` 줄에 하던 일을 넓힌 것이다. argparse는 파서의 `error`를 재정의해 사유 줄만 가린다(`narak_cli.ArgumentParser`, 하위 명령 파서에도 이어진다).
 - 가림은 개인정보 후보(이메일, 전화번호, 주민등록번호, 호칭이 붙은 이름)에만 적용된다. 호칭 없는 이름처럼 탐지하지 못하는 것은 가려지지 않는다. 그 밖의 입력값, 예를 들어 잘못된 시각 문자열(`ISO-8601 시각 형식이 아니다: '<값>'`)이나 허용값 밖의 값(`draft: $.findings[0].category: '<값>'는 허용값 …`)은 진단에 실린다. 고치려면 그 값을 봐야 하기 때문이다.
 - JSON 형식 오류는 파이썬 메시지 대신 위치(행, 열)만 적는다.
 - 초안 구조 오류는 키 이름만 적고 값은 적지 않는다.
@@ -48,6 +48,11 @@ ADR 0006은 `search_support.py check-queries`와 세 하위 명령의 파일 읽
 - 출력이 둘인 `extract_content.py`는 `narak_cli.write_outputs`로 쓴다. 표준 출력은 하나만 받고 같은 파일을 두 번 받지 않는다(둘 다 거절, 2). 쓰기 전에 출력 경로가 이미 있는 폴더인지 확인하고, 파일 출력을 모두 쓴 뒤에 표준 출력을 쓴다. 읽기 전용 파일이나 상위가 파일인 경로처럼 폴더 확인으로 못 잡는 실패도 표준 출력을 쓰기 전에 난다. 먼저 쓴 파일은 남을 수 있다. 검증 1회차 발견 1(`--draft-out - -o <쓸 수 없는 파일>`이 2로 끝나며 표준 출력에 초안을 낸 회귀)을 고친 방식이다.
 - 두 출력이 둘 다 표준 출력이거나 같은 파일인 경우는 이전에 0으로 끝났다(JSON 두 개를 이어 쓰거나, 같은 파일에 차례로 덮어써 하나만 남았다). 이어 쓴 출력은 JSON 하나로 읽을 수 없고 덮어쓰기는 출력 하나를 말없이 잃으므로 거절로 바꿨다.
 - 표준 출력은 `narak_cli.write_stdout`으로 쓰고 바로 비운다. 실패하면(파이프 끊김) `오류: 파일을 쓸 수 없다: - (<사유>)`로 끝내고, 종료할 때 같은 스트림을 다시 비우다 오류가 나지 않게 표준 출력을 `os.devnull`로 돌린다. `generate_report.py`가 Markdown을 표준 출력으로 낼 때도 같다.
+- 이슈 #34에서 남은 경로를 같은 처리로 모았다. 아래 경우도 `오류: 파일을 쓸 수 없다: - (<사유>)` 한 줄과 2로 끝나고, 종료할 때 파이썬 경고(`Exception ignored ...`)와 종료 코드 120이 나지 않는다. 테스트는 `tests/test_cli_errors.py`의 `BrokenPipeTests`에 있다.
+  - `generate_report.py -o <파일>`의 결과 요약도 `narak_cli.print_stdout`으로 쓴다. 이전에는 `print`로 써서, 받는 쪽이 파이프를 닫으면 종료할 때 비우다 실패해 120(`python -u`이면 `처리하지 못한 오류: OSError`와 2)으로 끝났다. Markdown 파일은 쓴 채로 남는다. `print_stdout`은 텍스트 층으로 쓰므로 정상일 때의 바이트는 `print`와 같다(Windows의 CRLF 줄바꿈 포함).
+  - 표준 출력을 `os.devnull`로 돌리지 못하면(`os.open`이나 `os.dup2` 실패) 표준 출력을 닫는다. 닫힌 스트림은 종료할 때 다시 비우지 않는다. 이전에는 120으로 끝났다.
+  - 실행 전에 표준 출력(fd 1)이 닫혀 있으면 `utf8_stdio()`가 표준 출력을 바꾸지 않고 넘어가고, 처음 표준 출력에 쓸 때 위 쓰기 오류로 끝난다. 파이썬이 fd 1 없이 시작해 `sys.stdout`이 `None`이면 사유는 `표준 출력이 없다`다. 이전에는 `utf8_stdio()`에서 트레이스백과 1, `sys.stdout`이 `None`이면 `처리하지 못한 오류: AttributeError`와 2였다. `generate_report.py -o <파일>`은 이때도 Markdown 파일을 쓴 뒤에 요약을 쓰다가 끝난다.
+  - 범위: 표준 오류는 정상이라고 전제한다. 표준 오류가 닫혀 있거나 끊긴 경우의 종료 코드와 출력은 정하지 않는다. `-h` 도움말은 argparse가 쓰므로 이 처리를 거치지 않는다.
 - `generate_report.py -o <파일>`은 Markdown을 쓴 뒤에 요약을 낸다. `calculate_status.py`는 보고서를 쓴 뒤에 경고·참고를 낸다.
 - 모든 스크립트가 인자 파싱 전에 `utf8_stdio()`를 부른다. `utf8_stdio()`는 표준 오류를 `backslashreplace`로 열어 짝 없는 surrogate가 든 경로·인자도 트레이스백 없이 나간다(ADR 0006이 `search_support.py`, `generate_report.py`에 따로 두었던 처리를 공용으로 옮겼다).
 
