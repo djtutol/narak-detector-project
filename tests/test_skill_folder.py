@@ -23,7 +23,7 @@ ALLOWED: dict[str, set[str] | None] = {
     "scripts": {".py"},
     "schemas": {".json"},
     "templates": {".md"},
-    "examples": {".md", ".json"},
+    "examples": {".md", ".json", ".srt", ".vtt"},  # 자막 예시 입력(#45, ADR 0011)
 }
 # 실행하면 생기는 파이썬 캐시(.gitignore에 있다)는 검사하지 않는다.
 IGNORED_DIRS = {"__pycache__"}
