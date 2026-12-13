@@ -122,7 +122,12 @@ def json_bytes(data) -> bytes:
 
 
 def write_stdout(data: bytes) -> None:
-    """표준 출력에 바이트를 쓰고 비운다. 실패하면(파이프 끊김, 닫힌 표준 출력 등) FileWriteError("-")."""
+    """표준 출력에 바이트를 쓰고 비운다. 실패하면(파이프 끊김, 닫힌 표준 출력 등) FileWriteError("-").
+
+    표준 출력에 바이트 층(buffer)이 없으면(같은 프로세스에서 io.StringIO로 바꾼 경우) 그 객체를 건드리지 않고
+    FileWriteError("-")를 낸다.
+    """
+    _require_stdout(binary=True)
     _guard_stdout(lambda: sys.stdout.buffer.write(data))
 
 
@@ -131,7 +136,24 @@ def print_stdout(text: str) -> None:
 
     실패하면 write_stdout과 같이 FileWriteError("-").
     """
+    _require_stdout(binary=False)
     _guard_stdout(lambda: sys.stdout.write(text))
+
+
+def _require_stdout(binary: bool) -> None:
+    """쓰기 전에 표준 출력이 없거나(None) 바이트 층이 없으면 FileWriteError("-")를 낸다.
+
+    이 두 경우는 쓰다가 실패한 스트림이 없으므로 _guard_stdout의 복구(os.devnull로 돌리기, 닫기)를 하지 않는다.
+    """
+    if sys.stdout is None:
+        raise FileWriteError("-", "표준 출력이 없다")
+    if binary:
+        try:
+            sys.stdout.buffer
+        except AttributeError:
+            raise FileWriteError("-", "표준 출력에 바이트를 쓸 수 없다") from None
+        except ValueError:  # 분리된(detach) 스트림 등: 이전처럼 쓰다가 실패한 경우로 다룬다
+            pass
 
 
 def _guard_stdout(write: Callable[[], object]) -> None:
@@ -143,17 +165,34 @@ def _guard_stdout(write: Callable[[], object]) -> None:
     try:
         write()
         sys.stdout.flush()
-    except (OSError, ValueError, AttributeError) as e:  # AttributeError: 표준 출력이 없다(sys.stdout이 None)
+    except (OSError, ValueError) as e:
+        _silence_stdout()
+        raise FileWriteError("-", getattr(e, "strerror", None) or type(e).__name__) from e
+
+
+def _silence_stdout() -> None:
+    """쓰기에 실패한 표준 출력을 os.devnull로 돌린다. 돌리지 못하면 닫는다.
+
+    devnull을 연 임시 fd는 표준 출력의 fd와 다르면 성공·실패 모두에서 닫는다. 표준 출력의 fd(예: 1)가 이미 닫혀
+    있어 os.open이 그 번호를 다시 받았으면 그 fd가 곧 표준 출력이므로 닫지 않는다.
+    """
+    target = devnull = None
+    try:
+        target = sys.stdout.fileno()
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        if devnull != target:
+            os.dup2(devnull, target)
+    except (OSError, ValueError, AttributeError):
         try:
-            devnull = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(devnull, sys.stdout.fileno())
+            sys.stdout.close()
         except (OSError, ValueError, AttributeError):
+            pass
+    finally:
+        if devnull is not None and devnull != target:
             try:
-                sys.stdout.close()
-            except (OSError, ValueError, AttributeError):
+                os.close(devnull)
+            except OSError:
                 pass
-        reason = "표준 출력이 없다" if isinstance(e, AttributeError) else getattr(e, "strerror", None) or type(e).__name__
-        raise FileWriteError("-", reason) from e
 
 
 def write_output(path, data: bytes) -> None:
@@ -174,7 +213,10 @@ def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
 
     표준 출력은 하나만 받고, 같은 파일을 두 번 받지 않는다(CliError). 같은 파일은 정규화한 경로(abspath, normcase)가
     같은 경우와, 두 경로가 모두 이미 있는 파일이고 장치·파일 번호가 같은 경우(하드 링크, Windows 짧은 이름, 심볼릭 링크)다.
-    아직 없는 경로는 정규화한 경로로만 비교한다. 이미 있는 폴더는 아무것도 쓰기 전에 거절한다.
+    번호 비교는 양쪽 조회(os.stat)에 성공하고 파일 번호가 모두 0이 아닐 때만 한다. 한쪽이라도 조회에 실패하거나
+    번호가 0이면, 아직 없는 경로와 같이 정규화한 경로로만 비교한다. 지원 범위는 일반 파일 경로다. NTFS의 데이터
+    스트림(a.txt:one, a.txt:two)은 둘 다 이미 있으면 장치·파일 번호가 같아 같은 파일로 본다. 이미 있는 폴더는
+    아무것도 쓰기 전에 거절한다.
     파일을 모두 쓴 뒤에 표준 출력을 쓴다. 그래서 파일 하나라도 쓰지 못하면 표준 출력은 비어 있다
     (먼저 쓴 파일은 남을 수 있다).
     """
@@ -196,9 +238,10 @@ def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
 
 
 def _file_id(path):
-    """이미 있는 파일의 (장치 번호, 파일 번호). 없거나 확인할 수 없으면 None.
+    """이미 있는 파일의 (장치 번호, 파일 번호). 없거나 확인할 수 없으면(os.stat 실패) None.
 
     파일 번호가 0이면(파일 번호를 주지 않는 파일 시스템) 서로 다른 파일을 같다고 보지 않게 None으로 둔다.
+    write_outputs는 두 경로가 모두 None이 아닐 때만 이 값을 비교한다. NTFS의 데이터 스트림은 파일과 같은 값이다.
     """
     try:
         st = os.stat(path)
