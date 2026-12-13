@@ -20,8 +20,8 @@ sys.path.insert(0, str(SCRIPTS))
 
 from calculate_status import run as run_status  # noqa: E402
 from extract_content import extract  # noqa: E402
-from generate_report import DISCLAIMER, render  # noqa: E402
-from narak_lib import is_strict_datetime, load_json, load_schema, parse_datetime, validate  # noqa: E402
+from generate_report import DISCLAIMER, STATUS_TEXT, render  # noqa: E402
+from narak_lib import SEVERITY_OUTCOME, is_strict_datetime, load_json, load_schema, parse_datetime, validate  # noqa: E402
 from search_support import (  # noqa: E402
     WARN_AFTER_SEARCH,
     WARN_DATE_ONLY,
@@ -32,6 +32,12 @@ from search_support import (  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
 STATUS_ORDER = ["no_material_risk_found", "review_required", "hold_recommended"]
+
+
+def run_raw_env(*args: str) -> subprocess.CompletedProcess:
+    """PYTHONIOENCODING·PYTHONUTF8 없이 실행하고 바이트로 받는다(Windows 기본 인코딩 조건)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, env=env)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
@@ -341,6 +347,41 @@ class SearchSupportExitCodeTests(TempFileMixin, unittest.TestCase):
         self.assertTrue(res.stderr.startswith("usage:"), res.stderr)
         self.assertNotIn(self.FILE_ERROR, res.stderr)
 
+    def test_line_breaks_in_path_stay_on_one_line(self):
+        for bad in ("없는\n파일.md", "없는\r\n파일.md", "없는\u2028파일.md"):
+            with self.subTest(path=repr(bad)):
+                res = self.check("--content", bad, "화재 참사")
+                self.assertEqual(res.returncode, 2, res.stderr)
+                self.assertEqual(res.stdout, "")
+                self.assertEqual(len(res.stderr.splitlines()), 1, repr(res.stderr))
+                self.assertTrue(res.stderr.startswith(self.FILE_ERROR + "없는\\"), repr(res.stderr))
+
+    def test_unencodable_path_and_argument_exit_2(self):
+        # 짝 없는 surrogate가 든 경로·인자: 표준 오류가 strict였을 때는 트레이스백과 1로 끝났다.
+        res = self.check("--content", "\udc80.md", "화재 참사")
+        self.assert_file_error(res, "\\udc80.md")
+        res = self.check("--content", EXAMPLE_CONTENT, "화재 참사", "--\udc80")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertTrue(res.stderr.startswith("usage:"), res.stderr)
+        res = self.check("--content", EXAMPLE_CONTENT, "\udc80 sample@example.invalid")  # 거절은 그대로 1
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertFalse(json.loads(res.stdout)["ok"])
+
+    def test_korean_bad_argument_is_utf8_without_env(self):
+        # 검증 1회차: Windows에서 parse_args()가 utf8_stdio()보다 먼저 끝나 한글 인자 오류가 CP949로 나왔다.
+        res = run_raw_env("scripts/search_support.py", "check-queries", "--content", EXAMPLE_CONTENT, "화재", "--오타")
+        self.assertEqual(res.returncode, 2)
+        err = res.stderr.decode("utf-8")
+        self.assertTrue(err.startswith("usage:"), err)
+        self.assertIn("--오타", err)
+
+    def test_bad_value_is_input_error_not_file_error(self):
+        res = run("scripts/search_support.py", "windows", "--publish-at", "bad")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertEqual(res.stdout, "")
+        self.assertTrue(res.stderr.startswith("오류: "), res.stderr)
+        self.assertNotIn(self.FILE_ERROR, res.stderr)
+
     def test_other_subcommands_missing_file_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             missing = str(Path(d) / "none.json")
@@ -402,19 +443,32 @@ class ReportTests(unittest.TestCase):
         self.assertIn("category", res.stderr)
 
 
-class ReportSummaryTests(unittest.TestCase):
-    """이슈 #17: generate_report.py가 사용자에게 전할 요약과 면책 문구를 늘 출력한다."""
+class ReportSummaryTests(TempFileMixin, unittest.TestCase):
+    """이슈 #17: generate_report.py가 사용자에게 그대로 전할 요약과 면책 문구를 늘 출력한다.
 
-    STATUSES = ["no_material_risk_found", "review_required", "hold_recommended", "insufficient_evidence"]
+    요약에는 자유 입력(경로 등)이 없어야 한다(PR #26 검증 1회차: 파일 이름의 개인정보 재노출).
+    """
 
-    def report_with_status(self, d: str, status: str) -> Path:
+    # (상태, 등급, 최고 심각도): calculate_status.py가 낼 수 있는 조합
+    CASES = [(status, grade, sev) for sev, (grade, status) in SEVERITY_OUTCOME.items()] + [
+        ("insufficient_evidence", None, "medium"),
+    ]
+    PII = ("김가윤", "sample@example.invalid", "010-1234-5678")
+
+    def write_report(self, d: str, status: str, grade, severity: str) -> Path:
         report = load_json(ROOT / "examples" / "spend-10m.report.json")
-        report["status"] = status
-        if status == "insufficient_evidence":
-            report["grade"] = None  # calculate_status.py가 insufficient_evidence에 내는 값
-        p = Path(d) / f"{status}.json"
+        report.update(status=status, grade=grade, max_severity=severity)
+        p = Path(d) / f"{status}-{severity}.json"
         p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
         return p
+
+    def assert_summary(self, text: str, status: str, grade, severity: str):
+        lines = text.splitlines()
+        self.assertEqual(lines[0], "나락 감지기 결과")
+        self.assertEqual(lines[1], f"- 상태: `{status}` {STATUS_TEXT[status]}")
+        self.assertEqual(lines[2], "- 등급 (최고 심각도): " + ("-" if grade is None else f"{grade} (`{severity}`)"))
+        self.assertEqual(lines[-1], DISCLAIMER)
+        self.assertEqual(len(lines), 7, text)
 
     def test_template_uses_single_disclaimer(self):
         template = (ROOT / "templates" / "report.md").read_text(encoding="utf-8")
@@ -423,30 +477,67 @@ class ReportSummaryTests(unittest.TestCase):
         self.assertIn(DISCLAIMER, (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8"))
 
     def test_stdout_summary_has_disclaimer_for_every_status(self):
-        for status in self.STATUSES:
-            with self.subTest(status=status), tempfile.TemporaryDirectory() as d:
-                rp, md = self.report_with_status(d, status), Path(d) / "report.md"
+        for status, grade, severity in self.CASES:
+            with self.subTest(status=status, severity=severity), tempfile.TemporaryDirectory() as d:
+                rp, md = self.write_report(d, status, grade, severity), Path(d) / "report.md"
                 res = run("scripts/generate_report.py", str(rp), "-o", str(md))
                 self.assertEqual(res.returncode, 0, res.stderr)
-                out = res.stdout
-                self.assertEqual(out.strip().splitlines()[-1], DISCLAIMER)
-                self.assertIn(f"`{status}`", out)
-                self.assertIn(str(rp), out)
-                self.assertIn(str(md), out)
+                self.assertEqual(res.stderr, "")
+                self.assert_summary(res.stdout, status, grade, severity)
+                self.assertNotIn(d, res.stdout)
                 self.assertIn(DISCLAIMER, md.read_text(encoding="utf-8"))
 
     def test_summary_goes_to_stderr_when_markdown_on_stdout(self):
-        res = run("scripts/generate_report.py", "examples/spend-10m.report.json")
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertTrue(res.stdout.startswith("# 나락 감지기 보고서"))
-        self.assertNotIn("나락 감지기 결과", res.stdout)
-        self.assertEqual(res.stderr.strip().splitlines()[-1], DISCLAIMER)
+        expected = (ROOT / "examples" / "spend-10m.report.md").read_text(encoding="utf-8")
+        for extra in ((), ("-o", "-")):
+            with self.subTest(extra=extra):
+                res = run("scripts/generate_report.py", "examples/spend-10m.report.json", *extra)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(res.stdout, expected)
+                self.assert_summary(res.stderr, "review_required", "나락 주의보", "high")
+
+    def test_summary_has_no_path_or_pii_from_file_names(self):
+        # 검증 1회차 재현: 파일 이름의 이름·이메일·전화번호가 보고서에서는 가려지는데 요약 경로 줄에 그대로 나왔다.
+        name = "김가윤님 sample@example.invalid 010-1234-5678 원고.md"
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / name
+            src.write_text("김가윤님 sample@example.invalid 연락 정보입니다.\n", encoding="utf-8")
+            out = Path(d) / "narak-reports" / name
+            steps = [
+                ("scripts/extract_content.py", str(src), "-o", str(out / "extract.json"), "--draft-out", str(out / "draft.json")),
+                ("scripts/calculate_status.py", str(out / "draft.json"), "--extract", str(out / "extract.json"),
+                 "--content", str(src), "-o", str(out / "report.json")),
+            ]
+            for step in steps:
+                res = run(*step)
+                self.assertEqual(res.returncode, 0, res.stderr)
+            report = load_json(out / "report.json")
+            to_file = run("scripts/generate_report.py", str(out / "report.json"), "-o", str(out / "report.md"))
+            to_stdout = run("scripts/generate_report.py", str(out / "report.json"))
+        self.assertEqual((to_file.returncode, to_stdout.returncode), (0, 0), to_file.stderr + to_stdout.stderr)
+        for mode, text in (("-o 파일", to_file.stdout), ("-o 생략", to_stdout.stderr)):
+            with self.subTest(mode=mode):
+                self.assert_summary(text, report["status"], report["grade"], report["max_severity"])
+                for value in self.PII + ("원고", "narak-reports", d):
+                    self.assertNotIn(value, text)
+        self.assertEqual(to_file.stdout, to_stdout.stderr)  # 두 모드의 요약이 같다
+
+    def test_bad_argument_error_is_utf8_without_env(self):
+        res = run_raw_env("scripts/generate_report.py", "examples/spend-10m.report.json", "--오타")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("--오타", res.stderr.decode("utf-8"))
 
     def test_skill_md_tells_agent_to_relay_summary_verbatim(self):
         text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
-        step5 = text[text.index("### 5."):]
-        self.assertIn("표준 출력에 낸 결과 요약", step5)
-        self.assertIn("그대로 넣는다", step5)
+        start = text.index("### 5.")
+        nxt = re.search(r"\n#{2,3} ", text[start + 1:])
+        step5 = text[start:start + 1 + nxt.start()] if nxt else text[start:]
+        criterion = next(line for line in step5.splitlines() if line.startswith("완료 기준:"))
+        self.assertIn("generate_report.py", criterion)
+        self.assertIn("결과 요약", criterion)
+        self.assertIn("그대로", criterion)
+        self.assertIn("면책 문구", criterion)
+        self.assertIn("보고서 경로", criterion)  # 경로는 요약 밖에서 에이전트가 알린다
 
 
 class SchemaTests(unittest.TestCase):
