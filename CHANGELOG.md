@@ -7,6 +7,12 @@
 ### 추가
 
 - 스킬 버전을 `VERSION` 파일에 두고 이 변경 기록을 만들었다. 버전 규칙은 ADR 0005에 있고, `tests/test_version.py`가 `VERSION`과 이 파일의 첫 번째 숫자 버전 제목이 같은지 확인한다. ([#12])
+- `generate_report.py`가 성공하면 사용자에게 그대로 전할 결과 요약(상태, 등급, 수동 검토, 공개 직전 재검사, 마지막 줄의 면책 문구)을 낸다. 요약에는 경로 같은 자유 입력을 넣지 않는다. `SKILL.md` 5단계는 이 요약을 고치지 말고 최종 응답에 넣게 한다. 면책 문구는 `generate_report.DISCLAIMER` 한 곳에 두고 Markdown 보고서도 같은 문장을 쓴다(보고서 내용은 그대로다). ([#17], [#26], ADR 0006)
+
+### 변경
+
+- **동작 변경**: `search_support.py`에서 입력 파일(`--content`, `--draft`, 출처 JSON)을 읽을 수 없으면 트레이스백과 종료 코드 1 대신 `오류: 파일을 읽을 수 없다: <경로> (<사유>)` 한 줄과 종료 코드 2로 끝난다. 종료 코드 1은 `check-queries`의 검색어 거절에만 쓴다. 2의 원인은 표준 오류 첫머리(`오류: 파일을 읽을 수 없다: `, `usage:`, 그 밖의 `오류: `)로 가린다. 한글이 든 인자 오류도 UTF-8로 나온다. 보장 범위는 `check-queries` 전체와 세 하위 명령의 입력 파일 읽기이고, 나머지 경로는 [#28]에서 다룬다. ([#22], [#26], ADR 0006)
+- **동작 변경**: `generate_report.py -o <파일>`이 표준 출력에 위 결과 요약을 낸다(이전에는 아무것도 내지 않았다). `-o`를 생략하거나 `-o -`이면 표준 출력은 이전과 같은 Markdown뿐이고 요약은 표준 오류로 나온다. ([#17], [#26])
 
 ## [0.1.0] - 2026-12-11
 
@@ -56,3 +62,7 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#4]: https://github.com/djtutol/narak-detector-project/pull/4
 [#5]: https://github.com/djtutol/narak-detector-project/pull/5
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
+[#17]: https://github.com/djtutol/narak-detector-project/issues/17
+[#22]: https://github.com/djtutol/narak-detector-project/issues/22
+[#26]: https://github.com/djtutol/narak-detector-project/pull/26
+[#28]: https://github.com/djtutol/narak-detector-project/issues/28
