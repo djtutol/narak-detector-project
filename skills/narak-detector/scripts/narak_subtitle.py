@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import html
 import re
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 
@@ -215,33 +216,41 @@ def _body_line(fmt: str, line: str, line_no: int = 0) -> tuple[str, list[str], L
 
 
 # 서식 경계에 닿는 후보를 찾을 조각의 최대 길이. 전화번호(+82와 구분자 포함 약 20자), 주민등록번호(14자),
-# 호칭 붙은 이름(4자와 호칭 확인 3자)보다 길다. 이메일은 경계와 관계없이 표시 글 전체에서 찾은 구간이 덮는다.
+# 호칭 붙은 이름(4자와 호칭 확인 3자)보다 길다. 이보다 긴 후보(긴 이메일 등)는 (가)와 (다)로 찾는다(marked_spans).
 _WINDOW = 32
 _LOOKAHEAD = 3  # 정규식이 후보 뒤에서 확인하는 최대 글자 수(이름의 " 씨" 다음 한 글자)
 
 
 def marked_spans(text: str, cuts=()) -> list[Span]:
-    """표시 글의 개인정보 후보 구간. 서식이 없으면 pii_spans(text)와 같다.
+    """표시 글의 개인정보 후보 구간(겹치지 않음, 앞에서부터).
 
     서식이 있던 자리는 식별자의 경계일 수도 있다고 본다(태그를 지우면 `1<i>010-…</i>`가 `1010-…`이 된다).
     (가) 표시 글 전체에서 찾은 구간, (나) 서식 자리에서 시작하거나 끝나는 조각(길이 _WINDOW 이하)에서 찾은 구간 중
     그 자리에서 시작하거나 끝나는 것을 모은다. 조각의 다른 쪽 끝이 서식 자리나 글의 끝이 아니면, 정규식이 그 끝 너머를
-    보지 못한 후보는 버린다. 겹치는 구간은 하나로 합친다(종류는 가장 긴 후보의 것). 경계마다 조각이 많아야
-    _WINDOW + 1개라 작업량은 서식 수에 비례한다.
+    보지 못한 후보는 버린다. 겹치는 구간은 하나로 합친다(종류는 가장 긴 후보의 것).
+    (다) 합친 구간 밖에 남은 토막마다 pii_spans를 다시 돌려 새 구간이 없을 때까지 더한다(_settle). 그래서 이 구간으로
+    가린 글에 pii_spans를 다시 돌려도 통일 표기 밖에서 새 후보가 나오지 않는다. pii_spans는 겹치는 후보 가운데 먼저
+    시작한 것만 남기므로(`010 1234 5678sample…@…`의 이메일은 앞 `5678`부터 맞아 전화번호와 겹친다), (가)만으로는
+    버려진 후보가 가린 뒤에 그대로 남을 수 있다.
+    서식이 없으면 (가)와 (다)만 한다. 경계 하나에서 보는 조각은 앞뒤 _WINDOW칸 안의 경계와 창 끝까지라 양쪽 _WINDOW개씩
+    많아야 2 × _WINDOW개이고, 그 경계들은 정렬한 위치에서 이진 탐색으로 고른다.
     """
     found = pii_spans(text)
     n = len(text)
     inner = sorted({c for c in cuts if 0 < c < n})
     if not inner:
-        return found
-    edges = set(inner) | {0, n}
+        return _settle(text, found)
+    edges = [0, *inner, n]
+    edge_set = set(edges)
     for c in inner:
-        for e in {e for e in edges if c < e <= c + _WINDOW} | {min(n, c + _WINDOW)}:
-            piece, real = text[c:e], e in edges
+        right = edges[bisect_right(edges, c):bisect_right(edges, c + _WINDOW)]
+        for e in {*right, min(n, c + _WINDOW)}:
+            piece, real = text[c:e], e in edge_set
             found += [Span(c + s.start, c + s.end, s.kind) for s in pii_spans(piece)
                       if s.start == 0 and (real or s.end + _LOOKAHEAD <= len(piece))]
-        for b in {b for b in edges if c - _WINDOW <= b < c} | {max(0, c - _WINDOW)}:
-            piece, real = text[b:c], b in edges
+        left = edges[bisect_left(edges, c - _WINDOW):bisect_left(edges, c)]
+        for b in {*left, max(0, c - _WINDOW)}:
+            piece, real = text[b:c], b in edge_set
             found += [Span(b + s.start, b + s.end, s.kind) for s in pii_spans(piece)
                       if s.end == len(piece) and (real or s.start >= 1)]
     groups: list[list] = []
@@ -251,7 +260,29 @@ def marked_spans(text: str, cuts=()) -> list[Span]:
             groups[-1][2].append(s)
         else:
             groups.append([s.start, s.end, [s]])
-    return [Span(a, b, max(ss, key=lambda s: (s.end - s.start, -s.start)).kind) for a, b, ss in groups]
+    merged = [Span(a, b, max(ss, key=lambda s: (s.end - s.start, -s.start)).kind) for a, b, ss in groups]
+    return _settle(text, merged)
+
+
+def _settle(text: str, spans: list[Span], start: int = 0, end: int | None = None) -> list[Span]:
+    """spans(겹치지 않음, 앞에서부터, [start, end) 안)에 그 밖에 남은 토막마다 pii_spans로 찾은 구간을 더한다.
+
+    새로 찾은 구간 사이의 토막도 다시 본다. 토막의 양 끝은 가린 뒤의 통일 표기 자리라, 토막만 떼어 찾은 결과가
+    가린 글에서 찾은 결과와 같다(통일 표기의 글자 `[`, `]`, 한글은 전화번호·이메일·주민등록번호 꼴에 들지 않는다).
+    """
+    end = len(text) if end is None else end
+    out, pos = [], start
+    for s in [*spans, None]:
+        stop = end if s is None else s.start
+        if stop > pos:
+            new = [Span(pos + t.start, pos + t.end, t.kind) for t in pii_spans(text[pos:stop])]
+            if new:
+                out += _settle(text, new, pos, stop)
+        if s is None:
+            break
+        out.append(s)
+        pos = s.end
+    return out
 
 
 def mask_marked(text: str, spans: list[Span], names: tuple[str, ...] = ()) -> str:

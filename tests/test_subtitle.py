@@ -10,6 +10,8 @@
 걸친 칸(지금 동작 고정)과 자막의 장면 위치 보류 사유.
 독립 검증 2회차의 수정: GluedIdentifierTests(중첩 서식·문자 참조·화자, 추출본 인용의 유지와 심각도), CueQuoteSpanTests
 (가림과 인용 대조가 같은 구간, 무관한 칸, 태그 속성의 값, 손으로 고친 추출본).
+독립 검증 3회차의 수정: AdjacentIdentifierTests(종류가 다른 식별자가 맞닿아 겹친 후보가 버려지던 경우, 가린 표시 글에
+다시 탐지를 돌려도 후보가 남지 않는 불변 조건).
 자막 내용, 인물, 번호는 모두 지어낸 값이다.
 """
 
@@ -42,7 +44,7 @@ from extract_content import draft_skeleton, extract_bytes  # noqa: E402
 from generate_report import render  # noqa: E402
 from narak_lib import load_json, span_text  # noqa: E402
 from narak_subtitle import SubtitleError, cues_in_range, parse_subtitle  # noqa: E402
-from narak_text import MIN_QUOTE_CHARS  # noqa: E402
+from narak_text import MIN_QUOTE_CHARS, pii_spans  # noqa: E402
 from test_status import base_draft  # noqa: E402
 
 EXAMPLES = SKILL_DIR / "examples"
@@ -743,6 +745,142 @@ class CueQuoteSpanTests(unittest.TestCase):
         ex["cues"][0]["text"] = "예약 [전화번호]8 주세요"
         _, errors = run(draft, ex, raw)
         self.assertEqual(errors, ["추출본(--extract)의 cues가 원문(--content)에서 다시 만든 값과 다르다"])
+
+
+def shown_texts(ex: dict) -> list[str]:
+    """추출본의 표시 글: 제목, 줄, 칸의 본문·화자·칸 이름."""
+    texts = [ex["title"]["text"]] if ex.get("title") else []
+    texts += [line["text"] for line in ex["lines"]]
+    for c in ex["cues"]:
+        texts += [c["text"], *c["speakers"], *([c["id"]] if c["id"] is not None else [])]
+    return texts
+
+
+def left_after_masking(ex: dict) -> list[tuple[str, str]]:
+    """가린 표시 글에 pii_spans를 다시 돌려 나온 (글, 후보). 통일 표기는 후보가 되지 않으므로 모두 통일 표기 밖이다."""
+    return [(t, t[s.start:s.end]) for t in shown_texts(ex) for s in pii_spans(t)]
+
+
+def email_of(length: int) -> str:
+    """`s`로 시작하는 길이 length의 시험용 주소(`@example.invalid` 16자 포함)."""
+    return ("sample.long.subtitle" * 3)[:length - 16] + "@example.invalid"
+
+
+LONG_EMAIL = email_of(36)  # sample.long.subtitle@example.invalid
+SPACED_PHONE = "010 1234 5678"
+RRN = "991332-1234567"
+
+
+def both(body: str) -> list[tuple[str, str]]:
+    return [("clip.srt", srt(("00:00:01,000", "00:00:03,000", body))), ("clip.vtt", vtt(("00:01.000", "00:03.000", body)))]
+
+
+# 독립 검증 3회차 1번의 재현과 변형: (이름, 원문, 기대 본문, 기대 화자, 기대 후보 종류, 원값들).
+def adjacent_cases() -> list[tuple]:
+    cases = []
+    for length in (31, 32, 33, 36, 48):
+        email = email_of(length)
+        for name, text in both(f"전화 {SPACED_PHONE}<i>{email}</i> 문의"):
+            cases.append((f"len {length} {name}", name, text, "전화 [전화번호][이메일] 문의", [],
+                          ["kr_phone", "email"], [email]))
+    variants = {
+        "space before tag": (f"전화 {SPACED_PHONE} <i>{LONG_EMAIL}</i> 문의", "전화 [전화번호] [이메일] 문의",
+                             ["kr_phone", "email"], [LONG_EMAIL]),
+        "no text after": (f"전화 {SPACED_PHONE}<i>{LONG_EMAIL}</i>", "전화 [전화번호][이메일]",
+                          ["kr_phone", "email"], [LONG_EMAIL]),
+        # 주민등록번호 꼴과 주소는 태그를 지운 글에서 한 이메일 모양이라 한 구간(이메일)으로 합쳐 한 번 센다.
+        "rrn then email": (f"번호 {RRN}<i>{LONG_EMAIL}</i> 문의", "번호 [이메일] 문의", ["email"], [RRN, LONG_EMAIL]),
+        "email then phone": (f"메일 {LONG_EMAIL}<i>{PHONE}</i> 문의", "메일 [이메일][전화번호] 문의",
+                             ["email", "kr_phone"], [LONG_EMAIL, PHONE]),
+    }
+    for label, (body, masked, kinds, raw) in variants.items():
+        for name, text in both(body):
+            cases.append((f"{label} {name}", name, text, masked, [], kinds, raw))
+    ref = "&#115;" + LONG_EMAIL[1:]
+    cases.append(("vtt reference", "clip.vtt", vtt(("00:01.000", "00:03.000", f"전화 {SPACED_PHONE}{ref} 문의")),
+                  "전화 [전화번호][이메일] 문의", [], ["kr_phone", "email"], [LONG_EMAIL]))
+    cases.append(("vtt speaker", "clip.vtt", vtt(("00:01.000", "00:03.000", f"<v {SPACED_PHONE}{ref}>말입니다")),
+                  "말입니다", ["[전화번호][이메일]"], ["kr_phone", "email"], [LONG_EMAIL]))
+    return cases
+
+
+class AdjacentIdentifierTests(unittest.TestCase):
+    """종류가 다른 식별자가 맞닿으면 pii_spans가 겹친 후보 하나를 버린다. 가린 뒤 남은 토막을 다시 찾아 더한다(독립 검증 3회차 1번).
+
+    불변 조건: 자막 추출본의 표시 글(제목, 줄, 본문, 화자, 칸 이름)에 pii_spans를 다시 돌리면 후보가 없다.
+    """
+
+    def assert_no_raw(self, out: str, raw: list[str], where: str = "") -> None:
+        for value in [*raw, SPACED_PHONE, "12345678", "example.invalid", LONG_EMAIL.split("@")[0][:15]]:
+            self.assertNotIn(value, out, where)
+
+    def test_adjacent_identifiers_masked_and_counted(self):
+        for label, name, text, masked, speakers, kinds, raw in adjacent_cases():
+            with self.subTest(label):
+                ex = extracted(text, name)
+                self.assertEqual((ex["cues"][0]["text"], ex["cues"][0]["speakers"]), (masked, speakers))
+                self.assertEqual([c["type"] for c in ex["pii_candidates"]], kinds)
+                self.assertEqual(left_after_masking(ex), [])
+                self.assert_no_raw(json.dumps(ex, ensure_ascii=False)
+                                   + json.dumps(draft_skeleton(ex, META), ensure_ascii=False), raw)
+
+    def test_glued_cue_id_masked_like_body(self):
+        # 칸 이름은 서식을 풀지 않고 원래 줄을 같은 함수로(서식 자리 없이) 가린다.
+        ex = extracted(f"WEBVTT\n\n{SPACED_PHONE}{LONG_EMAIL}\n00:01.000 --> 00:02.000\n안녕하세요\n", "a.vtt")
+        self.assertEqual(ex["cues"][0]["id"], "[전화번호][이메일]")
+        self.assertEqual(ex["lines"][2]["text"], "[전화번호][이메일]")
+        self.assertEqual([(c["line"], c["type"]) for c in ex["pii_candidates"]], [(3, "kr_phone"), (3, "email")])
+        self.assertEqual(left_after_masking(ex), [])
+        self.assert_no_raw(json.dumps(ex, ensure_ascii=False), [LONG_EMAIL])
+
+    def test_cue_quote_holds_and_raw_value_absent_from_every_output(self):
+        def critical(ex: dict, excerpt: str | None = None) -> list[dict]:
+            return [subtitle_finding("F001", ex["cues"][0]["text"] if excerpt is None else excerpt, 0,
+                                     ex["cues"][0]["end_ms"], severity="critical",
+                                     basis={"type": "content_property", "property": "personal_information"})]
+
+        with tempfile.TemporaryDirectory() as d:
+            for label, name, text, masked, speakers, kinds, raw in adjacent_cases():
+                if speakers:
+                    continue  # 화자 사례의 대사에는 식별자가 없다(추출본 검사는 위 테스트)
+                with self.subTest(label):
+                    folder = Path(d) / label.replace(" ", "-")
+                    folder.mkdir()
+                    ex, report, outputs = run_pipeline(folder, name, text, critical)
+                    self.assertEqual((report["withheld_findings"], report["status"]), ([], "hold_recommended"))
+                    self.assertEqual(report["findings"][0]["excerpt"], masked)
+                    for where, out in outputs.items():
+                        self.assert_no_raw(out, raw, where)
+
+    def test_address_only_quote_is_kept(self):
+        # 추출본의 주소 부분([이메일] 문의)만 인용한 개인정보 지적도 그 구간이 있어 남는다.
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in both(f"전화 {SPACED_PHONE}<i>{LONG_EMAIL}</i> 문의"):
+                with self.subTest(name):
+                    folder = Path(d) / name
+                    folder.mkdir()
+                    ex, report, outputs = run_pipeline(folder, name, text, lambda ex: [subtitle_finding(
+                        "F001", "[이메일] 문의", 0, ex["cues"][0]["end_ms"], severity="critical",
+                        basis={"type": "content_property", "property": "personal_information"})])
+                    self.assertEqual((report["withheld_findings"], report["status"]), ([], "hold_recommended"))
+                    self.assertEqual(report["findings"][0]["excerpt"], "[이메일] 문의")
+                    for where, out in outputs.items():
+                        self.assert_no_raw(out, [LONG_EMAIL], where)
+
+    def test_masked_text_has_no_candidates_left(self):
+        # 불변 조건을 앞 회차의 대표 입력과 예시 파일에 함께 건다.
+        texts = [(f"glued {k}", name, text) for k, (name, text, _) in GLUED.items()]
+        texts += [(f"nested {k}", name, text) for k, (name, text) in GLUED_NESTED.items()]
+        texts += [(f"whole {k} {name}", name, text) for k, (body, _, _) in WHOLE_IDENTIFIERS.items()
+                  for name, text in both(body)]
+        four = f"{PHONE} sample@example.invalid 991332-1234567 김가상님"
+        texts.append(("every vtt place", "a.vtt", f"WEBVTT {four}\n\nNOTE {four}\n\nSTYLE\n{four}\n\nREGION\nid:{four}\n\n"
+                                                  f"{four}\n00:01.000 --> 00:02.000 {four}\n<v {four}>{four}\n"))
+        texts += [(f"example {p.name}", p.name, p.read_text(encoding="utf-8"))
+                  for p in (EXAMPLES / "subtitle.srt", EXAMPLES / "subtitle-live.vtt")]
+        for label, name, text in texts:
+            with self.subTest(label):
+                self.assertEqual(left_after_masking(extracted(text, name)), [])
 
 
 class ExamplePipelineTests(unittest.TestCase):

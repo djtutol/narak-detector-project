@@ -177,7 +177,8 @@ def extract_subtitle(raw: bytes, path: str, fmt: str) -> dict:
 
     본문과 화자 이름의 개인정보 후보는 표시 글의 구간(narak_subtitle.marked_spans)으로 찾는다. 서식(태그, SRT 서식 지시,
     VTT 문자 참조)이 있던 자리를 식별자의 경계로도 보아, 태그를 지우면 앞 숫자와 붙는 번호(`1<i>010-…</i>`)도 찾는다.
-    겹치는 후보는 하나로 합쳐 한 번 세고 한 번 가린다. 계산 단계의 인용 대조도 같은 구간을 쓴다(cue_quote_text).
+    겹치는 후보는 하나로 합쳐 한 번 세고 한 번 가린다. 가리고 남은 토막에서 다시 찾은 후보도 더한다. 본문이 아닌 줄(칸 이름
+    등)은 서식을 풀지 않고 원래 줄에 같은 함수를 서식 자리 없이 쓴다. 계산 단계의 인용 대조도 같은 구간을 쓴다(cue_quote_text).
     지운 서식 안에만 있는 글(태그 속성 등)에서 찾은 후보는 pii_candidates에 세지만 표시 글에는 없어 가릴 글자도 없다.
     """
     text = raw.decode("utf-8-sig")
@@ -186,7 +187,7 @@ def extract_subtitle(raw: bytes, path: str, fmt: str) -> dict:
     names = known_names(content_text(raw, path))
 
     def mask(s: str) -> str:
-        return mask_pii(s, names)
+        return mask_marked(s, marked_spans(s), names)
 
     # 본문 줄 번호 -> (표시 글, 화자 이름들, 가린 표시 글, 표시 글·화자 이름의 후보, 서식 안 글의 후보)
     body = {}
@@ -220,7 +221,7 @@ def extract_subtitle(raw: bytes, path: str, fmt: str) -> dict:
         return [line]
 
     def candidates(i: int, line: str) -> list[dict]:
-        spans = body[i][3] + body[i][4] if i in body else [s for t in searched(i, line) for s in pii_spans(t)]
+        spans = body[i][3] + body[i][4] if i in body else [s for t in searched(i, line) for s in marked_spans(t)]
         return [{"line": i, "type": s.kind, "match_length": s.end - s.start} for s in spans]
 
     numbered = [{"n": i, "text": shown(i, line)} for i, line in enumerate(lines, start=1)]
