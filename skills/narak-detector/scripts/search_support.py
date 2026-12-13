@@ -24,6 +24,11 @@
     이스케이프해 한 줄로 유지한다. 그 밖의 입력값(잘못된 시각 문자열 등)은 오류 줄에 실릴 수 있다.
     normalize가 성공하면 빠진 출처마다 표준 오류에 "제외: <URL> (<사유>)" 한 줄을 낸다. 이 줄도 같은 방식으로 가린다.
 
+check-queries의 --content가 자막 파일(.srt, .vtt)이면 calculate_status.py의 사후 검사와 같은 글(extract_content.content_text:
+원문 뒤에 태그·문자 참조를 푼 본문 줄과 화자 이름을 덧붙인 글)로 검사하고, 거절한 검색어의 이름도 그 글에서 찾아 가린다.
+깨진 자막이면 검사하지 않고 "오류: 자막(SRT) 형식이 아니다: "처럼 시작하는 한 줄과 2로 끝난다(줄 번호와 고정된 설명만
+싣는다). 텍스트·Markdown(그 밖의 확장자)은 원문 그대로 검사한다.
+
 check-queries는 검색어 목록 앞에 --를 넣는다. 없으면 "--help"처럼 -로 시작하는 검색어를 argparse가 옵션으로
 읽어 검사하지 않고 도움말과 0으로 끝난다. 통과는 0이고 표준 출력이 위 JSON일 때뿐이다.
 
@@ -58,13 +63,17 @@ from narak_cli import (
     EXIT_ERROR,
     EXIT_OK,
     CliError,
+    decode_utf8,
     error_line,
     print_error,
+    read_bytes_file,
     read_json_file,
     read_text_file,
     run_guarded,
     write_json,
 )
+from extract_content import content_text
+from narak_subtitle import SubtitleError, subtitle_format
 from narak_text import known_names, mask_query, query_problems
 
 WINDOWS = [("24h", timedelta(hours=24)), ("72h", timedelta(hours=72)), ("7d", timedelta(days=7))]
@@ -94,6 +103,22 @@ def check_queries(queries: list[str], content: str) -> list[dict]:
         {**p, "query": mask_query(p["query"], names).encode("utf-8", "backslashreplace").decode("utf-8")}
         for p in query_problems(queries, content)
     ]
+
+
+def query_check_text(path: str) -> str:
+    """검색어 검사에 쓰는 원문 글. 자막 파일은 calculate_status.py의 사후 검사와 같은 글(content_text)이다.
+
+    텍스트·Markdown은 디코딩한 원문 그대로다(이전과 같다). 자막이 깨졌으면 SubtitleError(종료 코드 2, 줄 번호와
+    고정된 설명만)를 낸다. 검색어를 보내기 전에 끝나도록 검사보다 먼저 부른다.
+    """
+    if subtitle_format(path) is None:
+        return read_text_file(path)
+    raw = read_bytes_file(path)
+    decode_utf8(raw, path)  # UTF-8이 아니면 FileReadError
+    try:
+        return content_text(raw, path)
+    except SubtitleError as e:  # 메시지에는 줄 번호와 고정된 설명만 있다(자막 본문을 싣지 않는다)
+        raise SubtitleError(f"{e} ({path})") from e
 
 
 def _latest_moment(published: date | datetime, publish_at: datetime, market: str) -> datetime:
@@ -229,7 +254,7 @@ def _run(args, now: datetime) -> int:
             write_json(windows(publish_at), None)
             return EXIT_OK
         if args.cmd == "check-queries":
-            content = read_text_file(args.content)
+            content = query_check_text(args.content)
             problems = check_queries(args.queries, content)
             write_json({"ok": not problems, "problems": problems}, None)
             return EXIT_OK if not problems else EXIT_CHECK_FAILED

@@ -5,7 +5,7 @@
 실행 시각(analyzed_at)만 고정 값으로 바꾸고, 운영체제 차이(표준 출력·오류의 CRLF, Windows 경로 구분자)를 지워 비교한다.
 
 입력: 예시 원문 spend-10m.md, 개인정보·지시 의심 줄이 있는 pii.md, 그리고 자막처럼 보이는 줄(번호, 시간 줄, 태그,
-WEBVTT, NOTE)을 담은 텍스트 sample.txt와 그 사본(확장자 없음, .markdown). 텍스트 입력은 확장자로만 정하고 자막으로
+WEBVTT, NOTE)을 담은 텍스트 sample.txt와 그 사본(확장자 없음, .markdown). 추출·계산·표시와 검색 전 검사(check-queries)를 돌린다. 텍스트 입력은 확장자로만 정하고 자막으로
 읽지 않는다는 것도 함께 확인한다.
 
 시험 자료를 다시 만들려면(스크립트를 바꾼 main에서만): python tests/test_text_regression.py --regenerate <스킬 폴더>
@@ -45,6 +45,9 @@ FIXTURE_INPUTS = {
 }
 PUB = ["--publish-at", "2026-12-10T19:00:00+09:00"]
 
+CHECK_QUERIES = ["가상 소식", "안녕하세요 김가상님 문의", "i>안녕하세요</i> 김가상님, 문의는 010-1234-5678로 주세요",
+                 "동네 빵집 소식 2026년 12월"]
+
 # (이름, 스크립트, 인자, 비교할 출력 파일)
 CASES = [
     ("extract-spend", "extract_content.py", ["in/spend-10m.md", *PUB, "-o", "out/spend.extract.json",
@@ -73,6 +76,11 @@ CASES = [
     ("report-pii-stdout", "generate_report.py", ["out/pii.report.json"], []),
     ("report-nocontent", "generate_report.py", ["out/nocontent.report.json", "-o", "out/nocontent.report.md"],
      ["out/nocontent.report.md"]),
+    # 검색 전 검사(check-queries): 자막 파일만 태그를 푼 글로 검사하고, 텍스트 확장자는 원문 그대로다(독립 검증 1회차 1번).
+    # 태그까지 원문을 복사한 검색어는 원문 복사로, 호칭 붙은 이름과 전화번호는 개인정보로 거절하고(가린 query) 나머지는 통과한다.
+    *[(f"check-{label}", "search_support.py", ["check-queries", "--content", path, "--", *CHECK_QUERIES], [])
+      for label, path in (("sample-txt", "in/sample.txt"), ("sample-noext", "in/sample"),
+                          ("sample-markdown", "in/sample.markdown"), ("spend", "in/spend-10m.md"))],
 ]
 
 

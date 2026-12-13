@@ -14,10 +14,11 @@ extract_content.py가 추출본을 만들 때와 calculate_status.py가 원문�
 - 시간 줄 뒤의 글(VTT의 칸 설정, SRT의 좌표)은 칸 설정으로 보고 본문에 넣지 않는다.
 - 본문 줄의 태그(`<i>`, `<b>`, `<c.class>`, `<v 화자>`, `<00:00:01.000>` 등 `<...>`)는 지우고 안의 글자는 남긴다.
   `<v 화자>`의 화자 이름은 본문이 아니라 칸의 화자(speakers)로 따로 둔다. SRT의 `{\\an8}` 같은 서식 지시도 지운다.
-  VTT는 문자 참조(`&amp;`, `&lt;` 등)를 글자로 바꾼다(SRT에는 문자 참조 규칙이 없어 그대로 둔다).
+  VTT는 문자 참조(`&amp;`, `&lt;` 등)를 글자로 바꾼다(SRT에는 문자 참조 규칙이 없어 그대로 둔다). 값이 유니코드 범위
+  (U+10FFFF)를 넘는 숫자 참조는 그 줄의 형식 오류다(ADR 0011).
 - 깨진 파일: 시간 줄 형식이 틀림, 분·초가 60 이상, 끝 시각이 시작 시각보다 늦지 않음, 번호 줄 다음에 시간 줄이 없음,
-  빈 줄 없이 다음 시간 줄이 이어짐, VTT의 첫 줄이 WEBVTT가 아님, 머리말·NOTE에 `-->`가 있음, 시간 줄이 없는 블록,
-  칸이 하나도 없음.
+  빈 줄 없이 다음 시간 줄이 이어짐, VTT의 첫 줄이 WEBVTT가 아님, 머리말(첫 줄 포함)·NOTE·STYLE·REGION에 `-->`가 있음,
+  시간 줄이 없는 블록, 범위를 넘는 숫자 문자 참조, 칸이 하나도 없음.
 - 시간이 겹치거나 파일 순서와 시간 순서가 다른 칸은 받는다(그대로 둔다). 인용 대조는 시간 순서로 잇는다(ADR 0011).
 """
 
@@ -46,6 +47,9 @@ _VTT_STYLE_REGION = re.compile(r"^(?:STYLE|REGION)(?:[ \t].*)?$")
 _TAG = re.compile(r"<[^<>\n]*>")
 _VOICE = re.compile(r"^<v(?:\.[^ \t<>]*)?[ \t]+([^<>]*)>$")
 _SRT_OVERRIDE = re.compile(r"\{\\[^{}\n]*\}")
+# html.unescape가 찾는 문자 참조와 같은 모양(숫자 참조는 직접 범위를 확인한 뒤 바꾼다).
+_CHARREF = re.compile(r"&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)")
+_MAX_CODEPOINT = 0x10FFFF
 
 
 class SubtitleError(CliError, ValueError):
@@ -111,7 +115,28 @@ def _timing(fmt: str, line_no: int, line: str) -> tuple[int, int, str] | None:
     return start, end, (g[8] or "").strip()
 
 
-def _body_line(fmt: str, line: str) -> tuple[str, list[str]]:
+def _unescape(fmt: str, line_no: int, text: str) -> str:
+    """VTT 문자 참조를 글자로 바꾼다. 이름 참조와 범위 안의 숫자 참조는 html.unescape와 같은 결과다.
+
+    값이 U+10FFFF를 넘는 숫자 참조(자릿수가 아주 긴 것 포함)는 Python 판마다 결과가 달라(U+FFFD 또는 ValueError)
+    그 줄의 형식 오류로 정한다(ADR 0011).
+    """
+
+    def one(m: re.Match) -> str:
+        ref = m.group(1)
+        if not ref.startswith("#"):
+            return html.unescape(m.group(0))
+        hexa = ref[1:2] in ("x", "X")
+        digits = ref[2:] if hexa else ref[1:]
+        digits = digits.rstrip(";").lstrip("0") or "0"
+        if len(digits) > (6 if hexa else 7) or int(digits, 16 if hexa else 10) > _MAX_CODEPOINT:
+            raise _fail(fmt, line_no, "숫자 문자 참조의 값이 유니코드 범위(U+10FFFF)를 넘는다")
+        return html.unescape(f"&#{int(digits, 16 if hexa else 10)};")
+
+    return _CHARREF.sub(one, text)
+
+
+def _body_line(fmt: str, line: str, line_no: int = 0) -> tuple[str, list[str]]:
     """본문 줄 하나에서 (태그를 뺀 본문, 화자 이름들)."""
     voices = []
 
@@ -125,8 +150,8 @@ def _body_line(fmt: str, line: str) -> tuple[str, list[str]]:
     if fmt == "srt":
         text = _SRT_OVERRIDE.sub("", text)
     else:
-        text = html.unescape(text)
-        voices = [html.unescape(v) for v in voices]
+        text = _unescape(fmt, line_no, text)
+        voices = [_unescape(fmt, line_no, v) for v in voices]
     return text.strip(), voices
 
 
@@ -153,6 +178,8 @@ def parse_subtitle(lines: list[str], fmt: str) -> Subtitle:
         if not lines or not _VTT_HEADER.match(lines[0].rstrip()):
             raise _fail(fmt, 1, "첫 줄이 WEBVTT로 시작하지 않는다")
         start = next((i for i, ln in enumerate(lines) if not ln.strip()), len(lines))
+        if "-->" in lines[0]:
+            raise _fail(fmt, 1, "WEBVTT 줄에 -->가 있다(WEBVTT 뒤에는 공백·탭과 설명 글만 온다)")
         for i in range(1, start):
             if "-->" in lines[i]:
                 raise _fail(fmt, i + 1, "머리말 안에 -->가 있다(머리말 뒤에 빈 줄이 없다)")
@@ -166,6 +193,10 @@ def parse_subtitle(lines: list[str], fmt: str) -> Subtitle:
             continue
         timed = [k for k, (no, ln) in enumerate(block[:2]) if timing_re.match(ln.strip()) or "-->" in ln]
         if fmt == "vtt" and _VTT_STYLE_REGION.match(first.rstrip()) and not timed:
+            bad = next((no for no, ln in block if "-->" in ln), None)
+            if bad:
+                kind = first.split()[0]
+                raise _fail(fmt, bad, f"{kind} 블록 안에 -->가 있다({kind} 뒤에 빈 줄이 없다)")
             continue
         if not timed:
             reason = "번호 줄 다음에 시간 줄이 없다" if fmt == "srt" and first.strip().isdigit() else "시간 줄이 없는 블록이다"
@@ -189,7 +220,7 @@ def parse_subtitle(lines: list[str], fmt: str) -> Subtitle:
         for body_no, body in block[k + 1:]:
             if timing_re.match(body.strip()):
                 raise _fail(fmt, body_no, "빈 줄 없이 다음 칸의 시간 줄이 이어진다")
-            text, voices = _body_line(fmt, body)
+            text, voices = _body_line(fmt, body, body_no)
             cue.body.append((body_no, text, voices))
         cues.append(cue)
     if not cues:
