@@ -9,6 +9,11 @@ WEBVTT, NOTE)을 담은 텍스트 sample.txt와 그 사본(확장자 없음, .ma
 읽지 않는다는 것도 함께 확인한다.
 
 시험 자료를 다시 만들려면(스크립트를 바꾼 main에서만): python tests/test_text_regression.py --regenerate <스킬 폴더>
+
+맞닿은 식별자와 이름 치환 뒤의 후보(이슈 #60, #61의 2번, ADR 0012)는 텍스트 출력을 바꾼다. 위 CASES의 입력에는 그런 줄이 없어
+출력이 252a7f7과 같다. 바뀌는 동작은 CHANGED_CASES(입력 tests/fixtures/text-adjacent/)로 따로 고정한다: expected.json은 이
+변경의 출력, main-9586380.json은 바꾸기 전 main 9586380의 출력이다. 두 파일의 차이가 바뀌는 줄과 값뿐인지 함께 본다.
+다시 만들려면: python tests/test_text_regression.py --regenerate-changed <스킬 폴더> <출력 파일>
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,18 +112,38 @@ def _normalize(name: str, text: str) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
-def run_cases(skill_dir: Path) -> dict:
-    """skill_dir의 스크립트로 CASES를 차례로 돌린 결과."""
+CHANGED = ROOT / "tests" / "fixtures" / "text-adjacent"
+CHANGED_EXPECTED = CHANGED / "expected.json"
+CHANGED_MAIN = CHANGED / "main-9586380.json"
+CHANGED_INPUTS = {"in/adjacent.md": CHANGED / "adjacent.md", "in/adjacent.draft.json": CHANGED / "adjacent.draft.json"}
+CHANGED_QUERIES = ["동네 빵집 예약 안내", "010 1234 5678sample.long.subtitle@example.invalid",
+                   "대표 +82 10 1234 5678+82 10 1234 5678", "김별씨 김별김봄씨"]
+# 초안의 세 지적은 이 변경의 추출본을 그대로 인용한다(F001 3번째 줄, F002 6번째 줄, F003 7번째 줄의 새로 가린 이름).
+CHANGED_CASES = [
+    ("extract-adjacent", "extract_content.py", ["in/adjacent.md", *PUB, "-o", "out/adjacent.extract.json",
+                                                "--draft-out", "out/adjacent.skeleton.json"],
+     ["out/adjacent.extract.json", "out/adjacent.skeleton.json"]),
+    ("calc-adjacent", "calculate_status.py", ["in/adjacent.draft.json", "--extract", "out/adjacent.extract.json",
+                                              "--content", "in/adjacent.md", "-o", "out/adjacent.report.json"],
+     ["out/adjacent.report.json"]),
+    ("report-adjacent", "generate_report.py", ["out/adjacent.report.json", "-o", "out/adjacent.report.md"],
+     ["out/adjacent.report.md"]),
+    ("check-adjacent", "search_support.py", ["check-queries", "--content", "in/adjacent.md", "--", *CHANGED_QUERIES], []),
+]
+
+
+def run_cases(skill_dir: Path, cases: list = CASES, fixture_inputs: dict = FIXTURE_INPUTS) -> dict:
+    """skill_dir의 스크립트로 cases를 차례로 돌린 결과."""
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for dest, src in INPUTS.items():
             (work / dest).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(SKILL_DIR / src, work / dest)
-        for dest, src in FIXTURE_INPUTS.items():
+        for dest, src in fixture_inputs.items():
             shutil.copyfile(src, work / dest)
         env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-        for name, script, args, files in CASES:
+        for name, script, args, files in cases:
             res = subprocess.run([sys.executable, str(skill_dir / "scripts" / script), *args], cwd=work,
                                  capture_output=True, env=env)
             stdout = _platform(res.stdout.decode("utf-8"))
@@ -154,10 +180,57 @@ class TextRegressionAgainstMainTests(unittest.TestCase):
                 self.assertNotIn("format", data)
                 self.assertIn("-->", "".join(line["text"] for line in data["lines"]))
 
+class ChangedTextOutputTests(unittest.TestCase):
+    """이 변경(ADR 0012)이 바꾸는 텍스트 출력: 맞닿은 식별자(3, 6번째 줄)와 이름 치환 뒤의 후보(7, 8번째 줄)."""
+
+    def test_outputs_equal_expected(self):
+        expected = json.loads(CHANGED_EXPECTED.read_text(encoding="utf-8"))
+        actual = run_cases(SKILL_DIR, CHANGED_CASES, CHANGED_INPUTS)
+        self.assertEqual(sorted(actual), sorted(expected))
+        for name in expected:
+            with self.subTest(case=name):
+                self.assertEqual(actual[name], expected[name])
+
+    def test_difference_from_main_is_only_the_changed_lines(self):
+        after = json.loads(CHANGED_EXPECTED.read_text(encoding="utf-8"))
+        before = json.loads(CHANGED_MAIN.read_text(encoding="utf-8"))
+        self.assertEqual({k: v["exit"] for k, v in before.items()}, {k: v["exit"] for k, v in after.items()})
+        ex_before, ex_after = (json.loads(r["extract-adjacent"]["files"]["out/adjacent.extract.json"]) for r in (before, after))
+        changed = {a["n"] for a, b in zip(ex_before["lines"], ex_after["lines"]) if a != b}
+        self.assertEqual(changed, {3, 6, 7, 8})
+        self.assertEqual({k: v for k, v in ex_before.items() if k not in ("lines", "pii_candidates")},
+                         {k: v for k, v in ex_after.items() if k not in ("lines", "pii_candidates")})
+        def counted(ex):
+            return Counter(tuple(sorted(c.items())) for c in ex["pii_candidates"])
+
+        added = counted(ex_after) - counted(ex_before)
+        self.assertEqual([dict(c) for c in sorted(added.elements())],
+                         [{"line": 3, "type": "email", "match_length": 36}, {"line": 6, "type": "kr_phone", "match_length": 16}])
+        self.assertEqual(counted(ex_before) - counted(ex_after), Counter())  # 빠진 후보는 없다
+        self.assertEqual(before["extract-adjacent"]["files"]["out/adjacent.skeleton.json"],
+                         after["extract-adjacent"]["files"]["out/adjacent.skeleton.json"])
+        # 계산: 이 변경의 추출본을 그대로 인용한 세 지적이 main에서는 빠지고(대조할 구간이 없다) 지금은 남는다.
+        rep_before, rep_after = (json.loads(r["calc-adjacent"]["files"]["out/adjacent.report.json"]) for r in (before, after))
+        self.assertEqual([w["id"] for w in rep_before["withheld_findings"]], ["F001", "F002", "F003"])
+        self.assertEqual((rep_after["withheld_findings"], rep_after["status"]), ([], "hold_recommended"))
+
+    def test_no_candidates_left_in_text_outputs(self):
+        after = json.loads(CHANGED_EXPECTED.read_text(encoding="utf-8"))
+        sys.path.insert(0, str(SKILL_DIR / "scripts"))
+        from narak_text import pii_spans
+        ex = json.loads(after["extract-adjacent"]["files"]["out/adjacent.extract.json"])
+        self.assertEqual([line["text"] for line in ex["lines"] if pii_spans(line["text"])], [])
+        self.assertNotIn("example.invalid", json.dumps(after, ensure_ascii=False))
+        self.assertNotIn("김봄", json.dumps(after, ensure_ascii=False))
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--regenerate":
         FIXTURE.mkdir(parents=True, exist_ok=True)
         EXPECTED.write_text(json.dumps(run_cases(Path(sys.argv[2])), ensure_ascii=False, indent=2) + "\n",
                             encoding="utf-8", newline="\n")
+    elif len(sys.argv) == 4 and sys.argv[1] == "--regenerate-changed":
+        Path(sys.argv[3]).write_text(json.dumps(run_cases(Path(sys.argv[2]), CHANGED_CASES, CHANGED_INPUTS),
+                                                ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     else:
         unittest.main()

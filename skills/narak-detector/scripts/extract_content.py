@@ -59,7 +59,7 @@ from narak_lib import (
     utf8_stdio,
 )
 from narak_subtitle import SubtitleError, marked_spans, mask_marked, parse_subtitle, subtitle_format
-from narak_text import known_names, mask_pii, pii_spans
+from narak_text import known_names, mask_pii, pii_spans, settled_spans
 
 SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", "", ".srt", ".vtt"}
 
@@ -143,10 +143,11 @@ def extract_bytes(raw: bytes, path: str) -> dict:
         first = next(((i, l.strip()) for i, l in enumerate(lines, start=1) if l.strip()), None)
         title = {"line": first[0], "text": mask(first[1])} if first else None
 
+    # 가린 구간과 같은 구간을 센다(남은 토막에서 다시 찾은 것 포함, 이슈 #60). 이름 치환으로 가린 자리는 세지 않는다.
     pii = [
         {"line": i, "type": s.kind, "match_length": s.end - s.start}
         for i, line in enumerate(lines, start=1)
-        for s in pii_spans(line)
+        for s in settled_spans(line)
     ]
 
     injection = [
