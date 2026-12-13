@@ -122,21 +122,38 @@ def json_bytes(data) -> bytes:
 
 
 def write_stdout(data: bytes) -> None:
-    """표준 출력에 쓰고 비운다. 실패하면(파이프 끊김 등) FileWriteError("-").
+    """표준 출력에 바이트를 쓰고 비운다. 실패하면(파이프 끊김, 닫힌 표준 출력 등) FileWriteError("-")."""
+    _guard_stdout(lambda: sys.stdout.buffer.write(data))
 
-    실패한 뒤에는 표준 출력을 os.devnull로 돌려, 종료할 때 같은 스트림을 다시 비우다 나는 오류를 막는다.
-    이미 파이프로 넘어간 바이트는 되돌릴 수 없다.
+
+def print_stdout(text: str) -> None:
+    """표준 출력에 글을 print(text, end="")와 같은 바이트로 쓰고(Windows의 줄바꿈 변환 포함) 비운다.
+
+    실패하면 write_stdout과 같이 FileWriteError("-").
+    """
+    _guard_stdout(lambda: sys.stdout.write(text))
+
+
+def _guard_stdout(write: Callable[[], object]) -> None:
+    """표준 출력에 쓰고 비운다. 실패하면 종료할 때 같은 스트림을 다시 비우지 않게 막고 FileWriteError("-")를 낸다.
+
+    막는 방법은 표준 출력을 os.devnull로 돌리는 것이고(파이썬 문서의 방법), 그것이 실패하면 표준 출력을 닫는다.
+    닫다가 나는 오류는 버린다(닫힌 스트림은 종료할 때 다시 비우지 않는다). 이미 파이프로 넘어간 바이트는 되돌릴 수 없다.
     """
     try:
-        sys.stdout.buffer.write(data)
+        write()
         sys.stdout.flush()
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, AttributeError) as e:  # AttributeError: 표준 출력이 없다(sys.stdout이 None)
         try:
             devnull = os.open(os.devnull, os.O_WRONLY)
             os.dup2(devnull, sys.stdout.fileno())
         except (OSError, ValueError, AttributeError):
-            pass
-        raise FileWriteError("-", getattr(e, "strerror", None) or type(e).__name__) from e
+            try:
+                sys.stdout.close()
+            except (OSError, ValueError, AttributeError):
+                pass
+        reason = "표준 출력이 없다" if isinstance(e, AttributeError) else getattr(e, "strerror", None) or type(e).__name__
+        raise FileWriteError("-", reason) from e
 
 
 def write_output(path, data: bytes) -> None:
@@ -155,7 +172,9 @@ def write_json(data, path) -> None:
 def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
     """출력 여러 개를 쓴다. 각 항목은 (옵션 이름, 경로, 내용)이다.
 
-    표준 출력은 하나만 받고, 같은 파일을 두 번 받지 않는다(CliError). 이미 있는 폴더는 아무것도 쓰기 전에 거절한다.
+    표준 출력은 하나만 받고, 같은 파일을 두 번 받지 않는다(CliError). 같은 파일은 정규화한 경로(abspath, normcase)가
+    같은 경우와, 두 경로가 모두 이미 있는 파일이고 장치·파일 번호가 같은 경우(하드 링크, Windows 짧은 이름, 심볼릭 링크)다.
+    아직 없는 경로는 정규화한 경로로만 비교한다. 이미 있는 폴더는 아무것도 쓰기 전에 거절한다.
     파일을 모두 쓴 뒤에 표준 출력을 쓴다. 그래서 파일 하나라도 쓰지 못하면 표준 출력은 비어 있다
     (먼저 쓴 파일은 남을 수 있다).
     """
@@ -167,12 +186,25 @@ def write_outputs(outputs: list[tuple[str, object, bytes]]) -> None:
         if is_stdout(path):
             continue
         check_output_path(path)
-        key = os.path.normcase(os.path.abspath(path))
-        if key in seen:
-            raise CliError(f"{seen[key]}와 {name}이 같은 파일이다: {path}")
-        seen[key] = name
+        keys = [os.path.normcase(os.path.abspath(path)), _file_id(path)]
+        other = next((seen[k] for k in keys if k is not None and k in seen), None)
+        if other is not None:
+            raise CliError(f"{other}와 {name}이 같은 파일이다: {path}")
+        seen.update((k, name) for k in keys if k is not None)
     for _, path, data in sorted(outputs, key=lambda o: is_stdout(o[1])):
         write_output(path, data)
+
+
+def _file_id(path):
+    """이미 있는 파일의 (장치 번호, 파일 번호). 없거나 확인할 수 없으면 None.
+
+    파일 번호가 0이면(파일 번호를 주지 않는 파일 시스템) 서로 다른 파일을 같다고 보지 않게 None으로 둔다.
+    """
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return ("file-id", st.st_dev, st.st_ino) if st.st_ino else None
 
 
 def write_bytes_file(path, data: bytes) -> None:

@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -116,6 +117,24 @@ class SearchSupportStructureTests(CliCase):
         res = run("scripts/search_support.py", "normalize", path, *PUB)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(len(json.loads(res.stdout)["excluded"]), 3)
+
+    def test_excluded_messages_are_one_line_and_masked(self):
+        # 이슈 #34: 성공할 때의 제외 사유 메시지도 오류 줄처럼 항목마다 한 줄이고 개인정보 후보를 가린다.
+        bad = [
+            {"url": "https://example.com/a\nsample@example.invalid", "title": "t", "relevance": "r"},
+            {"url": "https://example.com/010-1234-5678 x", "title": "t\r\n", "relevance": "r"},
+        ]
+        path = self.write("sources.json", data=bad)
+        res = run("scripts/search_support.py", "normalize", path, *PUB)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(len(json.loads(res.stdout)["excluded"]), 2)
+        lines = res.stderr.splitlines()
+        self.assertEqual(len(lines), 2, res.stderr)
+        self.assertTrue(all(line.startswith("제외: https://example.com/") for line in lines), lines)
+        self.assertIn("[이메일]", lines[0])
+        self.assertIn("[전화번호]", lines[1])
+        for raw in ("sample@example.invalid", "010-1234-5678"):
+            self.assertNotIn(raw, res.stderr)
 
     def test_normalize_output_to_directory_exit_2(self):
         sources = self.write("sources.json", "[]")
@@ -316,14 +335,56 @@ class ExtractOutputOrderTests(CliCase):
         self.assert_error(res, "오류: -o와 --draft-out이 같은 파일이다: ")
         self.assertFalse(Path(same).exists())
 
+    def assert_other_name_rejected(self, first: Path, second: str) -> None:
+        before = first.read_bytes()
+        res = run("scripts/extract_content.py", str(CONTENT), "-o", str(first), "--draft-out", second)
+        self.assert_error(res, "오류: -o와 --draft-out이 같은 파일이다: ")
+        self.assertEqual(first.read_bytes(), before)  # 아무것도 쓰기 전에 거절한다
+
+    def test_hard_link_to_same_file_rejected(self):
+        # 이슈 #35: 이미 있는 파일은 다른 이름이어도 같은 파일인지 비교한다(이전: 초안이 추출본을 덮고 0).
+        first = self.tmp / "extract.json"
+        first.write_text("{}", encoding="utf-8")
+        link = self.tmp / "link.json"
+        try:
+            os.link(first, link)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"하드 링크를 만들 수 없다: {e}")
+        self.assert_other_name_rejected(first, str(link))
+
+    @unittest.skipUnless(os.name == "nt", "Windows 짧은 이름(8.3)")
+    def test_short_name_to_same_file_rejected(self):
+        import ctypes
+
+        first = self.tmp / "extract-long-file-name.json"
+        first.write_text("{}", encoding="utf-8")
+        buf = ctypes.create_unicode_buffer(1024)
+        n = ctypes.windll.kernel32.GetShortPathNameW(str(first), buf, len(buf))
+        if not n or os.path.normcase(buf.value) == os.path.normcase(str(first)):
+            self.skipTest("이 볼륨은 짧은 이름을 만들지 않는다")
+        self.assert_other_name_rejected(first, buf.value)
+
+    def test_different_existing_files_still_allowed(self):
+        a, b = self.tmp / "a.json", self.tmp / "b.json"
+        a.write_text("{}", encoding="utf-8")
+        b.write_text("{}", encoding="utf-8")
+        res = run("scripts/extract_content.py", str(CONTENT), "-o", str(a), "--draft-out", str(b))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("lines", json.loads(a.read_text(encoding="utf-8")))
+        self.assertIn("findings", json.loads(b.read_text(encoding="utf-8")))
+
 
 class BrokenPipeTests(unittest.TestCase):
-    """검증 1회차 발견 4: 표준 출력의 읽는 쪽이 닫혀 있으면 쓰기 오류(2)로 끝난다. 처리하지 못한 오류가 아니다."""
+    """검증 1회차 발견 4, 이슈 #34: 표준 출력에 쓸 수 없으면 쓰기 오류(2)로 끝난다.
+
+    처리하지 못한 오류가 아니고, 종료할 때 표준 출력을 다시 비우다 나는 파이썬 경고와 종료 코드 120도 없다.
+    """
 
     # 읽는 쪽을 닫은 파이프를 fd 1에 연결한 뒤 스크립트를 실행한다(경쟁 없이 쓰기가 늘 실패한다).
+    CLOSED_READ_END = "r, w = os.pipe(); os.close(r); os.dup2(w, 1); os.close(w)\n"
     RUNNER = (
         "import os, runpy, sys\n"
-        "r, w = os.pipe(); os.close(r); os.dup2(w, 1)\n"
+        "{pre}"
         "sys.argv = sys.argv[1:]\n"
         "sys.path.insert(0, os.path.dirname(sys.argv[0]))\n"
         "runpy.run_path(sys.argv[0], run_name='__main__')\n"
@@ -331,19 +392,84 @@ class BrokenPipeTests(unittest.TestCase):
     CALLS = {
         "extract_content": ("scripts/extract_content.py", str(CONTENT)),
         "search_support windows": ("scripts/search_support.py", "windows", "--draft", str(DRAFT)),
+        "search_support check-queries": ("scripts/search_support.py", "check-queries", "--content", str(CONTENT),
+                                         "--", "화재"),
+        "search_support normalize": ("scripts/search_support.py", "normalize", "{sources}", "--draft", str(DRAFT)),
         "calculate_status": ("scripts/calculate_status.py", str(DRAFT), "--extract", str(EXTRACT), "--content", str(CONTENT)),
         "generate_report": ("scripts/generate_report.py", str(REPORT)),
+        "generate_report -o 파일": ("scripts/generate_report.py", str(REPORT), "-o", "{md}"),
     }
 
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.sources = self.tmp / "sources.json"
+        self.sources.write_text("[]", encoding="utf-8")
+
+    def call(self, name: str) -> list[str]:
+        md = self.tmp / f"{len(list(self.tmp.iterdir()))}.md"
+        return [a.format(sources=self.sources, md=md) for a in self.CALLS[name]]
+
+    def run_with(self, pre: str, call: list[str], *flags: str) -> tuple[int, str]:
+        res = subprocess.run([sys.executable, *flags, "-c", self.RUNNER.format(pre=pre), *call], cwd=ROOT,
+                             capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        return res.returncode, res.stderr.decode("utf-8")
+
+    def assert_write_error(self, code: int, err: str) -> None:
+        self.assertEqual(code, 2, err)
+        self.assertEqual(len(err.splitlines()), 1, err)  # 종료할 때 다시 비우다 나는 경고(Exception ignored)도 없다
+        self.assertTrue(err.startswith(WRITE_ERROR + "- ("), err)
+
+    def check_every_script(self, pre: str, *flags: str) -> None:
+        for name in self.CALLS:
+            with self.subTest(script=name, flags=flags):
+                call = self.call(name)
+                self.assert_write_error(*self.run_with(pre, call, *flags))
+                if "-o" in call:  # 요약을 쓰지 못해도 Markdown 파일은 남는다
+                    self.assertTrue(Path(call[call.index("-o") + 1]).read_text(encoding="utf-8").startswith("# "))
+
     def test_closed_stdout_is_write_error(self):
-        for name, call in self.CALLS.items():
+        self.check_every_script(self.CLOSED_READ_END)
+
+    def test_closed_stdout_unbuffered_is_write_error(self):
+        # -u이면 generate_report -o 파일의 요약 쓰기가 종료 전에 실패한다(이전: 처리하지 못한 오류 OSError).
+        self.check_every_script(self.CLOSED_READ_END, "-u")
+
+    def test_dup2_failure_still_ends_with_write_error(self):
+        # 표준 출력을 os.devnull로 돌리지 못해도 종료할 때 다시 비우지 않는다(이전: 경고와 종료 코드 120).
+        pre = self.CLOSED_READ_END + "def _fail(*a, **k):\n    raise OSError(9, 'Bad file descriptor')\nos.dup2 = _fail\n"
+        self.check_every_script(pre)
+
+    def test_stdout_fd_closed_before_start(self):
+        # 실행 전에 fd 1이 닫혀 있다(이전: utf8_stdio에서 트레이스백과 종료 코드 1).
+        self.check_every_script("os.close(1)\n")
+
+    def test_no_stdout_object(self):
+        # 파이썬이 fd 1 없이 시작하면 sys.stdout이 None이다(이전: 처리하지 못한 오류 AttributeError).
+        self.check_every_script("os.close(1); sys.stdout = sys.__stdout__ = None\n")
+
+    @unittest.skipIf(os.name == "nt", "셸의 1>&-로 fd 1을 닫고 시작하는 경우는 POSIX에서만 확인한다")
+    def test_process_started_without_stdout(self):
+        for name in self.CALLS:
             with self.subTest(script=name):
-                res = subprocess.run([sys.executable, "-c", self.RUNNER, *call], cwd=ROOT, capture_output=True,
-                                     env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-                err = res.stderr.decode("utf-8")
-                self.assertEqual(res.returncode, 2, err)
-                self.assertEqual(len(err.splitlines()), 1, err)  # 종료할 때 다시 비우다 나는 오류도 없다
-                self.assertTrue(err.startswith(WRITE_ERROR + "- ("), err)
+                cmd = " ".join(shlex.quote(a) for a in (sys.executable, *self.call(name)))
+                res = subprocess.run(["sh", "-c", f"exec {cmd} 1>&-"], cwd=ROOT, capture_output=False,
+                                     stderr=subprocess.PIPE, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                self.assert_write_error(res.returncode, res.stderr.decode("utf-8"))
+
+
+class SummaryBytesTests(unittest.TestCase):
+    """이슈 #34: generate_report -o 파일의 요약은 공용 쓰기 처리를 거쳐도 print와 같은 바이트다(Windows는 CRLF)."""
+
+    def test_summary_bytes_match_print(self):
+        import generate_report
+
+        report = json.loads(REPORT.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            res = subprocess.run([sys.executable, "scripts/generate_report.py", str(REPORT), "-o", str(Path(tmp) / "r.md")],
+                                 cwd=ROOT, capture_output=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout, generate_report.summary(report).replace("\n", os.linesep).encode("utf-8"))
 
 
 class ArgumentErrorMaskingTests(unittest.TestCase):
@@ -423,6 +549,22 @@ class ExitCodeDocsTests(unittest.TestCase):
         rule = self.section("SKILL.md", "스크립트의 종료 코드")
         for word in ("0", "1", "2", "check-queries", "calculate_status.py", "`usage:`", "`오류: `"):
             self.assertIn(word, rule)
+        self.assertIn("예외", rule)  # 이슈 #35: 표준 출력에 쓰다가 실패한 경우
+
+    def test_skill_md_step5_exit_2_covers_argument_errors(self):
+        # 이슈 #35: 5단계의 종료 코드 2 안내가 인자 오류(usage:)에서도 맞는다.
+        rule = self.section("SKILL.md", "종료 코드 2이면")
+        self.assertIn("`usage:`", rule)
+        self.assertIn("`오류: `", rule)
+
+    def test_unreadable_content_cases_are_separated(self):
+        # 이슈 #35: 원문 파일을 열지 못한 경우(경고)와 UTF-8이 아닌 경우(1)를 나눠 적는다.
+        readme = self.section("README.md", "스크립트의 종료 코드")
+        adr = (ROOT / "docs" / "adr" / "0007-cli-exit-codes-all-scripts.md").read_text(encoding="utf-8")
+        doc = (ROOT / "scripts" / "calculate_status.py").read_text(encoding="utf-8").split('"""')[1]
+        for text in (readme, adr, doc):
+            self.assertRegex(text, "열(지 못| 수 없)")
+            self.assertIn("UTF-8이 아니", text)
 
 
 if __name__ == "__main__":
