@@ -87,6 +87,7 @@ from narak_text import (
     IDENTIFIER_KINDS,
     MIN_QUOTE_CHARS,
     PLACEHOLDERS,
+    Span,
     display_url,
     iter_quote_matches,
     known_names,
@@ -396,6 +397,18 @@ def _candidates_shape_problem(extracted: dict) -> str | None:
             return "line이 정수가 아니다"
         if not isinstance(item.get("type"), str):
             return "type이 문자열이 아니다"
+    return None
+
+
+def _lines_shape_problem(extracted: dict) -> str | None:
+    """이미지 입력의 추출본 lines 항목 형식(n은 정수, text는 문자열). 원문 없이 줄 글자를 볼 때 쓴다."""
+    for item in extracted["lines"]:
+        if not isinstance(item, dict):
+            return "항목이 객체가 아니다"
+        if not isinstance(item.get("n"), int) or isinstance(item.get("n"), bool):
+            return "n이 정수가 아니다"
+        if not isinstance(item.get("text"), str):
+            return "text가 문자열이 아니다"
     return None
 
 
@@ -811,8 +824,25 @@ def excerpt_has_identifier(excerpt) -> bool:
     return any(s.kind in IDENTIFIER_KINDS for s in quote_spans(excerpt))
 
 
-def _extract_line_identifier(loc: dict, extract: dict | None) -> bool:
-    """원문 없이 추출본으로 위치한 줄의 확정 식별자를 본다. 확인할 수 없으면 있는 것으로 본다(ADR 0013 6절)."""
+def _placeholder_spans(text: str) -> list[Span]:
+    """추출본 글자에 남은 확정 식별자의 통일 표기 자리(원문 없이 인용을 대조할 때의 개인정보 구간)."""
+    spans = []
+    for kind in IDENTIFIER_KINDS:
+        mark, at = PLACEHOLDERS[kind], 0
+        while (at := text.find(mark, at)) >= 0:
+            spans.append(Span(at, at + len(mark), kind))
+            at += len(mark)
+    return sorted(spans, key=lambda x: x.start)
+
+
+def _extract_line_identifier(f: dict, extract: dict | None) -> bool:
+    """원문 없이 추출본으로 지적의 확정 식별자를 본다. 확인할 수 없으면 있는 것으로 본다(ADR 0013 6절).
+
+    위치한 줄의 후보와 줄 글자(통일 표기)를 보고, 거기에 없으면 인용을 추출본 글자에 대조한다. 지정한 줄에서 맞으면 없다.
+    다른 줄에서만 맞으면 그 자리에 통일 표기가 있는지로 정한다. 어디에서도 맞지 않으면(가린 인용이나 띄어 쓴 번호처럼
+    추출본 글자와 대조할 수 없는 인용) 문서에 확정 식별자가 하나라도 있을 때 있는 것으로 본다.
+    """
+    loc = f["location"]
     start, end = loc["line_start"], loc["line_end"]
     candidates = extract.get("pii_candidates") if isinstance(extract, dict) else None
     if not isinstance(candidates, list):
@@ -820,42 +850,59 @@ def _extract_line_identifier(loc: dict, extract: dict | None) -> bool:
     if any(isinstance(c, dict) and isinstance(c.get("line"), int) and start <= c["line"] <= end
            and c.get("type") in IDENTIFIER_KINDS for c in candidates):
         return True
-    texts = {ln.get("n"): ln.get("text") for ln in extract.get("lines", []) if isinstance(ln, dict)}
+    texts = {ln["n"]: ln["text"] for ln in extract.get("lines", [])}  # 형식은 run이 먼저 확인한다(_lines_shape_problem)
     for n in range(start, end + 1):
         text = texts.get(n)
         if not isinstance(text, str) or any(PLACEHOLDERS[k] in text for k in IDENTIFIER_KINDS):
             return True  # 줄 글자가 없거나 가린 자리가 남아 있다
-    return False
+    in_range = "\n".join(texts[n] for n in range(start, end + 1))
+    if next(iter_quote_matches(f["excerpt"], in_range, []), None) is not None:
+        return False
+    whole = "\n".join(texts[n] for n in sorted(texts))
+    elsewhere = list(iter_quote_matches(f["excerpt"], whole, _placeholder_spans(whole)))
+    if elsewhere:
+        return any(s.kind in IDENTIFIER_KINDS for m in elsewhere for s in m.spans)
+    return (any(isinstance(c, dict) and c.get("type") in IDENTIFIER_KINDS for c in candidates)
+            or bool(_placeholder_spans(whole)))
 
 
 def quote_has_identifier(f: dict, source_text: str | None, names: tuple[str, ...] = (),
-                         extract: dict | None = None) -> tuple[bool, bool]:
-    """줄 위치 지적에 확정 식별자(IDENTIFIER_KINDS)가 있는 것으로 보는가와, 맞은 인용 범위 밖의 대체 검사로 정했는가.
+                         extract: dict | None = None) -> tuple[bool, bool, str | None]:
+    """줄 위치 지적에 확정 식별자(IDENTIFIER_KINDS)가 있는 것으로 보는가, 맞은 인용 범위 밖의 대체 검사로 정했는가, 식별자에
+    맞은 인용을 가린 글(없으면 None).
 
     이미지 입력의 기계 인식 판정(ADR 0013 6절)이다. 식별자가 없다고 확인한 때만 (False, False)이고, 확인하지 못하면 있는
     것으로 본다. content_property가 입증(proven)을 정할 때와 같은 탐지(quote_spans와 인용 대조)를 쓴다.
     - 인용이 지정한 줄에서 맞는 자리 가운데 하나라도 확정 식별자를 포함하면 있다(첫 일치만 보지 않는다).
-    - 그렇지 않아도 인용 글자 자체에 확정 식별자나 그 통일 표기가 있으면 있다(위치가 어긋난 경우, 대체 검사).
-    - 인용이 맞지 않으면 위치한 줄 전체를 본다(대체 검사). 맞았고 식별자가 없으면 없다.
-    - 원문을 읽지 못했으면 추출본의 후보와 줄 글자(가린 자리의 통일 표기)를 본다(대체 검사, _extract_line_identifier).
+    - 지정한 줄에서 맞지 않으면 같은 대조 규칙으로 문서 전체를 보고, 확정 식별자에 맞는 자리가 있으면 있다(위치가 어긋난
+      별표 가림·띄어 쓴 번호의 인용, 대체 검사). 그 인용은 맞은 자리의 가림으로 바꿔 내보낸다.
+    - 그렇지 않아도 인용 글자 자체에 확정 식별자나 그 통일 표기가 있으면 있다(대체 검사).
+    - 인용이 어디에도 맞지 않으면 위치한 줄 전체를 본다(대체 검사). 지정한 줄에서 맞았고 식별자가 없으면 없다.
+    - 원문을 읽지 못했으면 추출본의 후보와 줄 글자를 본다(대체 검사, _extract_line_identifier).
     """
     loc = f["location"]
     if location_kind(loc) != "lines":
-        return False, False
+        return False, False, None
     in_excerpt = excerpt_has_identifier(f["excerpt"])
     if source_text is None:
-        return (True, True) if in_excerpt or _extract_line_identifier(loc, extract) else (False, False)
+        return (True, True, None) if in_excerpt or _extract_line_identifier(f, extract) else (False, False, None)
     quoted = "\n".join(source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]])
     spans = quote_spans(quoted, names)
     matches = list(iter_quote_matches(f["excerpt"], quoted, spans))
-    if any(s.kind in IDENTIFIER_KINDS for m in matches for s in m.spans):
-        return True, False
+    hit = next((m for m in matches if any(s.kind in IDENTIFIER_KINDS for s in m.spans)), None)
+    if hit is not None:
+        return True, False, hit.masked
+    if not matches:
+        doc = next((m for m in iter_quote_matches(f["excerpt"], source_text, quote_spans(source_text, names))
+                    if any(s.kind in IDENTIFIER_KINDS for s in m.spans)), None)
+        if doc is not None:
+            return True, True, doc.masked
     if in_excerpt:
-        return True, True
+        return True, True, None
     if matches:
-        return False, False
+        return False, False, None
     found = any(s.kind in IDENTIFIER_KINDS for s in spans)
-    return found, found
+    return found, found, None
 
 
 def _capped(severity: str) -> str:
@@ -882,9 +929,11 @@ def withhold(draft: dict, source_text: str | None, cues: list | None = None, nam
         unconfirmed = False
         if machine is not None and location_kind(f["location"]) == "lines":
             if proven and not reasons:
-                has, fallback = True, False
+                has, fallback, masked = True, False, None
             else:
-                has, fallback = quote_has_identifier(f, source_text, names, extract)
+                has, fallback, masked = quote_has_identifier(f, source_text, names, extract)
+            if masked is not None:
+                f["excerpt"] = masked  # 식별자에 맞은 인용은 그 자리의 가림으로 내보낸다(띄어 쓴 번호 등)
             if not has:
                 if f.get("human_check") is not None:  # 근거 부족으로 빠지는 지적도 기록 검사는 한다
                     machine["unused"].append(f["id"])
@@ -1195,10 +1244,11 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
     if errors:
         return None, errors
     if is_image_input(staged):
-        problem = _candidates_shape_problem(extracted)
-        if problem:
-            return None, [f"추출본(--extract)의 pii_candidates가 extract_content.py의 출력 형식이 아니다({problem})."
-                          " 옮겨 적은 문서와 이미지로 1단계를 다시 한다"]
+        for key, check in (("lines", _lines_shape_problem), ("pii_candidates", _candidates_shape_problem)):
+            problem = check(extracted)
+            if problem:
+                return None, [f"추출본(--extract)의 {key}가 extract_content.py의 출력 형식이 아니다({problem})."
+                              " 옮겨 적은 문서와 이미지로 1단계를 다시 한다"]
     if is_image_input(staged):
         # 이미지 대조·기계 인식 판정의 문장도 계산 단계만 쓴다. ID만 다르고 글자가 같은 초안 한계(이전 보고서를 초안으로 다시
         # 넣은 경우)는 받지 않고 이번 실행의 문장만 compute가 넣는다.

@@ -690,6 +690,15 @@ class MachineIdentifierBasisTests(unittest.TestCase):
                 report = self.card(basis, location={"line_start": 6, "line_end": 6}, **extra)
                 self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("review_required", "high"))
 
+    def test_masked_quote_off_by_one_does_not_hold(self):
+        # 검증 3회차 차단 1: 별표 가림·띄어 쓴 번호 인용을 6행으로 지정해도 high다(문서 전체 대조).
+        ambiguity = {"type": "textual_ambiguity", "alternative_reading": "가게 번호 또는 개인 연락처로 읽힌다."}
+        for excerpt in ("CALL 010-****-****", "CALL 010 - 1234 - 5678"):
+            with self.subTest(excerpt=excerpt):
+                report = self.card(ambiguity, excerpt=excerpt, location={"line_start": 6, "line_end": 6})
+                self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("review_required", "high"))
+                self.assertEqual(report["findings"][0]["excerpt"], "CALL [전화번호]")
+
 
 if __name__ == "__main__":
     unittest.main()
