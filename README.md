@@ -1,14 +1,66 @@
 # 나락 감지기 (Narak Detector)
 
-본인이 공개할 텍스트·Markdown 콘텐츠의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다. 남의 콘텐츠에서 공격 지점을 찾는 용도로 쓰지 않는다.
+본인이 공개할 텍스트·Markdown 콘텐츠의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
 
-- 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
-- 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
-- 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순)
+## 결과 예
 
-현재 범위는 MVP(M0+M1)의 텍스트 입력이다. 이미지·영상·음성은 M2에서 다룬다. 등급은 실제 논란 확률이 아니며, `no_material_risk_found`도 안전을 보증하지 않는다. 판정 기준은 검증 전 가설이다. 커뮤니티 실시간 여론은 일반 웹 검색으로 잘 잡히지 않는다.
+입력은 공개할 글 파일이다. 아래는 저장소의 가상 예시 [`spend-10m.md`](skills/narak-detector/examples/spend-10m.md)의 1행(제목)이다.
 
-한국어 콘텐츠를 한국에 공개하는 경우를 기준으로 만들었다. 개인정보 후보 감지는 이메일 말고는 한국 형식(국내·+82 전화번호, 주민등록번호, 호칭이 붙은 한국 이름)만 안다. 기준 시간대를 아는 지역은 KR(KST) 하나다. `--market`에 KR이 아닌 값을 주면 두 가지가 달라진다. 시간 처리는 시간대 없는 시각을 받지 않고, KST 대신 공개 시각의 오프셋(공개 시각이 없으면 UTC)을 기준 시간대로 쓴다. 그리고 `calculate_status.py`가 "개인정보 후보 감지와 맥락 조사 기준은 한국 기준"이라는 한 줄을 보고서의 한계(JSON의 `limitations`, Markdown의 "한계" 절)에 적는다. 그 지역의 개인정보 형식이나 맥락 기준으로는 바뀌지 않는다.
+<!-- excerpt: skills/narak-detector/examples/spend-10m.md#L1-L1 -->
+```markdown
+# 하루에 1,000만원 쓰기! 돈 쓰는 게 제일 쉬웠어요ㅋㅋ
+```
+
+이 파일의 예시 보고서 [`spend-10m.report.md`](skills/narak-detector/examples/spend-10m.report.md)에서 3–8행(면책 문구, 상태, 등급)과 25–35행(발견 사항 F001과 수정안)을 그대로 옮겼다. 1–2행(제목), 9–24행(신뢰도, 대상, 검색 기록, 공개 타이밍 등)과 36행부터(F001의 출처, F002, 항목별 평가, 관점별 검토, 한계)는 줄였다. 명세 7장의 가상 사례이고 출처는 실제 기사가 아니다(원본 76행).
+
+<!-- excerpt: skills/narak-detector/examples/spend-10m.report.md#L3-L8 -->
+```markdown
+> 등급은 가장 심각한 발견 사항을 기준으로 한 표시이며 실제 논란 확률이 아닙니다. `no_material_risk_found`도 안전을 보증하지 않으며, 공개 여부는 사람이 결정합니다.
+
+| 항목 | 값 |
+|---|---|
+| 상태 | `review_required` 공개 전 해당 표현 검토 |
+| 등급 (최고 심각도) | 나락 주의보 (`high`) |
+```
+
+<!-- excerpt: skills/narak-detector/examples/spend-10m.report.md#L25-L35 -->
+```markdown
+### F001 · 시의성 및 사회적 맥락 충돌 · 심각도 high · 신뢰도 medium
+
+- 위치: line 1
+- 원문: "하루에 1,000만원 쓰기! 돈 쓰는 게 제일 쉬웠어요ㅋㅋ"
+- 근거 유형: 실제 사건 근거
+- 성격: 가능한 해석의 시뮬레이션(실제 반응 아님)
+- 관점: critical_reader
+- 가능한 해석: 생활고 보도가 이어지는 시기에 '제일 쉬웠어요ㅋㅋ'가 경제적 어려움을 겪는 사람들을 조롱하는 말로 읽힐 수 있다.
+- 합리적 반론: 소비 체험 콘텐츠 자체는 정당한 창작 소재이며 경제 뉴스만으로 공개가 부적절하다고 결론 내릴 수 없다.
+- 최소 수정안: 하루 1,000만원 소비 체험, 실제로 그만한 가치가 있었을까?
+- 수정 이유: 체험의 재미는 남기고 '쉬웠어요ㅋㅋ'의 조롱 해석 여지만 뺐다.
+```
+
+부르는 방법과 결과 파일의 위치는 [사용](#사용)에 있다.
+
+## 빠른 설치
+
+Claude Code 개인 스킬로 복사하는 방법이다. Python 3.10 이상이 필요하고 외부 패키지는 없다.
+
+```sh
+git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project &&
+mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-project/skills/narak-detector/." "$HOME/.claude/skills/narak-detector/"
+```
+
+- 두 줄은 `&&`로 이어져 있어 `git clone`이 실패하면 복사하지 않는다. 이미 clone해 둔 폴더가 있으면 clone이 실패하므로, 이 블록 대신 [스킬 폴더 복사](#스킬-폴더-복사-claude-code-codex)의 갱신 방법(clone을 갱신하고 복사 줄을 다시 실행)을 쓴다.
+- 저장소가 비공개라 지금은 이 저장소를 읽을 권한이 있어야 `git clone`이 된다.
+- POSIX 셸 명령이다. Windows Git Bash에서 실행해 확인했고, macOS·Linux에서는 실행하지 않았다. PowerShell용 명령은 싣지 않는다.
+- 프로젝트 스킬, Codex, 플러그인 설치와 갱신은 [설치](#설치)에 있다.
+
+## 하지 않는 일
+
+- **안전을 보증하지 않는다.** 등급은 실제 논란 확률이 아니며, `no_material_risk_found`도 안전을 보증하지 않는다. 공개 여부는 사람이 정한다. 판정 기준은 검증 전 가설이다. 커뮤니티 실시간 여론은 일반 웹 검색으로 잘 잡히지 않는다.
+- **이미지·영상·음성은 다루지 않는다.** 현재 범위는 MVP(M0+M1)의 텍스트 입력이다. 이미지·영상·음성은 M2에서 다룬다. 추출 스크립트는 `.md`, `.markdown`, `.txt`와 확장자 없는 파일만 받는다.
+- **한국어 콘텐츠·한국 공개 환경이 기준이다.** 한국어 콘텐츠를 한국에 공개하는 경우를 기준으로 만들었다. 개인정보 후보 감지는 이메일 말고는 한국 형식(국내·+82 전화번호, 주민등록번호, 호칭이 붙은 한국 이름)만 안다. 기준 시간대를 아는 지역은 KR(KST) 하나다. `--market`에 KR이 아닌 값을 주면 두 가지가 달라진다. 시간 처리는 시간대 없는 시각을 받지 않고, KST 대신 공개 시각의 오프셋(공개 시각이 없으면 UTC)을 기준 시간대로 쓴다. 그리고 `calculate_status.py`가 "개인정보 후보 감지와 맥락 조사 기준은 한국 기준"이라는 한 줄을 보고서의 한계(JSON의 `limitations`, Markdown의 "한계" 절)에 적는다. 그 지역의 개인정보 형식이나 맥락 기준으로는 바뀌지 않는다.
+- **남의 콘텐츠를 공격하는 데 쓰지 않는다.** 남의 콘텐츠에서 공격 지점을 찾는 용도로 쓰지 않는다. 스킬 지침(`SKILL.md`의 원칙)은 본인 또는 검사 권한이 있는 콘텐츠만 검사하게 하고, 남의 글·발언에서 공격할 거리를 찾으려는 것이 분명하면 검사하지 않고 이유를 말하게 한다. 출력은 작성자가 고칠 수 있는 형식(문제 지점, 가능한 해석, 반론, 최소 수정안)이고, 그대로 퍼뜨릴 수 있는 비난 문구나 가상 댓글은 쓰지 않는다. 이것은 에이전트가 따르는 지침이고 스크립트가 막는 것은 아니다.
+- **추적 코드 같은 기술적 점검은 하지 않는다.** 추적 코드, 외부 글꼴, 임베드 같은 기술 요소를 검사하는 단계가 없다. 발견 사항의 범주는 평판 리스크 6개([`references/risk-taxonomy.md`](skills/narak-detector/references/risk-taxonomy.md))뿐이고, 원문은 텍스트 줄로 읽는다.
 
 ## 설치
 
@@ -37,11 +89,11 @@ mkdir -p .agents/skills/narak-detector && cp -R "$HOME/narak-detector-project/sk
 
 설치 위치의 상위 폴더(`.claude/skills` 등)가 없어도 된다. 같은 줄을 다시 실행하면 같은 자리의 파일을 새 내용으로 덮어쓴다. 빈 임시 HOME과 빈 프로젝트 폴더에서 세 줄을 그대로 실행해, 첫 실행이 성공하는 것과, 원본 `SKILL.md`를 바꾼 뒤 다시 실행하면 설치 위치 바로 아래의 `SKILL.md`가 바뀌고 안쪽에 중첩된 `SKILL.md`가 생기지 않는 것을 확인했다(공백이 든 HOME·프로젝트 경로 포함).
 
-새 버전을 받은 뒤(`git -C ~/narak-detector-project pull`) 같은 줄을 다시 실행하면 반영된다. 덮어쓰기는 새 버전에서 없어진 파일을 지우지 않고 남긴다. 그런 파일까지 맞추려면 기존 사본을 스킬 탐색 경로 밖의 아직 없는 경로로 옮긴 뒤 새로 복사한다. 첫 줄은 옮길 곳이 이미 있으면 아무것도 옮기지 않고 끝나므로, 그때는 다른 이름을 쓴다.
+새 버전을 받은 뒤(`git -C ~/narak-detector-project pull`) 같은 줄을 다시 실행하면 반영된다. 덮어쓰기는 새 버전에서 없어진 파일을 지우지 않고 남긴다. 그런 파일까지 맞추려면 기존 사본을 스킬 탐색 경로 밖의 아직 없는 경로로 옮긴 뒤 새로 복사한다. 아래 두 줄은 `&&`로 이어져 있어, 앞 단계가 실패하면 뒤 단계를 실행하지 않는다. 백업 경로가 이미 있으면 교체를 중단한다. 다른 백업 이름을 정한 뒤 다시 실행한다. 옮길 기존 설치본이 없을 때도 `mv`가 실패해 복사하지 않는다(처음 설치는 위의 줄을 쓴다).
 
 ```sh
 # 예: Claude Code 개인 스킬을 완전히 바꿀 때
-test ! -e "$HOME/narak-detector-skill-old" && mv "$HOME/.claude/skills/narak-detector" "$HOME/narak-detector-skill-old"
+test ! -e "$HOME/narak-detector-skill-old" && mv "$HOME/.claude/skills/narak-detector" "$HOME/narak-detector-skill-old" &&
 mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-project/skills/narak-detector/." "$HOME/.claude/skills/narak-detector/"
 ```
 
@@ -58,7 +110,7 @@ claude plugin install narak-detector@narak-detector
 
 갱신: 이렇게 로컬 폴더를 마켓플레이스로 추가한 설치는 그 clone을 직접 읽는다(`claude plugin list`의 `Read from`이 clone 경로다). clone을 갱신하고(`git -C ~/narak-detector-project pull`) Claude Code를 새로 시작하거나 `/reload-plugins`를 실행하면 반영된다. Claude Code 2.1.346에서 clone에만 파일을 더하고 `version`을 그대로 둔 채 `claude plugin details`를 다시 실행해 반영되는 것을 확인했다. `version`이 바뀌어야 갱신된다는 것은 플러그인을 캐시 사본으로 설치하는 방식(GitHub 등 원격 소스)에 대한 문서의 설명이다([플러그인 로딩 문서](https://code.claude.com/docs/en/plugins/loading)). 이 저장소의 `version`은 `VERSION`과 같고 릴리스 때만 오른다.
 
-플러그인 방식은 저장소 루트를 플러그인 소스로 쓴다. Claude Code 2.1.346은 위처럼 clone을 읽으면서도, 설치할 때 저장소 폴더의 파일 전체(테스트와 개발 문서 포함)를 설정 폴더(기본 `~/.claude`)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사해 두었다. 스킬로 읽히는 것은 `skills/narak-detector/`의 20개 파일이다.
+플러그인 방식은 저장소 루트를 플러그인 소스로 쓴다. Claude Code 2.1.346은 위처럼 clone을 읽으면서도, 설치할 때 저장소 폴더의 파일을 설정 폴더(기본 `~/.claude`)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사해 두었다. PR #40 검증에서 깨끗한 clone을 등록했을 때 이 캐시에는 추적 파일 53개(테스트와 개발 문서 포함)가 들어갔고 `.git`은 들어가지 않았다. 이 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다.
 
 ### Codex 플러그인
 
@@ -69,7 +121,7 @@ codex plugin add narak-detector@narak-detector
 
 codex-cli 0.177.3에서 임시 `CODEX_HOME`으로 위 두 명령을 실행해 설치와, 모델에 넘기는 스킬 목록(`codex debug prompt-input`, 모델은 부르지 않음)에 `narak-detector:narak-detector`가 설치된 사본의 경로로 들어가는 것, 그 사본의 스크립트 다섯 단계 실행을 확인했다. 에이전트가 플러그인의 스킬을 골라 실행하는 것은 확인하지 않았다.
 
-설치하면 저장소 폴더 전체가 Codex 홈(기본 `~/.codex`, `CODEX_HOME`으로 바꿀 수 있다)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사된다(clone의 `.git`도 들어간다). 스킬로 읽히는 것은 `skills/narak-detector/`의 20개 파일이다. clone을 갱신했을 때 Codex가 이 사본을 언제 다시 만드는지는 확인하지 않았다.
+설치하면 저장소 폴더가 Codex 홈(기본 `~/.codex`, `CODEX_HOME`으로 바꿀 수 있다)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사된다. PR #40 검증에서 깨끗한 clone을 등록했을 때 codex-cli 0.177.3의 캐시에는 추적 파일 53개와 clone의 `.git`이 들어갔다. 이 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다. clone을 갱신했을 때 Codex가 이 사본을 언제 다시 만드는지는 확인하지 않았다.
 
 ### 예전 방식(저장소 루트를 스킬 폴더로 clone)에서 옮기기
 
@@ -133,7 +185,7 @@ python -m unittest discover -s tests -v
 
 | 경로 | 내용 |
 |---|---|
-| `skills/narak-detector/` | 스킬 폴더. 폴더 복사 설치는 이 폴더만 복사한다(플러그인 설치는 저장소 전체를 캐시에 복사하고 이 폴더의 스킬을 읽는다) |
+| `skills/narak-detector/` | 스킬 폴더. 폴더 복사 설치는 이 폴더만 복사한다(플러그인 설치는 저장소 루트를 소스로 쓰며 테스트와 개발 문서도 캐시에 들어간다) |
 | `skills/narak-detector/SKILL.md` | 스킬 본문(단계와 완료 기준) |
 | `skills/narak-detector/references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계 |
 | `skills/narak-detector/scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
@@ -144,6 +196,12 @@ python -m unittest discover -s tests -v
 | `VERSION` | 스킬 버전(매니페스트의 `version`과 같아야 한다) |
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
 | `docs/` | 명세, 로드맵, ADR |
+
+## 개발 문서
+
+- 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
+- 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순)
 
 ## 라이선스
 

@@ -26,6 +26,7 @@
 - README와 `SKILL.md`(description과 원칙)에 한국어 콘텐츠·한국 공개 환경 기준임을 밝혔다. 개인정보 후보 감지는 이메일 말고는 한국 형식만 알고, 기준 시간대를 아는 지역은 KR 하나다. 초안의 `market`이 KR이 아니면 `calculate_status.py`가 보고서의 한계(`limitations`, Markdown의 "한계" 절)에 "개인정보 후보 감지와 맥락 조사 기준은 한국 기준"이라는 한 줄을 더한다. KR이면 보고서는 이전과 같다. 보고서 형식(`schema_version`)은 그대로다. ([#21])
 - **지침 변경**: `SKILL.md` description 끝에 쓰지 않는 경우(남의 글·발언에서 공격할 거리를 찾는 용도, 이미지·영상·음성 파일)를 넣었다. 지금까지는 본문에만 있어 스킬이 불린 뒤에야 읽혔다. 불러야 할 요청 3개와 부르지 말아야 할 요청 3개로 Claude Code의 호출 여부를 확인한 기록은 `docs/eval/skill-trigger-2026-12-13.md`에 있다. ([#20])
 - `SKILL.md`에서 서로 다른 지침을 여럿 묶은 긴 문단 셋(2단계 `check-queries`, 4단계 후보 처리, 5단계 종료 코드)을 지침 단위로 나눴다. 문장과 순서는 그대로다. `SKILL.md`의 한 줄이 400자를 넘으면 테스트가 실패한다. ([#19])
+- README 첫 화면을 바꿨다. 스킬이 하는 일, 입력 한 줄과 예시 보고서 발췌(상태, 발견 사항 F001, 수정안), 빠른 설치(Claude Code 개인 스킬로 복사), "하지 않는 일"(안전 보증 아님, 이미지·영상·음성 미지원, 한국어·한국 공개 환경 기준, 남의 콘텐츠 공격 용도 아님, 추적 코드 같은 기술적 점검 안 함)을 앞에 두었다. 앞 문단에 섞여 있던 제한 사항은 내용 그대로 "하지 않는 일"로 옮겼고, 명세·로드맵·ADR 링크는 "개발 문서" 절로 내렸다. 발췌는 `skills/narak-detector/examples/`의 파일에서 줄 그대로 옮겼고, 원본과 어긋나면 `tests/test_readme.py`가 실패한다. 나머지 절의 내용은 그대로다. ([#16])
 
 ### 수정
 
@@ -33,12 +34,15 @@
 - `search_support.py normalize`가 성공할 때 표준 오류에 내는 `제외: ` 줄도 오류 줄처럼 개인정보 후보를 통일 표기로 가리고 줄바꿈 문자를 이스케이프해, 빠진 출처마다 한 줄이다. 이전에는 URL과 사유를 그대로 써서 줄바꿈이 든 URL이 여러 줄로 나갔다. ([#34])
 - `extract_content.py`의 `-o`와 `--draft-out`이 둘 다 이미 있는 파일이면 다른 이름으로 준 같은 파일(하드 링크, Windows 짧은 이름, 심볼릭 링크)도 같은 파일로 보고 종료 코드 2로 거절한다. 이전에는 정규화한 경로만 비교해, 초안이 추출본을 덮고 0으로 끝났다. 아직 없는 경로는 이전처럼 정규화한 경로로만 비교한다. ([#35], ADR 0007)
 - 종료 코드 설명을 고쳤다. `SKILL.md` 5단계의 종료 코드 2 안내가 인자 오류(`usage:`와 `error:` 줄)도 다룬다. README, ADR 0007, `calculate_status.py` 설명이 원문(`--content`) 파일을 열지 못한 경우(경고하고 계속)와 열었지만 UTF-8이 아닌 경우(종료 코드 1, `draft: `)를 나눠 적는다. `SKILL.md`와 `extract_content.py`·`search_support.py` 설명의 "2이면 표준 출력은 비어 있다"에 표준 출력에 쓰다가 실패한 경우의 예외를 적었다. ([#35])
+- README의 스킬 폴더 완전 교체 예시가 백업 경로가 이미 있을 때도 복사를 실행해 설치본을 덮어쓰고 종료 코드 0으로 끝났다. 두 줄을 `&&`로 이어 백업(`mv`)이 실패하면 복사하지 않고 끝나게 했다. 고친 예시는 Windows Git Bash의 임시 HOME에서 정상 교체, 백업 경로가 이미 있는 경우, 기존 설치본이 없는 경우로 돌려 확인했다. ([#41])
+- 플러그인 캐시에 들어가는 범위를 호스트별 실측대로 적었다. PR #40 검증에서 깨끗한 clone을 등록했을 때 Claude Code 2.1.346의 캐시에는 추적 파일 53개(`.git` 없음), codex-cli 0.177.3의 캐시에는 같은 53개와 clone의 `.git`이 들어갔다. "스킬로 읽히는 것은 20개 파일"은 "캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다"로 좁혔다(README, ADR 0008). ([#41])
+- 문서 표현을 실제 상태에 맞췄다. E2E 요약은 로그 두 개에 사용자 폴더 경로가 남았다고 적고, 실행 산출물이 커밋 `7f813b1`에 남아 있다고 적는다. 뺀 파일은 "저장소에서"가 아니라 "최신 트리에서" 뺐다고 쓴다(`docs/PROJECT.md`, E2E 요약, 이 파일의 [#14]·[#23] 항목). ADR 0002의 결과 절에 #23에서 표 5·17·18번의 문서와 도구 소개를 뺐다는 주석을 달았다. 결정 표는 그대로다. ([#39])
 
 ### 삭제
 
 - 내용 없는 자리 표시 파일 `references/historical-cases.md`를 뺐다. M3 과거 사례 DB에서 정할 것은 `docs/ROADMAP.md`로, 비슷한 과거 사례를 찾을 때의 기록 규칙(유형만 쓰고 개인을 특정하지 않음)은 `references/source-policy.md`로 옮겼다. ([#24])
-- 2026-12-09 E2E의 실행별 산출물 폴더 `docs/eval/e2e-2026-12-09/`(파일 51개)를 main에서 뺐다. 요약 `docs/eval/e2e-2026-12-09.md`는 남기고, 뺀 파일을 가리키던 링크를 그 파일이 마지막으로 들어 있던 커밋(`7f813b1`)으로 바꿨다. 뺀 파일은 git 이력에 남아 있다. 스킬 파일과 동작은 바뀌지 않는다. ([#14])
-- 스킬 사용자에게 필요 없는 내부 문서 `docs/BUSINESS.md`(사업 관련 열린 질문)와 `docs/BRANDING.md`를 main에서 뺐고, `docs/PROJECT.md` 12장에서 소유자의 작업 도구를 소개한 두 문장을 뺐다. README 구조 표와 `docs/PROJECT.md`의 링크를 맞췄다. 뺀 파일은 git 이력에 남아 있다. 스킬 파일과 동작은 바뀌지 않는다. ([#23])
+- 2026-12-09 E2E의 실행별 산출물 폴더 `docs/eval/e2e-2026-12-09/`(파일 51개)를 main의 최신 트리에서 뺐다. 요약 `docs/eval/e2e-2026-12-09.md`는 남기고, 뺀 파일을 가리키던 링크 대신 그 파일이 마지막으로 들어 있던 당시 커밋 SHA(`7f813b1`)를 적었다. 뺀 파일은 git 이력에 남아 있다. 스킬 파일과 동작은 바뀌지 않는다. ([#14])
+- 스킬 사용자에게 필요 없는 내부 문서 `docs/BUSINESS.md`(사업 관련 열린 질문)와 `docs/BRANDING.md`를 main의 최신 트리에서 뺐고, `docs/PROJECT.md` 12장에서 소유자의 작업 도구를 소개한 두 문장을 뺐다. README 구조 표와 `docs/PROJECT.md`의 링크를 맞췄다. 뺀 파일은 git 이력에 남아 있다. 스킬 파일과 동작은 바뀌지 않는다. ([#23])
 
 ## [0.1.0] - 2026-12-11
 
@@ -90,6 +94,7 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#12]: https://github.com/djtutol/narak-detector-project/issues/12
 [#13]: https://github.com/djtutol/narak-detector-project/issues/13
 [#14]: https://github.com/djtutol/narak-detector-project/issues/14
+[#16]: https://github.com/djtutol/narak-detector-project/issues/16
 [#17]: https://github.com/djtutol/narak-detector-project/issues/17
 [#18]: https://github.com/djtutol/narak-detector-project/issues/18
 [#19]: https://github.com/djtutol/narak-detector-project/issues/19
@@ -103,3 +108,5 @@ E2E 개선 ([#5], 2026-12-11, ADR 0004)
 [#30]: https://github.com/djtutol/narak-detector-project/issues/30
 [#34]: https://github.com/djtutol/narak-detector-project/issues/34
 [#35]: https://github.com/djtutol/narak-detector-project/issues/35
+[#39]: https://github.com/djtutol/narak-detector-project/issues/39
+[#41]: https://github.com/djtutol/narak-detector-project/issues/41
