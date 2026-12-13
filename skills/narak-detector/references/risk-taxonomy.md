@@ -42,7 +42,7 @@
 - `current_event`: 2단계 검색으로 찾은 실제 사건. 판정에 쓸 수 있는 `evidence`가 1개 이상이어야 한다. 쓸 수 있는 출처는 호스트가 있는 http(s) URL, 비어 있지 않은 제목과 관련 설명, 게시일(`published_at`)을 갖추고, 판정 기준 시각(공개 시각, 검색 시각, `search_before` 중 가장 이른 것) 이전에 게시된 것이다. 게시일이 없거나 그 뒤에 게시된 출처는 경고와 함께 기록에 남지만 근거로 세지 않는다. 원문 자체의 문제를 관련 없는 기사에 걸어 이 유형으로 만들지 않는다.
 - `textual_ambiguity`: 원문의 구체적 중의성. `alternative_reading`에 원문이 실제로 허용하는 다른 해석을 한 문장으로 쓴다. "누군가는 불쾌할 수 있다"는 중의성이 아니고, 원문만으로 성립하는 문제(개인정보, 허위 효능)를 억지 대안 해석으로 바꾼 것도 중의성이 아니다.
 
-화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이 계산 단계가 수동 검토 사유 `other_critical`(출처는 그 finding)을 넣고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유가 붙는다.
+화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이 계산 단계가 수동 검토로 넘기고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). 사유는 `other_critical`(출처는 그 finding)이다. 다만 `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유만 붙는다(`other_critical`은 더하지 않는다).
 
 ## 수동 검토 사유 (`manual_review.reasons`)
 
