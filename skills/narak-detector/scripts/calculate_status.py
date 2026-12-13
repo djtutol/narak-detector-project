@@ -41,7 +41,7 @@ from extract_content import extract_bytes, injection_limitation
 from narak_lib import (
     CONFIDENCE_ORDER,
     CONTENT_PROPERTY_REASON,
-    LEGACY_DRAFT_SCHEMA_VERSIONS,
+    LEGACY_SCHEMA_VERSIONS,
     RECHECK_GAP,
     REQUIRED_WINDOWS,
     SCHEMA_VERSION,
@@ -49,6 +49,7 @@ from narak_lib import (
     SEVERITY_OUTCOME,
     SOURCE_ERRORS,
     UNPROVABLE_SEVERITY_CAP,
+    duplicates,
     excluded_entry,
     has_visible_text,
     iso,
@@ -124,14 +125,35 @@ LIMIT_QUERIES_UNVERIFIED = ToolText(
     "원문을 다시 읽지 못해 검색어에 든 이름을 확인할 수 없어, 보낸 검색어는 개수만 남기고 내용은 가렸다."
 )
 QUERY_UNVERIFIED = "[원문 미확인 검색어]"
-# 미디어 입력 형식(schema_version 0.7, ADR 0010). 서식 자리에는 계산한 시간 표시와 정수만 들어간다.
+# 미디어 입력 형식(schema_version 0.7, ADR 0010). 서식 자리에는 계산한 시간 표시, 정수, 검증한 finding ID만 들어간다.
 LIMIT_COVERAGE = ToolText(
     "검토 범위가 전체가 아니다({detail}, coverage). 보지 않은 부분의 위험은 판정에 들어 있지 않아"
     " no_material_risk_found를 내지 않는다."
 )
-LIMIT_DERIVED = ToolText(
-    "인용 대조의 기준 문서는 다른 도구가 미디어에서 만든 파생 문서다(input.derived_from). 계산 단계는 이 문서의 해시가"
-    " 기록된 값과 같은지만 확인했고, 문서가 원본 미디어와 맞는지(오인식, 빠진 말)는 대조하지 않았다."
+LIMIT_COVERAGE_NO_TIME = ToolText(
+    "음성·영상(input.media의 audio, video)이 있는데 검토한 시간 범위(coverage.duration_ms, reviewed_ranges)가 없다."
+    " 적지 않은 범위를 전체 확인으로 치지 않아 no_material_risk_found를 내지 않는다."
+)
+LIMIT_COVERAGE_DECLARED = ToolText(
+    "검토 범위(coverage)의 전체 길이, 본 구간, 장면 수는 초안에 적힌 기록이다. 계산 단계는 그 범위를 실제로 봤는지"
+    " 확인하지 못한다."
+)
+_DERIVED_RECORD = (
+    " 도구, 모델, 버전, 만든 시각은 초안에 적힌 기록이라 확인하지 못했고, 문서가 원본 미디어와 맞는지(오인식, 빠진 말)도"
+    " 대조하지 않았다."
+)
+LIMIT_DERIVED_VERIFIED = ToolText(
+    "인용 대조의 기준 문서는 다른 도구가 미디어에서 만든 파생 문서다(input.derived_from). 계산 단계는 원문 파일(--content)을"
+    " 읽어 그 해시가 초안에 적힌 파생 문서 해시(document_sha256)와 같은 것을 확인했다." + _DERIVED_RECORD
+)
+LIMIT_DERIVED_DECLARED = ToolText(
+    "인용 대조의 기준 문서는 다른 도구가 미디어에서 만든 파생 문서다(input.derived_from). 원문 파일(--content)을 읽지 못해"
+    " 기준 문서 파일은 확인하지 못했다. 초안과 추출본에 적힌 해시끼리(document_sha256, input.sha256, 추출본을 넘겼으면 그"
+    " sha256)만 같다." + _DERIVED_RECORD
+)
+LIMIT_SCREEN = ToolText(
+    "화면 위치(장면 frame, 이미지 영역 image_region)의 지적({ids})은 코드가 화면을 확인할 수 없어 수동 검토로 넘겼고"
+    " 판정 심각도를 {cap}로 제한했다. 그 지적만으로는 공개 보류가 되지 않는다(ADR 0009 결정 3)."
 )
 LIMIT_MEDIA_UNVERIFIED = ToolText(
     "미디어 파일(input.media)의 해시와 크기는 초안에 적힌 값이다. 계산 단계는 미디어 파일을 읽지 않아 파일과 대조하지"
@@ -236,6 +258,10 @@ WITHHOLD_LOCATION = (
     "위치가 줄(lines)이 아니어서({kind}) content_property 인용을 대조할 수 없다(시간·장면·이미지 위치의 인용 대조는 아직 없다)"
 )
 LEVEL_LOWERED = " (근거 finding이 보류되어 단계를 1로 낮췄다)"
+# 화면 위치. 글자에 대한 지적과 글자가 아닌 지적(사람, 손동작, 배경)을 아직 구분할 수 없어 모두 화면 지적으로 다룬다:
+# 수동 검토 사유를 붙이고 판정 심각도를 UNPROVABLE_SEVERITY_CAP로 제한한다(ADR 0009 결정 3, ADR 0010). 구분은 #46·#49에서 정한다.
+SCREEN_LOCATION_KINDS = ("frame", "image_region")
+SCREEN_REASON = "other_critical"
 
 # 출력에서 개인정보 가림을 하지 않는 키: 시각·해시 같은 기계 값. URL은 display_url로 따로 가린다.
 _NO_MASK_KEYS = {"published_at", "event_date", "retrieved_at", "as_of", "search_before", "publish_at",
@@ -315,8 +341,7 @@ def media_rules(draft: dict) -> list[str]:
     errors = []
     inp = draft["input"]
     media = inp.get("media", [])
-    ids = [m["id"] for m in media]
-    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    dupes = duplicates([m["id"] for m in media])
     if dupes:
         errors.append(f"input.media의 id가 중복된다: {dupes}")
     by_id = {m["id"]: m for m in media}
@@ -325,6 +350,9 @@ def media_rules(draft: dict) -> list[str]:
 
     derived = inp.get("derived_from")
     if derived is not None:
+        dupes = duplicates(derived["media_ids"])
+        if dupes:
+            errors.append(f"input.derived_from.media_ids가 중복된다: {dupes}")
         for mid in derived["media_ids"]:
             if mid not in by_id:
                 errors.append(f"input.derived_from: 없는 미디어 {mid}를 가리킨다(input.media)")
@@ -411,7 +439,8 @@ def check_rules(draft: dict) -> list[str]:
 
 
 def reason_sources(draft: dict) -> list[dict]:
-    """manual_review 사유와 그 출처. 초안이 쓴 사유는 "draft", content_property finding의 자동 사유는 그 finding ID.
+    """manual_review 사유와 그 출처. 초안이 쓴 사유는 "draft", content_property finding과 화면 위치 finding의 자동 사유는
+    그 finding ID.
 
     자동 사유는 finding이 보류되더라도 남긴다(사람이 봐야 하므로). 다만 critical 검사는 사유의 출처를 본다.
     """
@@ -420,6 +449,9 @@ def reason_sources(draft: dict) -> list[dict]:
         prop = f["basis"].get("property") if f["basis"]["type"] == "content_property" else None
         if prop:
             sources.append({"reason": CONTENT_PROPERTY_REASON[prop], "source": f["id"]})
+        elif location_kind(f["location"]) in SCREEN_LOCATION_KINDS:
+            # 화면 지적은 근거 유형과 관계없이 사람이 본다. content_property는 위의 자동 사유가 이미 그 finding에 묶인다.
+            sources.append({"reason": SCREEN_REASON, "source": f["id"]})
     unique = {(s["reason"], s["source"]): s for s in sources}
     return list(unique.values())
 
@@ -498,17 +530,19 @@ def withhold(draft: dict, source_text: str | None) -> list[dict]:
 
 
 def judged_severity(f: dict, proven: bool = False) -> str:
-    """판정에 쓰는 심각도. 코드가 입증하지 못한 content_property(proven=False)는 high를 넘지 않는다."""
-    if f["basis"]["type"] == "content_property" and not proven:
+    """판정에 쓰는 심각도. 코드가 입증하지 못한 content_property(proven=False)와 화면 위치의 지적은 high를 넘지 않는다."""
+    if (f["basis"]["type"] == "content_property" and not proven) or location_kind(f["location"]) in SCREEN_LOCATION_KINDS:
         cap = SEVERITY_ORDER.index(UNPROVABLE_SEVERITY_CAP)
         return SEVERITY_ORDER[min(SEVERITY_ORDER.index(f["severity"]), cap)]
     return f["severity"]
 
 
-def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] = ()) -> dict:
+def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] = (), *,
+            source_verified: bool = False) -> dict:
     """초안을 받아 계산 필드를 채운 보고서를 돌려준다. 입력은 바꾸지 않는다.
 
-    check_text가 있으면 실제로 보낸 검색어를 그 원문 기준으로 다시 검사한다.
+    check_text가 있으면 실제로 보낸 검색어를 그 원문 기준으로 다시 검사한다. source_verified는 원문 파일을 읽어
+    input.sha256을 다시 만든 값과 대조했는지다(파생 문서 한계의 문장을 고른다).
     """
     report = copy.deepcopy(draft)
     limitations = list(report.get("limitations", []))
@@ -578,9 +612,12 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
     findings = report["findings"]
     for f in findings:
         f.setdefault("judged_severity", judged_severity(f))
-    capped = [f["id"] for f in findings if f["judged_severity"] != f["severity"]]
+    screen = [f["id"] for f in findings if location_kind(f["location"]) in SCREEN_LOCATION_KINDS]
+    capped = [f["id"] for f in findings if f["judged_severity"] != f["severity"] and f["id"] not in screen]
     if capped:
         limitations.append(LIMIT_UNPROVABLE.format(ids=", ".join(capped), cap=UNPROVABLE_SEVERITY_CAP))
+    if screen:
+        limitations.append(LIMIT_SCREEN.format(ids=", ".join(screen), cap=UNPROVABLE_SEVERITY_CAP))
     if findings:
         max_severity = max((f["judged_severity"] for f in findings), key=SEVERITY_ORDER.index)
         top = [f for f in findings if f["judged_severity"] == max_severity]
@@ -592,7 +629,7 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
 
     coverage_complete = apply_coverage(report, limitations)
     if report["input"].get("derived_from") is not None:
-        limitations.append(LIMIT_DERIVED)
+        limitations.append(LIMIT_DERIVED_VERIFIED if source_verified else LIMIT_DERIVED_DECLARED)
     if report["input"].get("media"):
         limitations.append(LIMIT_MEDIA_UNVERIFIED)
 
@@ -642,13 +679,19 @@ def unreviewed_spans(duration_ms: int, reviewed: list[dict]) -> list[dict]:
 
 
 def apply_coverage(report: dict, limitations: list[str]) -> bool:
-    """검토 범위의 계산 필드(unreviewed_ranges, complete)를 채우고, 범위가 전체인지 돌려준다. coverage가 없으면 True.
+    """검토 범위의 계산 필드(unreviewed_ranges, complete)를 채우고, 범위가 전체인지 돌려준다.
 
-    범위가 모자라다: 본 구간의 합이 0~duration_ms를 다 덮지 못하거나, 본 장면 수가 장면 수보다 작다(ADR 0010).
+    범위가 모자라다: 본 구간의 합이 0~duration_ms를 다 덮지 못하거나, 본 장면 수가 장면 수보다 작거나, input.media에
+    음성·영상이 있는데 시간 범위(duration_ms, reviewed_ranges)가 없다(coverage 자체가 없는 경우 포함, ADR 0010).
+    음성·영상이 없고 coverage도 없으면(텍스트 입력, 자막·정지 이미지만 있는 입력) 검사하지 않고 True다.
     """
     coverage = report.get("coverage")
+    timed = any(m["kind"] in ("audio", "video") for m in report["input"].get("media", []))
     if coverage is None:
-        return True
+        if timed:
+            limitations.append(LIMIT_COVERAGE_NO_TIME)
+        return not timed
+    limitations.append(LIMIT_COVERAGE_DECLARED)
     details = []
     if "duration_ms" in coverage:
         gaps = unreviewed_spans(coverage["duration_ms"], coverage["reviewed_ranges"])
@@ -659,10 +702,13 @@ def apply_coverage(report: dict, limitations: list[str]) -> bool:
         coverage.pop("unreviewed_ranges", None)
     if "scenes_total" in coverage and coverage["scenes_reviewed"] < coverage["scenes_total"]:
         details.append(f"본 장면 {coverage['scenes_reviewed']}/{coverage['scenes_total']}")
-    coverage["complete"] = not details
+    complete = not details and not (timed and "duration_ms" not in coverage)
+    coverage["complete"] = complete
     if details:
         limitations.append(LIMIT_COVERAGE.format(detail="; ".join(details)))
-    return not details
+    if timed and "duration_ms" not in coverage:
+        limitations.append(LIMIT_COVERAGE_NO_TIME)
+    return complete
 
 
 def mask_tree(value, names: tuple[str, ...] = (), key: str | None = None):
@@ -705,7 +751,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
         if problem:
             return None, [problem]
     staged = isolate_evidence({**COMPUTED_PLACEHOLDERS, **draft})
-    if staged.get("schema_version") in LEGACY_DRAFT_SCHEMA_VERSIONS:
+    if staged.get("schema_version") in LEGACY_SCHEMA_VERSIONS:
         staged["schema_version"] = SCHEMA_VERSION  # 0.6 초안은 고치지 않고 받는다. 보고서는 현재 버전이다(ADR 0010)
     if isinstance(staged.get("limitations"), list):  # 초안의 한계는 라이브러리로 상수를 넘겨도 초안의 글이다
         staged["limitations"] = [str(x) if isinstance(x, ToolText) else x for x in staged["limitations"]]
@@ -743,7 +789,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
     names = known_names(check_text or "")
     try:
         withheld = withhold(staged, source_text)
-        report = compute(staged, check_text, names)
+        report = compute(staged, check_text, names, source_verified=source_text is not None)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
         return None, [str(e)]
     report["withheld_findings"] = withheld

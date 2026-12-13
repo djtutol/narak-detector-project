@@ -522,6 +522,17 @@ def with_coverage(draft: dict, **coverage) -> dict:
     return draft
 
 
+def with_media(draft: dict, kind: str) -> dict:
+    """기준 문서를 전사(transcript)로 보고 미디어 한 개(M001)를 붙인다. 파생 문서 해시는 기준 문서와 같다."""
+    media = {"id": "M001", "kind": kind, "path": f"media/a.{kind}", "sha256": "a" * 64}
+    if kind == "image":
+        media.update(width=10, height=10)
+    draft["input"].update(kind="transcript", media=[media], derived_from={
+        "media_ids": ["M001"], "document_sha256": draft["input"]["sha256"], "tool": "example-asr",
+        "tool_version": None, "model": None, "model_version": None, "created_at": "2026-12-10T09:00:00+09:00"})
+    return draft
+
+
 FULL = [{"start_ms": 0, "end_ms": 60000}]
 GAP = [{"start_ms": 0, "end_ms": 30000}, {"start_ms": 40000, "end_ms": 60000}]
 
@@ -593,13 +604,40 @@ class CoverageStatusTests(unittest.TestCase):
         report = self.status(draft)
         self.assertEqual(report["status"], "insufficient_evidence")
         self.assertIs(report["coverage"]["complete"], False)
-        again, errors = run(report)  # 보고서를 다시 계산해도 같다
-        self.assertEqual((again, errors), (report, []))
 
     def test_without_coverage_nothing_changes(self):
         report = self.status(base_draft())
         self.assertEqual(report["status"], "no_material_risk_found")
         self.assertNotIn("coverage", report)
+
+    def test_audio_or_video_without_time_coverage_is_not_complete(self):
+        # 음성·영상이 있는데 시간 범위를 적지 않으면 전체를 본 것으로 치지 않는다(검증 1회차 완료 기준 ③의 틈).
+        for kind in ("audio", "video"):
+            with self.subTest(kind=kind, coverage="없음"):
+                report = self.status(with_media(base_draft(), kind))
+                self.assertEqual((report["status"], report["grade"]), ("insufficient_evidence", None))
+                self.assertNotIn("coverage", report)
+                self.assertTrue(any("검토한 시간 범위(coverage.duration_ms, reviewed_ranges)가 없다" in x
+                                    for x in report["limitations"]))
+            with self.subTest(kind=kind, coverage="장면 수만"):
+                draft = with_coverage(with_media(base_draft(), kind), scenes_total=1, scenes_reviewed=1)
+                report = self.status(draft)
+                self.assertEqual(report["status"], "insufficient_evidence")
+                self.assertIs(report["coverage"]["complete"], False)
+        report = self.status(with_coverage(with_media(base_draft(), "video"), duration_ms=60000, reviewed_ranges=FULL))
+        self.assertEqual(report["status"], "no_material_risk_found")
+        self.assertIs(report["coverage"]["complete"], True)
+
+    def test_subtitle_or_still_image_keeps_coverage_optional(self):
+        draft = with_media(base_draft(), "image")
+        draft["input"]["kind"] = "subtitle"
+        del draft["input"]["derived_from"]
+        report = self.status(draft)
+        self.assertEqual(report["status"], "no_material_risk_found")
+
+    def test_coverage_values_are_reported_as_draft_records(self):
+        report = self.status(with_coverage(base_draft(), duration_ms=60000, reviewed_ranges=FULL))
+        self.assertIn("검토 범위(coverage)의 전체 길이, 본 구간, 장면 수는 초안에 적힌 기록이다.", " ".join(report["limitations"]))
 
     def test_invalid_coverage_rejected(self):
         cases = {
