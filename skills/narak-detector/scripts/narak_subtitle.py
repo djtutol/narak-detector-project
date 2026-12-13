@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 
 from narak_cli import CliError
+from narak_text import PLACEHOLDERS, Span, pii_spans
 
 SUBTITLE_FORMATS = {".srt": "srt", ".vtt": "vtt"}
 FORMAT_LABELS = {"srt": "SRT", "vtt": "VTT"}
@@ -56,6 +57,18 @@ class SubtitleError(CliError, ValueError):
     """형식이 깨진 자막 파일(extract_content.py는 종료 코드 2, calculate_status.py는 초안 검증 실패 1)."""
 
 
+@dataclass(frozen=True)
+class LineMarks:
+    """본문 줄 하나의 표시 글에서 서식(태그, SRT 서식 지시, VTT 문자 참조)이 있던 자리(ADR 0011 3절).
+
+    cuts: 본문(text)에서 서식이 있던 위치(0~len). voice_cuts: 화자 이름마다 같은 것(문자 참조만).
+    hidden: 지운 서식 안의 글(태그 속성 등, 화자 이름은 뺀다). 화면에 보이지 않는 글이다.
+    """
+    cuts: tuple[int, ...] = ()
+    voice_cuts: tuple[tuple[int, ...], ...] = ()
+    hidden: tuple[str, ...] = ()
+
+
 @dataclass
 class Cue:
     n: int  # 파일 안의 순서(1부터)
@@ -66,6 +79,7 @@ class Cue:
     settings: str = ""  # 시간 줄 뒤의 글(칸 설정)
     # 본문 줄: (원문 줄 번호, 태그를 뺀 본문, 그 줄의 화자 이름들)
     body: list[tuple[int, str, list[str]]] = field(default_factory=list)
+    marks: list[LineMarks] = field(default_factory=list)  # body와 같은 순서
 
     @property
     def text(self) -> str:
@@ -136,23 +150,132 @@ def _unescape(fmt: str, line_no: int, text: str) -> str:
     return _CHARREF.sub(one, text)
 
 
-def _body_line(fmt: str, line: str, line_no: int = 0) -> tuple[str, list[str]]:
-    """본문 줄 하나에서 (태그를 뺀 본문, 화자 이름들)."""
-    voices = []
+def _sub_tracking(pattern: re.Pattern, repl, text: str, cuts: set[int]) -> tuple[str, set[int]]:
+    """pattern.sub(repl, text)와 같은 글과, 바꾼 자리의 양 끝을 더한 서식 위치.
+
+    이전 단계의 위치는 새 글의 위치로 옮긴다. 바뀐 구간 안쪽의 위치는 그 구간의 양 끝이 대신한다.
+    """
+    out, new_cuts, pos, delta = [], set(), 0, 0
+    old = sorted(cuts)
+    k = 0
+    for m in pattern.finditer(text):
+        r = repl(m)
+        while k < len(old) and old[k] < m.start():
+            new_cuts.add(old[k] + delta)
+            k += 1
+        while k < len(old) and old[k] <= m.end():
+            k += 1  # 바뀐 구간 안(양 끝 포함)은 아래 두 위치가 대신한다
+        out.append(text[pos:m.start()])
+        start = m.start() + delta
+        new_cuts.update((start, start + len(r)))
+        out.append(r)
+        delta += len(r) - (m.end() - m.start())
+        pos = m.end()
+    new_cuts.update(p + delta for p in old[k:])
+    out.append(text[pos:])
+    return "".join(out), new_cuts
+
+
+def _strip_tracking(text: str, cuts: set[int]) -> tuple[str, tuple[int, ...]]:
+    stripped = text.strip()
+    lead = len(text) - len(text.lstrip())
+    return stripped, tuple(sorted({min(max(p - lead, 0), len(stripped)) for p in cuts}))
+
+
+def _body_line(fmt: str, line: str, line_no: int = 0) -> tuple[str, list[str], LineMarks]:
+    """본문 줄 하나에서 (태그를 뺀 본문, 화자 이름들, 서식이 있던 자리).
+
+    본문과 화자 이름의 글자는 이전과 같다(태그 삭제 → SRT 서식 지시 삭제 또는 VTT 문자 참조 → 앞뒤 공백 제거).
+    """
+    voices, hidden = [], []
 
     def drop(m: re.Match) -> str:
         voice = _VOICE.match(m.group(0))
         if voice and voice.group(1).strip():
             voices.append(voice.group(1).strip())
+            hidden.append(m.group(0)[:voice.start(1)] + " " + m.group(0)[voice.end(1):])
+        else:
+            hidden.append(m.group(0))
         return ""
 
-    text = _TAG.sub(drop, line)
+    text, cuts = _sub_tracking(_TAG, drop, line, set())
+    voice_cuts = [set() for _ in voices]
     if fmt == "srt":
-        text = _SRT_OVERRIDE.sub("", text)
+        text, cuts = _sub_tracking(_SRT_OVERRIDE, lambda m: hidden.append(m.group(0)) or "", text, cuts)
     else:
-        text = _unescape(fmt, line_no, text)
-        voices = [_unescape(fmt, line_no, v) for v in voices]
-    return text.strip(), voices
+        def one(m: re.Match) -> str:  # 참조 하나씩 _unescape(범위 검사 포함)로 바꾼다. 결과는 한 번에 바꾼 것과 같다
+            return _unescape(fmt, line_no, m.group(0))
+
+        text, cuts = _sub_tracking(_CHARREF, one, text, cuts)
+        pairs = [_sub_tracking(_CHARREF, one, v, set()) for v in voices]
+        voices, voice_cuts = [v for v, _ in pairs], [c for _, c in pairs]
+    text, cuts = _strip_tracking(text, cuts)
+    marks = LineMarks(cuts, tuple(tuple(sorted(c)) for c in voice_cuts), tuple(hidden))
+    return text, voices, marks
+
+
+# 서식 경계에 닿는 후보를 찾을 조각의 최대 길이. 전화번호(+82와 구분자 포함 약 20자), 주민등록번호(14자),
+# 호칭 붙은 이름(4자와 호칭 확인 3자)보다 길다. 이메일은 경계와 관계없이 표시 글 전체에서 찾은 구간이 덮는다.
+_WINDOW = 32
+_LOOKAHEAD = 3  # 정규식이 후보 뒤에서 확인하는 최대 글자 수(이름의 " 씨" 다음 한 글자)
+
+
+def marked_spans(text: str, cuts=()) -> list[Span]:
+    """표시 글의 개인정보 후보 구간. 서식이 없으면 pii_spans(text)와 같다.
+
+    서식이 있던 자리는 식별자의 경계일 수도 있다고 본다(태그를 지우면 `1<i>010-…</i>`가 `1010-…`이 된다).
+    (가) 표시 글 전체에서 찾은 구간, (나) 서식 자리에서 시작하거나 끝나는 조각(길이 _WINDOW 이하)에서 찾은 구간 중
+    그 자리에서 시작하거나 끝나는 것을 모은다. 조각의 다른 쪽 끝이 서식 자리나 글의 끝이 아니면, 정규식이 그 끝 너머를
+    보지 못한 후보는 버린다. 겹치는 구간은 하나로 합친다(종류는 가장 긴 후보의 것). 경계마다 조각이 많아야
+    _WINDOW + 1개라 작업량은 서식 수에 비례한다.
+    """
+    found = pii_spans(text)
+    n = len(text)
+    inner = sorted({c for c in cuts if 0 < c < n})
+    if not inner:
+        return found
+    edges = set(inner) | {0, n}
+    for c in inner:
+        for e in {e for e in edges if c < e <= c + _WINDOW} | {min(n, c + _WINDOW)}:
+            piece, real = text[c:e], e in edges
+            found += [Span(c + s.start, c + s.end, s.kind) for s in pii_spans(piece)
+                      if s.start == 0 and (real or s.end + _LOOKAHEAD <= len(piece))]
+        for b in {b for b in edges if c - _WINDOW <= b < c} | {max(0, c - _WINDOW)}:
+            piece, real = text[b:c], b in edges
+            found += [Span(b + s.start, b + s.end, s.kind) for s in pii_spans(piece)
+                      if s.end == len(piece) and (real or s.start >= 1)]
+    groups: list[list] = []
+    for s in sorted(set(found), key=lambda s: (s.start, -(s.end - s.start))):
+        if groups and s.start < groups[-1][1]:
+            groups[-1][1] = max(groups[-1][1], s.end)
+            groups[-1][2].append(s)
+        else:
+            groups.append([s.start, s.end, [s]])
+    return [Span(a, b, max(ss, key=lambda s: (s.end - s.start, -s.start)).kind) for a, b, ss in groups]
+
+
+def mask_marked(text: str, spans: list[Span], names: tuple[str, ...] = ()) -> str:
+    """narak_text.mask_pii와 같은 가림을 주어진 구간(marked_spans)으로 한다."""
+    out, pos = [], 0
+    for s in spans:
+        out += [text[pos:s.start], PLACEHOLDERS[s.kind]]
+        pos = s.end
+    out.append(text[pos:])
+    masked = "".join(out)
+    for name in names:
+        masked = masked.replace(name, PLACEHOLDERS["kr_name"])
+    return masked
+
+
+def cue_quote_text(cues: list["Cue"]) -> tuple[str, list[Span]]:
+    """칸들의 본문을 줄바꿈으로 이은 글과 그 글의 개인정보 후보 구간(줄마다 marked_spans). 인용 대조에 쓴다."""
+    parts, spans, offset = [], [], 0
+    for c in cues:
+        for (_, text, _), m in zip(c.body, c.marks):
+            spans += [Span(offset + s.start, offset + s.end, s.kind) for s in marked_spans(text, m.cuts)]
+            parts.append(text)
+            offset += len(text) + 1
+    return "\n".join(parts), spans
 
 
 def _blocks(lines: list[str], first: int = 0) -> list[list[tuple[int, str]]]:
@@ -220,8 +343,9 @@ def parse_subtitle(lines: list[str], fmt: str) -> Subtitle:
         for body_no, body in block[k + 1:]:
             if timing_re.match(body.strip()):
                 raise _fail(fmt, body_no, "빈 줄 없이 다음 칸의 시간 줄이 이어진다")
-            text, voices = _body_line(fmt, body, body_no)
+            text, voices, marks = _body_line(fmt, body, body_no)
             cue.body.append((body_no, text, voices))
+            cue.marks.append(marks)
         cues.append(cue)
     if not cues:
         raise _fail(fmt, None, "자막 칸이 하나도 없다")
