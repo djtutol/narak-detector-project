@@ -1,0 +1,170 @@
+{
+  "schema_version": "0.7",
+  "status": "insufficient_evidence",
+  "grade": null,
+  "max_severity": "none",
+  "confidence": "low",
+  "analyzed_at": "2026-12-09T00:00:00Z",
+  "timing": {
+    "publish_at": "2026-12-10T09:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "blog",
+  "audience": null,
+  "input": {
+    "path": "adjacent.md",
+    "line_count": 9,
+    "sha256": "6ef492983313b826380520648a12e9e5235cbdc19e2ed5ab539116a6f3a380d4"
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-09T20:00:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "동네 빵집 예약 안내",
+      "010 1234 5678sample.long.subtitle@example.invalid"
+    ]
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "해당 없음",
+      "finding_ids": []
+    },
+    "legal_ethical": {
+      "level": 3,
+      "confidence": "high",
+      "rationale": "[합성] 연락처와 이름이 그대로 나온다(F001, F002, F003).",
+      "finding_ids": [
+        "F001",
+        "F002",
+        "F003"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "전화 [전화번호][이메일] 문의",
+      "location": {
+        "line_start": 3,
+        "line_end": 3
+      },
+      "category": "legal_ethical",
+      "severity": "critical",
+      "confidence": "high",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "interpretation": "[합성] 전화번호와 이메일 주소가 공개된다.",
+      "evidence": [],
+      "counterargument": "[합성] 본인 동의를 받았을 수 있다.",
+      "suggested_edit": "[합성] 연락처는 개별 안내드립니다.",
+      "edit_reason": "[합성] 개인정보를 뺀다."
+    },
+    {
+      "id": "F002",
+      "excerpt": "대표 [전화번호][전화번호]",
+      "location": {
+        "line_start": 6,
+        "line_end": 6
+      },
+      "category": "legal_ethical",
+      "severity": "critical",
+      "confidence": "high",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "interpretation": "[합성] 전화번호 두 개가 공개된다.",
+      "evidence": [],
+      "counterargument": "[합성] 본인 동의를 받았을 수 있다.",
+      "suggested_edit": "[합성] 연락처는 개별 안내드립니다.",
+      "edit_reason": "[합성] 개인정보를 뺀다."
+    },
+    {
+      "id": "F003",
+      "excerpt": "[이름]씨 예약 확인",
+      "location": {
+        "line_start": 7,
+        "line_end": 7
+      },
+      "category": "legal_ethical",
+      "severity": "high",
+      "confidence": "high",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "interpretation": "[합성] 예약자 이름이 공개된다.",
+      "evidence": [],
+      "counterargument": "[합성] 본인 동의를 받았을 수 있다.",
+      "suggested_edit": "[합성] 연락처는 개별 안내드립니다.",
+      "edit_reason": "[합성] 개인정보를 뺀다."
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "문제 없음."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "문제 없음."
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성] 개인정보 노출 우려(F001, F002, F003)."
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "문제 없음."
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "문제 없음."
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "personal_information"
+    ]
+  },
+  "limitations": []
+}

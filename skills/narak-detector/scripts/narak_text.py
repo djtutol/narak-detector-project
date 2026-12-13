@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -72,14 +73,9 @@ class Span:
     kind: str
 
 
-def pii_spans(text: str) -> list[Span]:
-    """개인정보 후보 구간(겹치지 않음, 앞에서부터). extract의 pii_candidates와 같은 규칙이다."""
-    found = []
-    for kind, pattern in CONTENT_PATTERNS.items():
-        for m in pattern.finditer(text):
-            if kind == "kr_name" and m.group(0) in NAME_STOPWORDS:
-                continue
-            found.append(Span(m.start(), m.end(), kind))
+def _choose(text: str, found: list[Span]) -> list[Span]:
+    """후보(정규식 순서, 각 정규식 안에서는 찾은 순서)에서 이름 금칙어를 빼고, 겹치면 먼저 시작한 것(같으면 긴 것)만 남긴다."""
+    found = [s for s in found if not (s.kind == "kr_name" and text[s.start:s.end] in NAME_STOPWORDS)]
     found.sort(key=lambda s: (s.start, -(s.end - s.start)))
     spans, last_end = [], -1
     for s in found:
@@ -89,24 +85,209 @@ def pii_spans(text: str) -> list[Span]:
     return spans
 
 
+def pii_spans(text: str) -> list[Span]:
+    """개인정보 후보 구간(겹치지 않음, 앞에서부터). 탐지의 기본 단위다. 출력의 가림과 후보 수는 settled_spans로 한다."""
+    return _choose(text, [Span(m.start(), m.end(), kind)
+                          for kind, pattern in CONTENT_PATTERNS.items() for m in pattern.finditer(text)])
+
+
+# 토막의 첫 자리에서 쓰는 정규식: 맨 앞의 부정 뒤보기(`(?<![0-9])` 등)를 뺀 것. 토막을 떼어 낸 글의 첫 자리에서는 앞 글자가
+# 없어 부정 뒤보기가 늘 통과하므로, 원래 글에서 pos를 그 자리로 주고 이 정규식으로 맞추면 떼어 낸 글에서 맞춘 결과와 같다.
+# 정규식의 다른 자리에는 뒤보기가 없다(tests/test_masking.py가 확인한다).
+_HEAD_PATTERNS = {kind: re.compile(re.sub(r"^\(\?<![^()]*\)", "", p.pattern)) for kind, p in CONTENT_PATTERNS.items()}
+
+
+def _tail_matches(text: str, a: int, b: int, kind: str, base: tuple[list[int], list[int]]) -> list[tuple[int, int]]:
+    """text[a:b]에서 kind 정규식의 finditer가 낼 구간 가운데 후보가 될 수 있는 것(원래 글의 위치).
+
+    base는 같은 끝(b)을 가진 더 넓은 토막을 통째로 훑은 결과(그 정규식의 구간 시작들과 끝들)이고, a는 그 토막에서 고른
+    마지막 구간의 끝 이후다. 첫 자리 a는 뒤보기를 뺀 정규식으로 맞추고, 그다음부터는 원래 정규식을 pos로 맞춘다(앞 한 글자가
+    토막 안이라 떼어 낸 글과 같다). base가 시도했던 자리(base 구간의 안쪽이 아닌 자리)에 닿으면 거기서부터는 base와 같은
+    결과이고, base는 a 이후에 후보를 남기지 않았으므로(남았다면 골랐을 것이다) 멈춘다. 그래서 사슬(`"+82 10 1234 5678" * n`)의
+    뒷부분을 다시 훑지 않는다.
+    """
+    starts, ends = base
+    out = []
+    head = _HEAD_PATTERNS[kind].match(text, a, b)
+    if head:
+        out.append((a, head.end()))
+    cur = head.end() if head else a + 1
+    pattern = CONTENT_PATTERNS[kind]
+    while cur < b:
+        i = bisect_left(starts, cur) - 1
+        if i < 0 or ends[i] <= cur:
+            break
+        m = pattern.match(text, cur, b)
+        if m:
+            out.append((cur, m.end()))
+            cur = m.end()
+        else:
+            cur += 1
+    return out
+
+
+def settle(text: str, spans: list[Span], start: int = 0, end: int | None = None) -> list[Span]:
+    """spans(겹치지 않음, 앞에서부터, [start, end) 안)에 그 밖에 남은 토막마다 pii_spans로 찾은 구간을 더한다.
+
+    새로 찾은 구간 사이의 토막도 새 구간이 없을 때까지 다시 본다. 토막의 양 끝은 가린 뒤의 통일 표기 자리라, 토막만 떼어
+    찾은 결과가 가린 글에서 찾은 결과와 같다(통일 표기의 글자 `[`, `]`, 한글은 전화번호·이메일·주민등록번호 꼴에 들지 않는다).
+    그래서 이 구간으로 가린 글에 pii_spans를 다시 돌려도 통일 표기 밖에서 새 후보가 나오지 않는다(구간 가림 직후. 이름 치환은
+    finish_mask). 결과는 토막마다 재귀로 pii_spans를 부르던 방법(PR #59)과 같고, 재귀 대신 할 일 목록을 쓴다. 토막의 마지막
+    구간 뒤에 남은 토막은 처음부터 다시 훑지 않고 _tail_matches로 바뀔 수 있는 앞부분만 본다.
+    """
+    end = len(text) if end is None else end
+    out = list(spans)
+    jobs, pos = [], start
+    for s in spans:
+        if s.start > pos:
+            jobs.append((pos, s.start, None))
+        pos = s.end
+    if end > pos:
+        jobs.append((pos, end, None))
+    while jobs:
+        a, b, base = jobs.pop()
+        if base is None:
+            piece = text[a:b]
+            raw = {kind: [(a + m.start(), a + m.end()) for m in p.finditer(piece)] for kind, p in CONTENT_PATTERNS.items()}
+            tail_base = {kind: ([s for s, _ in ms], [e for _, e in ms]) for kind, ms in raw.items()}
+        else:
+            raw = {kind: _tail_matches(text, a, b, kind, base[kind]) for kind in CONTENT_PATTERNS}
+            tail_base = base
+        new = _choose(text, [Span(s, e, kind) for kind, ms in raw.items() for s, e in ms])
+        if not new:
+            continue
+        out += new
+        pos = a
+        for s in new:
+            if s.start > pos:
+                jobs.append((pos, s.start, None))
+            pos = s.end
+        if b > pos:
+            jobs.append((pos, b, tail_base))
+    return sorted(out, key=lambda s: s.start)
+
+
+def settled_spans(text: str) -> list[Span]:
+    """출력에서 가리고 후보로 세는 구간: pii_spans에 남은 토막에서 다시 찾은 구간을 더한 것(settle).
+
+    pii_spans는 겹치는 후보 가운데 먼저 시작한 것만 남긴다. 그래서 `010 1234 5678sample…@example.invalid`의 이메일(앞의
+    `5678`부터 맞는다)이나 `+82 10 1234 5678+82 10 1234 5678`의 두 번째 번호(앞 숫자 때문에 경계가 맞지 않는다)는
+    pii_spans만으로는 가린 뒤에 그대로 남는다(이슈 #60).
+    """
+    return settle(text, pii_spans(text))
+
+
 def known_names(text: str) -> tuple[str, ...]:
     """원문 전체에서 찾은 이름(호칭 앞 부분). 모든 출력과 검색어에서 위치·호칭과 관계없이 가린다."""
     return tuple(sorted({text[s.start:s.end] for s in pii_spans(text) if s.kind == "kr_name"}, key=len, reverse=True))
 
 
-def mask_pii(text: str, names: tuple[str, ...] = ()) -> str:
-    """출력용: 개인정보 후보 구간과 원문에서 찾은 이름을 통일 표기([전화번호] 등)로 바꾼다."""
-    if not isinstance(text, str):
-        return text
+def _apply(text: str, spans: list[Span]) -> str:
     out, pos = [], 0
-    for s in pii_spans(text):
+    for s in spans:
         out += [text[pos:s.start], PLACEHOLDERS[s.kind]]
         pos = s.end
     out.append(text[pos:])
-    masked = "".join(out)
+    return "".join(out)
+
+
+def _free_chars(used: set[str], count: int) -> list[str]:
+    """글과 이름에 없는 사용자 정의 영역 글자 count개. finish_mask가 통일 표기 자리를 잠시 한 글자로 둘 때 쓴다."""
+    out = []
+    for lo, hi in ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD)):
+        for cp in range(lo, hi + 1):
+            if chr(cp) not in used:
+                out.append(chr(cp))
+                if len(out) == count:
+                    return out
+    raise ValueError("빈 사용자 정의 영역 글자가 모자란다")
+
+
+def finish_mask(text: str, spans: list[Span], names: tuple[str, ...] = (),
+                locate: bool = False) -> tuple[str, list[Span]]:
+    """출력용 가림: (가린 글, 이름 치환 뒤에 새로 찾은 후보의 원문 구간. locate가 거짓이면 빈 목록).
+
+    spans(settle을 거친 구간)를 통일 표기로 바꾸고, 원문에서 찾은 이름(names)을 남은 원문 조각에서 바꾼다. 가림이 넣은 통일
+    표기의 글자는 이름 치환이 바꾸지 않는다(이름이 `이메일`이어도 `[이메일]`은 남는다. PR #62 검증 1회차의 2번). 그래서 이름을
+    바꾸는 동안 가림이 넣은 자리와 바꾼 이름의 자리를 원문과 이름에 없는 한 글자(_free_chars)로 둔다. 이름은 한글만이고 그
+    글자를 포함하지 않으므로, 원문 조각에서의 치환 결과는 이전(가린 글 전체에 str.replace)과 같다. 원문에 사용자가 직접 쓴
+    `[이메일]` 같은 글자는 원문 조각이라 이전처럼 바꾼다.
+    이름을 바꾸면 그 앞뒤 글자가 `[`, `]`가 되어 새 이름 후보가 생길 수 있다(`김별씨 김별김봄씨`의 `김봄`, `김가상 씨김별`의
+    `김가상`. 이슈 #61의 2번). 그래서 이름을 바꾼 글에 settled_spans를 한 번 더 돌려 나온 구간도 가린다. 이름 치환은 한글만
+    바꾸므로 이렇게 새로 나오는 것은 이름 후보뿐이고, 그 구간으로 가린 뒤에는 settle의 조건대로 통일 표기 밖에 후보가 없다(이름
+    치환까지 마친 출력 기준). 새 구간 가운데 원문 조각 안에 든 것은 원문의 글자와 하나씩 맞는다. locate가 참이면 그 원문
+    위치를 한 번의 순회로 구해 돌려주어 인용 대조(quote_spans, narak_subtitle.cue_quote_text)가 가린 출력과 같은 구간을
+    쓰게 한다.
+    """
+    masked = _apply(text, spans)
+    if not names:
+        return masked, []
+    lengths = sorted({len(n) for n in names})
+    marks = _free_chars(set(text).union(*names), len(PLACEHOLDERS) + len(lengths))
+    kind_mark = dict(zip(PLACEHOLDERS, marks))
+    len_mark = dict(zip(lengths, marks[len(PLACEHOLDERS):]))
+    out, pos = [], 0
+    for s in spans:
+        out += [text[pos:s.start], kind_mark[s.kind]]
+        pos = s.end
+    out.append(text[pos:])
+    marked = "".join(out)
     for name in names:
-        masked = masked.replace(name, PLACEHOLDERS["kr_name"])
-    return masked
+        marked = marked.replace(name, len_mark[len(name)])
+    table = {ord(m): PLACEHOLDERS[k] for k, m in kind_mark.items()}
+    table.update({ord(m): PLACEHOLDERS["kr_name"] for m in len_mark.values()})
+    replaced = marked.translate(table)
+    if replaced == masked:
+        return masked, []
+    extra = settled_spans(replaced)
+    if not extra:
+        return replaced, []
+    final = _apply(replaced, extra)
+    if not locate:
+        return final, []
+    # marked를 원문 조각과 표시 글자로 나눠 한 번 지나가며, 원문 조각 안에 든 새 구간의 원문 위치를 구한다.
+    kind_of = {m: k for k, m in kind_mark.items()}
+    len_of = {m: n for n, m in len_mark.items()}
+    located, out_pos, origin, k, j = [], 0, 0, 0, 0
+    for run in re.split("([" + "".join(marks) + "])", marked):
+        if run in kind_of:
+            out_pos += len(PLACEHOLDERS[kind_of[run]])
+            origin = spans[k].end
+            k += 1
+        elif run in len_of:
+            out_pos += len(PLACEHOLDERS["kr_name"])
+            origin += len_of[run]
+        elif run:
+            a, b = out_pos, out_pos + len(run)
+            while j < len(extra) and extra[j].start < a:
+                j += 1
+            while j < len(extra) and extra[j].end <= b:
+                located.append(Span(origin + extra[j].start - a, origin + extra[j].end - a, extra[j].kind))
+                j += 1
+            out_pos, origin = b, origin + len(run)
+    return final, located
+
+
+def mask_pii(text: str, names: tuple[str, ...] = ()) -> str:
+    """출력용: 개인정보 후보 구간(settled_spans)과 원문에서 찾은 이름을 통일 표기([전화번호] 등)로 바꾼다(finish_mask)."""
+    if not isinstance(text, str):
+        return text
+    return finish_mask(text, settled_spans(text), names)[0]
+
+
+def quote_spans(text: str, names: tuple[str, ...] = ()) -> list[Span]:
+    """텍스트 입력의 인용 대조에 쓰는 구간: 줄마다 추출본의 가림(mask_pii)과 같은 구간이다.
+
+    settled_spans에 이름 치환 뒤 새로 찾은 후보(finish_mask)를 더한다. 이름 치환으로 가린 자리 자체(호칭 없이 되풀이된 이름)는
+    넣지 않는다(이전과 같다, ADR 0011 한계).
+    """
+    spans, offset = [], 0
+    for line in text.split("\n"):
+        found = settled_spans(line)
+        found += finish_mask(line, found, names, locate=True)[1]
+        spans += [Span(offset + s.start, offset + s.end, s.kind) for s in sorted(found, key=lambda s: s.start)]
+        offset += len(line) + 1
+    return spans
 
 
 # ------------------------------------------------------------ 인용 대조 ---
@@ -145,12 +326,12 @@ def match_quote(excerpt: str, text: str, spans: list[Span] | None = None) -> Quo
     통일 표기([전화번호] 등)는 같은 종류의 개인정보 후보 구간 하나 전체와 맞는다.
     최소 길이는 인용이 맞은 원문 구간의 문자·숫자 수로 센다. 그래서 가린 인용과 가리지 않은 인용이
     같은 판정을 받는다(예: '연락처: [전화번호]'는 원문 '연락처: 010-…'과 같은 길이로 센다).
-    spans는 text의 개인정보 후보 구간(겹치지 않음)이다. 주지 않으면 pii_spans(text)다(텍스트 입력은 늘 이 값). 자막은
-    서식 자리를 반영한 구간(narak_subtitle.cue_quote_text)을 넘겨, 추출본에서 가린 구간과 같은 구간으로 대조한다.
+    spans는 text의 개인정보 후보 구간(겹치지 않음)이다. 주지 않으면 settled_spans(text)다. 계산 단계는 추출본에서 가린 구간과
+    같은 구간을 넘긴다: 텍스트 입력은 quote_spans(이름 치환 뒤 후보 포함), 자막은 narak_subtitle.cue_quote_text.
     """
     if not isinstance(excerpt, str) or not excerpt.strip():
         return None
-    spans = pii_spans(text) if spans is None else list(spans)
+    spans = settled_spans(text) if spans is None else list(spans)
     owner = {}
     for idx, s in enumerate(spans):
         for p in range(s.start, s.end):
@@ -313,8 +494,17 @@ QUERY_REDACTED = "[개인정보가 있는 검색어]"
 
 
 def mask_query(query: str, names: tuple[str, ...] = ()) -> str:
-    """기록용 검색어: 개인정보 구간을 통일 표기로 바꾸고, 그래도 정규화본에 개인정보가 남으면 통째로 가린다."""
-    masked = mask_pii(query, names)
+    """기록용 검색어: 개인정보 구간을 통일 표기로 바꾸고, 그래도 정규화본에 개인정보가 남으면 통째로 가린다.
+
+    출력 본문의 가림(mask_pii: 남은 토막 다시 찾기, 이름 치환 뒤 후보)은 쓰지 않는다. 한 번의 구간 가림(pii_spans)과 이름
+    치환 직후의 글로 통째로 가릴지 정한다(main 9586380과 같은 결과). 다시 찾기로 부분만 가리면 통째로 가리던 검색어에서
+    같은 검색어의 다른 자리에 있는 이름이나 번호가 드러난다(PR #62 검증 1회차의 1번). 검색어 표시는 #61의 6번에서 다룬다.
+    """
+    if not isinstance(query, str):
+        return query
+    masked = _apply(query, pii_spans(query))
+    for name in names:
+        masked = masked.replace(name, PLACEHOLDERS["kr_name"])
     return QUERY_REDACTED if pii_kinds_in_query(normalize_for_check(masked), names) else masked
 
 
