@@ -45,7 +45,7 @@ python3 SKILL_DIR/scripts/search_support.py windows --draft OUT/draft.json
 python3 SKILL_DIR/scripts/search_support.py check-queries --content <파일> "<검색어1>" "<검색어2>" ...
 ```
 
-`check-queries`는 검색어를 정규화(퍼센트 디코딩, NFKC, 보이지 않는 문자 제거, 대시·공백 통일)한 값으로 원문 복사와 개인정보 형식(국내·국제 표기 전화번호, 이메일, 주민등록번호, 원문의 이름)을 검사한다. 통과한 문자열을 **그대로** 호스트 에이전트의 웹 검색에 보낸다. 날짜("2026년 12월")나 검색 연산자를 덧붙이는 등 조금이라도 바꾸면 바꾼 문자열로 `check-queries`를 다시 돌린 뒤 보낸다. 이렇게 검색해 공개 시각 기준 24시간·72시간·7일 이슈를 찾는다. 장기 이슈는 원문과 직접 관련될 때만 찾는다. 찾은 출처를 `OUT/sources.json`(배열: `url`, `title`, `published_at`, `event_date`, `relevance`)에 적고 정리한다. 날짜는 `YYYY-MM-DD` 또는 `2026-12-10T18:00:00+09:00` 같은 RFC 3339 시각으로만 적는다(모르면 `null`). 다른 형식이면 그 출처는 빠진다.
+`check-queries`는 검색어를 정규화(퍼센트 디코딩, NFKC, 보이지 않는 문자 제거, 대시·공백 통일)한 값으로 원문 복사와 개인정보 형식(국내·국제 표기 전화번호, 이메일, 주민등록번호, 원문의 이름)을 검사한다. 종료 코드 0은 모두 통과, 1은 검색어 거절이다(표준 출력 JSON의 `ok`가 `false`이고 `problems`에 순번과 사유가 있다). 2는 실행 오류이고 표준 출력은 비어 있다: 표준 오류가 `오류: 파일을 읽을 수 없다: `로 시작하면 `--content` 경로를, `usage:`로 시작하면 인자를, 그 밖의 `오류: `로 시작하면 입력값을 고쳐 다시 실행한다. 통과한 문자열을 **그대로** 호스트 에이전트의 웹 검색에 보낸다. 날짜("2026년 12월")나 검색 연산자를 덧붙이는 등 조금이라도 바꾸면 바꾼 문자열로 `check-queries`를 다시 돌린 뒤 보낸다. 이렇게 검색해 공개 시각 기준 24시간·72시간·7일 이슈를 찾는다. 장기 이슈는 원문과 직접 관련될 때만 찾는다. 찾은 출처를 `OUT/sources.json`(배열: `url`, `title`, `published_at`, `event_date`, `relevance`)에 적고 정리한다. 날짜는 `YYYY-MM-DD` 또는 `2026-12-10T18:00:00+09:00` 같은 RFC 3339 시각으로만 적는다(모르면 `null`). 다른 형식이면 그 출처는 빠진다.
 
 ```sh
 python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft OUT/draft.json -o OUT/evidence.json
@@ -97,4 +97,4 @@ python3 SKILL_DIR/scripts/generate_report.py OUT/report.json -o OUT/report.md
 
 `calculate_status.py`가 오류를 내면(수동 검토 사유 없는 critical, 없는 ID 참조, 원문과 다른 추출본 등) `draft.json`을 고쳐 다시 실행한다. 근거가 부족한 지적은 오류 대신 `withheld_findings`로 옮겨지고 표준 오류에 "근거 부족" 참고가 나온다. 고칠 수 있으면(인용을 원문대로, 게시일 있는 출처) 고쳐 다시 실행하고, 아니면 보류된 채로 알린다. 규칙을 어긴 검색어 경고(순번과 사유만 나온다)가 나오면 `freshness.queries`를 지우거나 고치지 말고, 보고서에 남은 그대로 사용자에게 알린다. 사용자에게 알릴 때도 원문의 개인정보를 다시 적지 않는다.
 
-완료 기준: 두 명령이 종료 코드 0으로 끝났다. 사용자에게 상태와 등급, 공개 타이밍(재검사 필요 여부 포함), 주요 발견 사항(위치, 해석, 반론, 수정안), 한계, 두 보고서 경로를 알린다. `no_material_risk_found`도 안전 보증이 아니고 공개 여부는 사용자가 정한다고 함께 적는다.
+완료 기준: 두 명령이 종료 코드 0으로 끝났다. `generate_report.py`가 표준 출력에 낸 결과 요약(상태, 등급, 수동 검토, 재검사, 마지막 줄의 면책 문구)을 고치거나 줄이지 말고 최종 응답에 그대로 넣는다. 면책 문구는 상태가 `no_material_risk_found`여도 빼지 않는다. 요약에는 경로가 없다. 그 뒤에 두 보고서 경로, 공개 타이밍, 주요 발견 사항(위치, 해석, 반론, 수정안), 한계를 덧붙인다.
