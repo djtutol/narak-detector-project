@@ -7,6 +7,8 @@
 텍스트·개인정보 후보가 한 글자라도 다르면 실패한다. 원문 파일을 열 수 없으면 content_property 지적을
 판정에 쓰지 않고 한계에 적는다. 검증한 원문으로 content_property 인용을 대조하고, 실제로 보낸 검색어
 (freshness.queries)를 check-queries와 같은 규칙으로 다시 검사한다(ADR 0004).
+기준 문서가 자막 파일(.srt, .vtt)이면 시간 위치의 인용을 그 구간 안에 온전히 든 자막 칸의 본문으로 대조하고, 자막 기준
+검토라는 한계 문장을 넣는다(ADR 0011). 깨진 자막 원문은 초안 검증 실패(1)다.
 
 상태는 가중 평균이 아니라 가장 심각한 발견 사항(finding)으로 정한다.
 숫자 점수는 쓰지 않는다(ADR 0002). 산술은 정수와 시각 비교뿐이다.
@@ -37,7 +39,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from extract_content import extract_bytes, injection_limitation
+from extract_content import content_text, extract_bytes, injection_limitation
 from narak_lib import (
     CONFIDENCE_ORDER,
     CONTENT_PROPERTY_REASON,
@@ -50,6 +52,7 @@ from narak_lib import (
     SOURCE_ERRORS,
     UNPROVABLE_SEVERITY_CAP,
     duplicates,
+    duration_text,
     excluded_entry,
     has_visible_text,
     iso,
@@ -64,6 +67,7 @@ from narak_lib import (
     validate,
 )
 from narak_cli import EXIT_CHECK_FAILED, EXIT_OK, ArgumentParser, error_line, read_json_file, run_guarded, write_json
+from narak_subtitle import FORMAT_LABELS, SubtitleError, cue_quote_text, cues_in_range, parse_subtitle, subtitle_format
 from narak_text import (
     IDENTIFIER_KINDS,
     MIN_QUOTE_CHARS,
@@ -160,6 +164,11 @@ LIMIT_MEDIA_UNVERIFIED = ToolText(
     "미디어 파일(input.media)의 해시와 크기는 초안에 적힌 값이다. 계산 단계는 미디어 파일을 읽지 않아 파일과 대조하지"
     " 않았고, 이미지 영역은 적힌 크기 안에 있는지만 확인했다."
 )
+# 자막 파일 입력(이슈 #45, ADR 0011). 서식 자리 없는 고정 문장이다.
+LIMIT_SUBTITLE = ToolText(
+    "자막 파일(SRT, VTT)의 글자를 기준으로 검토했다. 영상의 화면과 소리는 보지 않았고, 자막의 시간이 실제 영상과 맞는지와"
+    " 자막이 실제로 한 말과 같은지는 확인하지 못했다."
+)
 CRITICAL_NO_REASON = (
     "{id}: critical finding인데 그 finding에 묶인 수동 검토 사유가 없다(초안의 manual_review.reasons 또는"
     " 그 finding의 content_property 자동 사유). 수동 검토 사유를 채운다"
@@ -255,8 +264,22 @@ WITHHOLD_QUOTE = (
     " '*'와 통일 표기는 개인정보 후보 구간에만)"
 )
 WITHHOLD_NO_PII = "property가 personal_information인데 인용 범위에 개인정보 후보가 없다"
+# 자막 파일이 아닌 입력에만 쓴다. 그 입력에서는 시간 위치도 대조하지 않는다(문구는 main과 같다: 텍스트 입력 출력 고정).
 WITHHOLD_LOCATION = (
     "위치가 줄(lines)이 아니어서({kind}) content_property 인용을 대조할 수 없다(시간·장면·이미지 위치의 인용 대조는 아직 없다)"
+)
+# 자막 파일 입력의 장면·이미지 위치. 자막의 시간 구간은 칸 본문과 대조한다(WITHHOLD_CUE_QUOTE).
+WITHHOLD_LOCATION_SUBTITLE = (
+    "위치가 시간 구간(time_range)이 아니어서({kind}) content_property 인용을 대조할 수 없다(자막 파일은 시간 구간 안의"
+    " 칸 본문과만 대조한다. 장면·이미지 위치의 인용 대조는 아직 없다)"
+)
+WITHHOLD_NO_CUE = (
+    "시간 구간 {span} 안에 시작과 끝이 모두 드는 자막 칸이 없다(content_property 인용은 구간 안에 온전히 든 칸의 본문으로"
+    " 대조한다)"
+)
+WITHHOLD_CUE_QUOTE = (
+    "인용(excerpt)이 시간 구간 {span} 안의 자막 칸 본문에 없다(구간 안에 온전히 든 칸을 시간 순서로 이어 대조, 공백 차이만"
+    " 허용, 맞은 본문 구간의 문자·숫자 {min}자 이상, '*'와 통일 표기는 개인정보 후보 구간에만)"
 )
 LEVEL_LOWERED = " (근거 finding이 보류되어 단계를 1로 낮췄다)"
 # 화면 위치. 글자에 대한 지적과 글자가 아닌 지적(사람, 손동작, 배경)을 아직 구분할 수 없어 모두 화면 지적으로 다룬다:
@@ -289,10 +312,13 @@ def verify_source(draft: dict, extracted: dict | None, raw: bytes | None) -> tup
         fresh = extract_bytes(raw, inp["path"])
     except UnicodeDecodeError:
         return None, ["원문(--content)을 UTF-8로 읽을 수 없다"]
+    except SubtitleError as e:  # 메시지에는 줄 번호와 고정된 설명만 있다
+        return None, [f"원문(--content)을 자막({FORMAT_LABELS[subtitle_format(inp['path'])]})으로 읽을 수 없다: {e}"]
     if fresh["sha256"] != inp["sha256"] or fresh["line_count"] != inp["line_count"]:
         return None, ["원문(--content)의 sha256·줄 수가 초안의 input과 다르다. 분석한 그 파일을 넘긴다"]
     if extracted is not None:
-        for key in ("sha256", "line_count", "lines", "pii_candidates"):
+        keys = ("sha256", "line_count", "lines", "pii_candidates") + (("cues",) if "cues" in fresh else ())
+        for key in keys:
             if extracted.get(key) != fresh[key]:
                 where = ""
                 if key == "lines" and isinstance(extracted.get("lines"), list):
@@ -329,6 +355,38 @@ def derived_problem(draft: dict) -> str | None:
 
 def location_kind(loc: dict) -> str:
     return loc.get("kind", "lines")
+
+
+def subtitle_rules(draft: dict) -> list[str]:
+    """기준 문서가 자막 파일(input.path가 .srt, .vtt)일 때의 규칙(ADR 0011). 원문을 읽지 못해도 경로로 판단한다.
+
+    사람이 쓴 자막만 받는다: input.kind는 subtitle이고 derived_from은 없다. 기계 인식 전사를 자막 형식으로 받는 경로는
+    #47에서 정한다(소유자 결정 2(ADR 0009 결정 3의 보충)의 수동 검토 규칙이 아직 없다). 위치는 시간 구간으로 적는다(줄 위치를 받지 않는다).
+    """
+    inp = draft["input"]
+    fmt = subtitle_format(inp["path"])
+    if fmt is None:
+        return []
+    label = FORMAT_LABELS[fmt]
+    errors = []
+    if inp.get("kind") != "subtitle":
+        errors.append(f"기준 문서가 자막 파일({label})이면 input.kind는 subtitle이다. 기계 인식 전사(transcript)를 자막"
+                      " 형식으로 받는 경로는 아직 없다(#47)")
+    if inp.get("derived_from") is not None:
+        errors.append(f"자막 파일({label}) 입력은 사람이 쓴 자막만 받아 input.derived_from을 쓰지 않는다. 도구가 만든"
+                      " 자막·전사는 #47에서 다룬다")
+    for f in draft["findings"]:
+        if location_kind(f["location"]) == "lines":
+            errors.append(f"{f['id']}: 자막 파일({label}) 입력의 위치는 시간 구간(time_range)으로 적는다(줄 위치는 쓰지 않는다)")
+    return errors
+
+
+def cue_range_errors(draft: dict, cues: list) -> list[str]:
+    """시간 위치가 마지막 자막 칸의 끝을 넘으면 오류(텍스트의 "입력 줄 수를 넘는다"에 해당). 원문을 읽었을 때만 부른다."""
+    last = max(c.end_ms for c in cues)
+    return [f"{f['id']}: 시간 위치가 마지막 자막 칸의 끝({last}ms, {duration_text(last)})을 넘는다"
+            for f in draft["findings"]
+            if location_kind(f["location"]) == "time_range" and f["location"]["end_ms"] > last]
 
 
 def _region_problem(where: str, region: dict, image: dict) -> str | None:
@@ -436,7 +494,7 @@ def check_rules(draft: dict) -> list[str]:
     for p in draft["perspectives"]:
         check_refs(f"perspectives.{p['persona']}", p.get("finding_ids", []))
     check_refs("timing", draft["timing"]["related_finding_ids"])
-    return errors + media_rules(draft)
+    return errors + media_rules(draft) + subtitle_rules(draft)
 
 
 def reason_sources(draft: dict) -> list[dict]:
@@ -463,11 +521,14 @@ def critical_reason_errors(findings: list[dict], sources: list[dict]) -> list[st
             if f["severity"] == "critical" and not any(s["source"] in ("draft", f["id"]) for s in sources)]
 
 
-def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | None) -> tuple[list[str], bool]:
+def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | None,
+                     cues: list | None = None) -> tuple[list[str], bool]:
     """(finding 하나를 판정에 쓸 수 없는 이유, 코드가 입증했는지). 이유가 빈 목록이면 쓸 수 있다.
 
     입증은 personal_information 인용 범위에 확정 식별자(IDENTIFIER_KINDS)가 있을 때뿐이다. 이름 후보만
     있으면 쓸 수는 있지만 입증하지 못한 것으로 본다(가림 전용). content_property면 인용을 가린 값으로 바꾼다.
+    cues는 검증한 원문이 자막 파일일 때의 칸 목록이다. 시간 위치의 인용은 구간 안에 온전히 든 칸의 본문(태그를 뺀 것)을
+    시간 순서로 이어 대조한다(ADR 0011). 개인정보 후보 구간은 추출본의 가림과 같은 구간(cue_quote_text)이다.
     """
     basis = f["basis"]
     if basis["type"] == "current_event":
@@ -482,12 +543,22 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
     if source_text is None:
         return [WITHHOLD_UNVERIFIED], False
     loc = f["location"]
-    if location_kind(loc) != "lines":
-        return [WITHHOLD_LOCATION.format(kind=location_kind(loc))], False
-    lines = source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]]
-    match = match_quote(f["excerpt"], "\n".join(lines))
-    if match is None:
-        return [WITHHOLD_QUOTE.format(start=loc["line_start"], end=loc["line_end"], min=MIN_QUOTE_CHARS)], False
+    if location_kind(loc) == "time_range" and cues is not None:
+        span = span_text(loc["start_ms"], loc["end_ms"])
+        inside = cues_in_range(cues, loc["start_ms"], loc["end_ms"])
+        if not inside:
+            return [WITHHOLD_NO_CUE.format(span=span)], False
+        match = match_quote(f["excerpt"], *cue_quote_text(inside))
+        if match is None:
+            return [WITHHOLD_CUE_QUOTE.format(span=span, min=MIN_QUOTE_CHARS)], False
+    elif location_kind(loc) != "lines":
+        message = WITHHOLD_LOCATION if cues is None else WITHHOLD_LOCATION_SUBTITLE
+        return [message.format(kind=location_kind(loc))], False
+    else:
+        lines = source_text.splitlines()[loc["line_start"] - 1 : loc["line_end"]]
+        match = match_quote(f["excerpt"], "\n".join(lines))
+        if match is None:
+            return [WITHHOLD_QUOTE.format(start=loc["line_start"], end=loc["line_end"], min=MIN_QUOTE_CHARS)], False
     if basis["property"] == "personal_information" and not match.spans:
         return [WITHHOLD_NO_PII], False
     f["excerpt"] = match.masked
@@ -495,15 +566,15 @@ def withhold_reasons(f: dict, draft: dict, cutoff: datetime, source_text: str | 
     return [], proven
 
 
-def withhold(draft: dict, source_text: str | None) -> list[dict]:
+def withhold(draft: dict, source_text: str | None, cues: list | None = None) -> list[dict]:
     """근거가 부족한 finding을 판정에서 빼 withheld 목록으로 돌려준다. draft를 고쳐 쓴다(참조 정리 포함).
 
-    남는 finding에는 판정 심각도(judged_severity)를 적는다.
+    남는 finding에는 판정 심각도(judged_severity)를 적는다. cues는 검증한 자막 원문의 칸 목록이다(withhold_reasons).
     """
     cutoff = judgment_cutoff(draft)
     kept, withheld = [], []
     for f in draft["findings"]:
-        reasons, proven = withhold_reasons(f, draft, cutoff, source_text)
+        reasons, proven = withhold_reasons(f, draft, cutoff, source_text, cues)
         if reasons:
             withheld.append({k: f[k] for k in ("id", "category", "severity", "location")} | {"reasons": reasons})
         else:
@@ -635,6 +706,8 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
         limitations.append(LIMIT_DERIVED_VERIFIED if source_verified else LIMIT_DERIVED_DECLARED)
     if report["input"].get("media"):
         limitations.append(LIMIT_MEDIA_UNVERIFIED)
+    if subtitle_format(report["input"]["path"]) is not None:
+        limitations.append(LIMIT_SUBTITLE)
 
     grade, status = SEVERITY_OUTCOME[max_severity]
     if insufficient or (not coverage_complete and status == "no_material_risk_found"):
@@ -785,17 +858,21 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
     except SOURCE_ERRORS as e:
         errors = [str(e)]
     errors += critical_reason_errors(staged["findings"], sources)
+    fmt = subtitle_format(staged["input"]["path"])
+    cues = parse_subtitle(source_text.splitlines(), fmt).cues if source_text is not None and fmt else None
+    if cues is not None and not errors:
+        errors += cue_range_errors(staged, cues)
     if errors:
         return None, errors
     if source_text is not None:
-        check_text = source_text
+        check_text = content_text(raw, staged["input"]["path"])  # 텍스트 입력은 source_text와 같다
     elif extracted is not None:
         check_text = "\n".join(str(ln.get("text", "")) for ln in extracted["lines"] if isinstance(ln, dict))
     else:
         check_text = None
     names = known_names(check_text or "")
     try:
-        withheld = withhold(staged, source_text)
+        withheld = withhold(staged, source_text, cues)
         report = compute(staged, check_text, names, source_verified=source_text is not None)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
         return None, [str(e)]
