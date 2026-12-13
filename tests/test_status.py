@@ -517,5 +517,142 @@ class RecheckRegressionTests(unittest.TestCase):
                 self.assertTrue(self.errors_for(with_findings(event_finding(source(**kw)))))
 
 
+def with_coverage(draft: dict, **coverage) -> dict:
+    draft["coverage"] = coverage
+    return draft
+
+
+def with_media(draft: dict, kind: str) -> dict:
+    """기준 문서를 전사(transcript)로 보고 미디어 한 개(M001)를 붙인다. 파생 문서 해시는 기준 문서와 같다."""
+    media = {"id": "M001", "kind": kind, "path": f"media/a.{kind}", "sha256": "a" * 64}
+    if kind == "image":
+        media.update(width=10, height=10)
+    draft["input"].update(kind="transcript", media=[media], derived_from={
+        "media_ids": ["M001"], "document_sha256": draft["input"]["sha256"], "tool": "example-asr",
+        "tool_version": None, "model": None, "model_version": None, "created_at": "2026-12-10T09:00:00+09:00"})
+    return draft
+
+
+FULL = [{"start_ms": 0, "end_ms": 60000}]
+GAP = [{"start_ms": 0, "end_ms": 30000}, {"start_ms": 40000, "end_ms": 60000}]
+
+
+class CoverageStatusTests(unittest.TestCase):
+    """이슈 #44 완료 기준 ③: 검토 범위가 부족한 초안에서 "위험 없음"(no_material_risk_found)이 나오지 않는다(ADR 0010).
+
+    범위가 부족하다: 본 구간의 합이 0~duration_ms를 다 덮지 못하거나, scenes_reviewed가 scenes_total보다 작다.
+    """
+
+    def status(self, draft) -> dict:
+        report, errors = run(draft)
+        self.assertEqual(errors, [])
+        return report
+
+    def test_gap_in_time_coverage_blocks_no_risk(self):
+        report = self.status(with_coverage(base_draft(), duration_ms=60000, reviewed_ranges=GAP))
+        self.assertEqual((report["status"], report["grade"], report["confidence"]), ("insufficient_evidence", None, "low"))
+        self.assertEqual(report["coverage"]["unreviewed_ranges"], [{"start_ms": 30000, "end_ms": 40000}])
+        self.assertIs(report["coverage"]["complete"], False)
+        self.assertTrue(any("보지 않은 구간 00:30-00:40" in x for x in report["limitations"]))
+
+    def test_fewer_scenes_reviewed_blocks_no_risk(self):
+        report = self.status(with_coverage(base_draft(), scenes_total=6, scenes_reviewed=4))
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertNotIn("unreviewed_ranges", report["coverage"])
+        self.assertTrue(any("본 장면 4/6" in x for x in report["limitations"]))
+
+    def test_nothing_reviewed_is_a_gap(self):
+        report = self.status(with_coverage(base_draft(), duration_ms=1000, reviewed_ranges=[]))
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertEqual(report["coverage"]["unreviewed_ranges"], [{"start_ms": 0, "end_ms": 1000}])
+
+    def test_low_finding_with_gap_is_not_no_risk(self):
+        report = self.status(with_coverage(with_findings(finding("F001", "low")), duration_ms=60000, reviewed_ranges=GAP))
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertEqual(report["max_severity"], "low")
+
+    def test_complete_coverage_keeps_no_risk(self):
+        # 겹치는 구간도 합쳐 본다. 장면 수가 같으면 전체다.
+        ranges = [{"start_ms": 0, "end_ms": 35000}, {"start_ms": 30000, "end_ms": 60000}]
+        report = self.status(with_coverage(base_draft(), duration_ms=60000, reviewed_ranges=ranges,
+                                           scenes_total=3, scenes_reviewed=3))
+        self.assertEqual(report["status"], "no_material_risk_found")
+        self.assertEqual(report["coverage"]["unreviewed_ranges"], [])
+        self.assertIs(report["coverage"]["complete"], True)
+        self.assertFalse(any("검토 범위가 전체가 아니다" in x for x in report["limitations"]))
+
+    def test_found_risk_is_not_hidden_by_gap(self):
+        # 본 범위에서 찾은 위험은 그대로 둔다. 범위가 모자라다는 한계는 남는다.
+        for severity, expected in (("medium", "review_required"), ("high", "review_required"),
+                                   ("critical", "hold_recommended")):
+            with self.subTest(severity=severity):
+                draft = with_coverage(with_findings(finding("F001", severity)), duration_ms=60000, reviewed_ranges=GAP)
+                report = self.status(draft)
+                self.assertEqual(report["status"], expected)
+                self.assertTrue(any("검토 범위가 전체가 아니다" in x for x in report["limitations"]))
+
+    def test_manual_review_reason_with_gap_stays_insufficient(self):
+        # 검색을 못 한 경우와 같은 순서: 범위가 모자라 판단을 보류하고, 수동 검토 표시는 남긴다.
+        draft = with_coverage(base_draft(), duration_ms=60000, reviewed_ranges=GAP)
+        draft["manual_review"]["reasons"] = ["personal_information"]
+        report = self.status(draft)
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertTrue(report["manual_review"]["required"])
+
+    def test_agent_supplied_coverage_results_are_recomputed(self):
+        draft = with_coverage(base_draft(), duration_ms=60000, reviewed_ranges=GAP, unreviewed_ranges=[], complete=True)
+        report = self.status(draft)
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertIs(report["coverage"]["complete"], False)
+
+    def test_without_coverage_nothing_changes(self):
+        report = self.status(base_draft())
+        self.assertEqual(report["status"], "no_material_risk_found")
+        self.assertNotIn("coverage", report)
+
+    def test_audio_or_video_without_time_coverage_is_not_complete(self):
+        # 음성·영상이 있는데 시간 범위를 적지 않으면 전체를 본 것으로 치지 않는다(검증 1회차 완료 기준 ③의 틈).
+        for kind in ("audio", "video"):
+            with self.subTest(kind=kind, coverage="없음"):
+                report = self.status(with_media(base_draft(), kind))
+                self.assertEqual((report["status"], report["grade"]), ("insufficient_evidence", None))
+                self.assertNotIn("coverage", report)
+                self.assertTrue(any("검토한 시간 범위(coverage.duration_ms, reviewed_ranges)가 없다" in x
+                                    for x in report["limitations"]))
+            with self.subTest(kind=kind, coverage="장면 수만"):
+                draft = with_coverage(with_media(base_draft(), kind), scenes_total=1, scenes_reviewed=1)
+                report = self.status(draft)
+                self.assertEqual(report["status"], "insufficient_evidence")
+                self.assertIs(report["coverage"]["complete"], False)
+        report = self.status(with_coverage(with_media(base_draft(), "video"), duration_ms=60000, reviewed_ranges=FULL))
+        self.assertEqual(report["status"], "no_material_risk_found")
+        self.assertIs(report["coverage"]["complete"], True)
+
+    def test_subtitle_or_still_image_keeps_coverage_optional(self):
+        draft = with_media(base_draft(), "image")
+        draft["input"]["kind"] = "subtitle"
+        del draft["input"]["derived_from"]
+        report = self.status(draft)
+        self.assertEqual(report["status"], "no_material_risk_found")
+
+    def test_coverage_values_are_reported_as_draft_records(self):
+        report = self.status(with_coverage(base_draft(), duration_ms=60000, reviewed_ranges=FULL))
+        self.assertIn("검토 범위(coverage)의 전체 길이, 본 구간, 장면 수는 초안에 적힌 기록이다.", " ".join(report["limitations"]))
+
+    def test_invalid_coverage_rejected(self):
+        cases = {
+            "end_ms가 start_ms보다 크지 않다": dict(duration_ms=60000, reviewed_ranges=[{"start_ms": 5000, "end_ms": 5000}]),
+            "전체 길이(coverage.duration_ms)를 넘는다": dict(duration_ms=60000, reviewed_ranges=[{"start_ms": 0, "end_ms": 60001}]),
+            "scenes_reviewed가 scenes_total보다 크다": dict(scenes_total=2, scenes_reviewed=3),
+            "필수 키 'reviewed_ranges'": dict(duration_ms=60000),
+            "필수 키 'scenes_total'": dict(),
+        }
+        for expected, coverage in cases.items():
+            with self.subTest(expected=expected):
+                report, errors = run(with_coverage(base_draft(), **coverage))
+                self.assertIsNone(report)
+                self.assertIn(expected, " ".join(errors))
+
+
 if __name__ == "__main__":
     unittest.main()
