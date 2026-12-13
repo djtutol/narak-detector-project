@@ -1,6 +1,6 @@
 ---
 name: narak-detector
-description: 본인이 한국에 공개할 한국어 텍스트·Markdown 콘텐츠(블로그 글, 영상 대본, SNS 게시물, 제목)를 공개 전에 검토해, 공개 시점의 사회적 맥락과 오해 가능성에서 오는 평판 리스크를 근거와 함께 보고서(JSON+Markdown)로 만든다. "나락 감지", "공개 전 검사", "이거 올려도 될까", "논란될까" 같은 요청이나 /narak-detector 호출에 쓴다.
+description: 본인이 한국에 공개할 한국어 텍스트·Markdown 콘텐츠(블로그 글, 영상 대본, SNS 게시물, 제목)를 공개 전에 검토해, 공개 시점의 사회적 맥락과 오해 가능성에서 오는 평판 리스크를 근거와 함께 보고서(JSON+Markdown)로 만든다. "나락 감지", "공개 전 검사", "이거 올려도 될까", "논란될까" 같은 요청이나 /narak-detector 호출에 쓴다. 남의 글·발언에서 공격할 거리를 찾는 용도와 이미지·영상·음성 파일에는 쓰지 않는다.
 argument-hint: "<파일 경로> [--publish-at ISO-8601] [--market KR] [--platform blog|youtube|instagram|x] [--audience 설명]"
 ---
 
