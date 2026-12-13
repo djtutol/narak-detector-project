@@ -389,6 +389,9 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
         limitations.append(LIMIT_TZ_ASSUMED)
     if market != "KR":
         limitations.append(LIMIT_MARKET_NOT_KR)
+    else:
+        # 비 KR 보고서를 초안으로 다시 쓰며 market만 KR로 바꾼 경우: 이 계산이 넣는 바로 그 문장만 뺀다(이슈 #37).
+        limitations = [x for x in limitations if x != LIMIT_MARKET_NOT_KR]
     limitations.append(LIMIT_COMMUNITY)
 
     # 공백·보이지 않는 문자(U+200B 등)만 있는 검색어는 검색어로 치지 않는다. 규칙 검사는 원래 문자열로 한다.
@@ -488,6 +491,16 @@ def mask_tree(value, names: tuple[str, ...] = (), key: str | None = None):
     return value
 
 
+def _market_normalized(draft: dict) -> dict:
+    """market을 정규화(norm_market)한 사본. 길이 검증을 extract_content.py --market과 같은 값으로 하려고 쓴다(이슈 #37).
+
+    공백만 있는 값은 정규화하면 빈 값이 되어 검증에서 걸린다. 보고서의 market은 초안 값 그대로 둔다.
+    """
+    if isinstance(draft.get("market"), str):
+        return {**draft, "market": norm_market(draft["market"])}
+    return draft
+
+
 def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) -> tuple[dict | None, list[str]]:
     """검사와 계산을 한 번에 한다. (보고서, 오류 목록)을 돌려준다.
 
@@ -502,7 +515,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
         if problem:
             return None, [problem]
     staged = isolate_evidence({**COMPUTED_PLACEHOLDERS, **draft})
-    errors = validate(staged)
+    errors = validate(_market_normalized(staged))
     if errors:
         return None, errors
     source_text, errors = verify_source(staged, extracted, raw)
