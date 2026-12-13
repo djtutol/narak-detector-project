@@ -1,0 +1,158 @@
+{
+  "path": "examples/subtitle-live.vtt",
+  "sha256": "d9e4c5512e4599f3c96ffaf43e6e067ecbe0f4df63ca24be01a45e18dcce8b71",
+  "line_count": 20,
+  "char_count": 373,
+  "format": "vtt",
+  "title": {
+    "line": 12,
+    "text": "한 시간째 라이브, 아직 보고 계신가요?"
+  },
+  "headings": [],
+  "pii_candidates": [
+    {
+      "line": 16,
+      "type": "kr_phone",
+      "match_length": 13
+    }
+  ],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "WEBVTT - [합성 예시] 라이브 다시보기 자막"
+    },
+    {
+      "n": 2,
+      "text": "Kind: captions"
+    },
+    {
+      "n": 3,
+      "text": "Language: ko"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "NOTE 합성 예시다. 인물, 가게, 번호는 지어냈다."
+    },
+    {
+      "n": 6,
+      "text": ""
+    },
+    {
+      "n": 7,
+      "text": "STYLE"
+    },
+    {
+      "n": 8,
+      "text": "::cue(v[voice=\"진행자\"]) { color: yellow }"
+    },
+    {
+      "n": 9,
+      "text": ""
+    },
+    {
+      "n": 10,
+      "text": "intro"
+    },
+    {
+      "n": 11,
+      "text": "01:00:02.000 --> 01:00:05.500 align:start position:10%"
+    },
+    {
+      "n": 12,
+      "text": "한 시간째 라이브, 아직 보고 계신가요?"
+    },
+    {
+      "n": 13,
+      "text": ""
+    },
+    {
+      "n": 14,
+      "text": "order"
+    },
+    {
+      "n": 15,
+      "text": "01:00:06.000 --> 01:00:10.250"
+    },
+    {
+      "n": 16,
+      "text": "예약은 제 휴대폰 [전화번호]로"
+    },
+    {
+      "n": 17,
+      "text": "문자 주세요."
+    },
+    {
+      "n": 18,
+      "text": ""
+    },
+    {
+      "n": 19,
+      "text": "01:00:10.500 --> 01:00:13.000"
+    },
+    {
+      "n": 20,
+      "text": "와, 번호를 직접 알려 주시네요 & 감사합니다."
+    }
+  ],
+  "cues": [
+    {
+      "n": 1,
+      "id": "intro",
+      "start_ms": 3602000,
+      "end_ms": 3605500,
+      "timing_line": 11,
+      "text_lines": [
+        12,
+        12
+      ],
+      "speakers": [
+        "진행자"
+      ],
+      "text": "한 시간째 라이브, 아직 보고 계신가요?"
+    },
+    {
+      "n": 2,
+      "id": "order",
+      "start_ms": 3606000,
+      "end_ms": 3610250,
+      "timing_line": 15,
+      "text_lines": [
+        16,
+        17
+      ],
+      "speakers": [
+        "사장"
+      ],
+      "text": "예약은 제 휴대폰 [전화번호]로\n문자 주세요."
+    },
+    {
+      "n": 3,
+      "id": null,
+      "start_ms": 3610500,
+      "end_ms": 3613000,
+      "timing_line": 19,
+      "text_lines": [
+        20,
+        20
+      ],
+      "speakers": [
+        "진행자"
+      ],
+      "text": "와, 번호를 직접 알려 주시네요 & 감사합니다."
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-10T09:30:00+09:00",
+    "publish_at": "2026-12-10T21:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "youtube",
+    "audience": "라이브 시청자"
+  }
+}

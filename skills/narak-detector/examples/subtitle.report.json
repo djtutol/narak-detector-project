@@ -1,0 +1,184 @@
+{
+  "status": "review_required",
+  "grade": "나락 주의보",
+  "max_severity": "high",
+  "confidence": "medium",
+  "schema_version": "0.7",
+  "analyzed_at": "2026-12-10T09:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "youtube",
+  "audience": "동네 구독자",
+  "input": {
+    "path": "examples/subtitle.srt",
+    "line_count": 24,
+    "sha256": "cfd7e31a9ad4dc973bc819dff990326ec77be1071163d65c1684ad31db1752d3",
+    "kind": "subtitle"
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T09:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "다이어트 빵 효능 광고 논란",
+      "동네 빵집 소식"
+    ],
+    "query_violations": []
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 옆집 발언이 조롱으로 잘릴 수 있다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 살이 안 찐다는 효능 주장(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    "legal_ethical": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "먹으면 살이 안 찌는 기적의 빵",
+      "location": {
+        "kind": "time_range",
+        "start_ms": 8300,
+        "end_ms": 14600
+      },
+      "category": "factuality",
+      "severity": "high",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "false_or_exaggerated_claim"
+      },
+      "kind": "verified_issue",
+      "interpretation": "[합성 예시] 두 자막 칸에 걸친 한 문장이 체중 효과를 보장하는 효능 주장으로 읽힌다.",
+      "evidence": [],
+      "counterargument": "농담 섞인 과장으로 받아들이는 시청자도 있다.",
+      "suggested_edit": "이 빵은 버터를 줄여서 부담이 덜해요.",
+      "edit_reason": "효능 보장 대신 실제 차이를 말한다.",
+      "judged_severity": "high"
+    },
+    {
+      "id": "F002",
+      "excerpt": "옆집 빵은 이제 끝났죠",
+      "location": {
+        "kind": "time_range",
+        "start_ms": 15000,
+        "end_ms": 18500
+      },
+      "category": "misinterpretation",
+      "severity": "medium",
+      "confidence": "medium",
+      "basis": {
+        "type": "textual_ambiguity",
+        "alternative_reading": "옆집 가게가 망했다고 조롱하는 말로 읽힐 수 있다."
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 이 칸만 잘리면 경쟁 가게를 깎아내리는 말로 퍼질 수 있다.",
+      "evidence": [],
+      "counterargument": "다음 줄을 보면 메뉴를 넓혔다는 자랑이다.",
+      "suggested_edit": "이제 옆집에서 사던 빵도 저희가 만들어요.",
+      "edit_reason": "남의 가게 대신 자기 메뉴를 말한다.",
+      "judged_severity": "medium"
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 효능 주장이 눈에 띈다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 옆집 발언이 조롱으로 읽힐 수 있다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 옆집 가게 사장님이 불쾌할 수 있다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 살이 안 찐다는 주장은 근거가 없다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 00:15~00:19 칸만 잘리면 뜻이 달라진다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "material_false_claim"
+    ],
+    "sources": [
+      {
+        "reason": "material_false_claim",
+        "source": "F001"
+      }
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 자막과 인물, 가게, 번호는 지어낸 것이다.",
+    "커뮤니티 실시간 여론(더쿠, 디시인사이드, 네이트판, X 등)은 일반 웹 검색으로 잘 잡히지 않는다. 이 보고서는 검색으로 확인한 공개 보도와 원문 분석에 근거한다.",
+    "자막 파일(SRT, VTT)의 글자를 기준으로 검토했다. 영상의 화면과 소리는 보지 않았고, 자막의 시간이 실제 영상과 맞는지와 자막이 실제로 한 말과 같은지는 확인하지 못했다."
+  ],
+  "withheld_findings": []
+}

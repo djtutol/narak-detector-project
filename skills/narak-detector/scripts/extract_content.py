@@ -1,4 +1,4 @@
-"""텍스트/Markdown 콘텐츠를 줄 번호와 함께 추출하고 분석 초안 뼈대를 만든다.
+"""텍스트/Markdown/자막(SRT, VTT) 콘텐츠를 줄 번호와 함께 추출하고 분석 초안 뼈대를 만든다.
 
 사용:
     python scripts/extract_content.py ./blog-post.md \
@@ -10,11 +10,15 @@
 가려 쓴다. 원문 어디서든 호칭과 함께 나온 이름은 모든 줄에서 가린다(ADR 0004). 원문 파일은 읽기만 하고 바꾸지 않는다.
 --draft-out을 주면 calculate_status.py가 읽는 초안 뼈대를 함께 쓴다.
 
+자막 파일(.srt, .vtt)은 칸마다 본문과 시간 구간을 뽑아 cues에 더 적는다(narak_subtitle, ADR 0011). 번호 줄과 시간 줄은
+본문이 아니어서 개인정보 후보와 지시 의심 줄을 찾지 않는다(시간 줄 뒤의 칸 설정 글은 찾는다). 본문 줄은 태그를 뺀
+본문과 화자 이름에서 찾고, lines에는 태그를 뺀 본문을 가려 쓴다. 텍스트·Markdown의 출력은 바뀌지 않는다.
+
 종료 코드(ADR 0007, narak_cli): 0 성공, 2 실행 오류. 이 스크립트는 1을 쓰지 않는다.
 2이면 표준 출력은 비어 있다(예외: 표준 출력에 쓰다가 실패하면 이미 넘어간 바이트는 되돌릴 수 없다. narak_cli, README).
 표준 오류는 "usage:"로 시작하는 여러 줄(인자 오류)이거나 "오류: "로 시작하는 한 줄이다:
 "오류: 파일을 읽을 수 없다: "(입력 파일이 없음, 폴더, 권한 없음, UTF-8 아님), "오류: 파일을 쓸 수 없다: "
-(-o, --draft-out), 그 밖의 "오류: "(지원하지 않는 형식, --publish-at 형식, 두 출력이 같은 곳).
+(-o, --draft-out), 그 밖의 "오류: "(지원하지 않는 형식, 깨진 자막 파일, --publish-at 형식, 두 출력이 같은 곳).
 -o와 --draft-out 중 표준 출력(-)은 하나만 되고, 두 출력이 같은 파일이면 거절한다(정규화한 경로가 같거나, 둘 다
 이미 있는 파일이고 하드 링크·짧은 이름처럼 같은 파일을 가리킬 때. 이 비교는 양쪽 조회에 성공하고 파일 번호가 모두
 0이 아닐 때만 하고, 그 밖에는 아직 없는 경로처럼 정규화한 경로로만 비교한다. 지원 범위는 일반 파일 경로이고, NTFS의
@@ -53,9 +57,10 @@ from narak_lib import (
     parse_datetime,
     utf8_stdio,
 )
+from narak_subtitle import SubtitleError, parse_subtitle, subtitle_format
 from narak_text import known_names, mask_pii, pii_spans
 
-SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ""}
+SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", "", ".srt", ".vtt"}
 
 
 INJECTION_PATTERNS = [
@@ -83,16 +88,40 @@ def extract(path: Path) -> dict:
     """원문 파일에서 추출본을 만든다. 형식이 틀리면 UnsupportedInput, 읽을 수 없으면 FileReadError."""
     if path.suffix.lower() not in SUPPORTED_SUFFIXES:
         raise UnsupportedInput(
-            f"{path.suffix} 파일은 아직 지원하지 않는다. M0/M1은 텍스트와 Markdown만 다룬다"
-            " (이미지·영상·음성은 M2)."
+            f"{path.suffix} 파일은 아직 지원하지 않는다. 텍스트, Markdown, 자막(SRT, VTT)만 다룬다"
+            " (이미지·영상·음성은 M2의 다음 단계)."
         )
     raw = read_bytes_file(path)
     decode_utf8(raw, path)  # UTF-8이 아니면 FileReadError
-    return extract_bytes(raw, path.as_posix())
+    try:
+        return extract_bytes(raw, path.as_posix())
+    except SubtitleError as e:  # 메시지에는 줄 번호와 고정된 설명만 있다(자막 본문을 싣지 않는다)
+        raise SubtitleError(f"{e} ({path})") from e
+
+
+def content_text(raw: bytes, path: str) -> str:
+    """이름 찾기와 검색어 검사에 쓰는 원문 글. 텍스트는 디코딩한 원문 그대로다.
+
+    자막은 원문 뒤에 태그를 뺀 본문 줄과 화자 이름을 덧붙인다. 태그로 끊긴 이름이나 원문 복사도 찾게 하려는 것이고,
+    덧붙이기만 하므로 원문에서 찾던 것은 그대로 찾는다. calculate_status.py도 같은 함수를 쓴다.
+    """
+    text = raw.decode("utf-8-sig")
+    fmt = subtitle_format(path)
+    if fmt is None:
+        return text
+    sub = parse_subtitle(text.splitlines(), fmt)
+    extra = [b for c in sub.cues for _, b, _ in c.body] + [v for c in sub.cues for v in c.speakers]
+    return "\n".join([text, *extra])
 
 
 def extract_bytes(raw: bytes, path: str) -> dict:
-    """원문 바이트에서 추출본을 만든다. calculate_status.py가 같은 함수로 추출본을 다시 만들어 대조한다."""
+    """원문 바이트에서 추출본을 만든다. calculate_status.py가 같은 함수로 추출본을 다시 만들어 대조한다.
+
+    path의 확장자가 .srt나 .vtt면 자막으로 읽는다(extract_subtitle). 깨진 자막이면 SubtitleError.
+    """
+    fmt = subtitle_format(path)
+    if fmt is not None:
+        return extract_subtitle(raw, path, fmt)
     text = raw.decode("utf-8-sig")
     lines = text.splitlines()
     # 원문 전체에서 찾은 이름은 모든 줄에서(호칭 없는 반복 포함) 가린다.
@@ -138,6 +167,78 @@ def extract_bytes(raw: bytes, path: str) -> dict:
     }
 
 
+def extract_subtitle(raw: bytes, path: str, fmt: str) -> dict:
+    """자막 파일의 추출본. 텍스트 추출본의 키에 format과 cues를 더한다.
+
+    lines는 원문의 모든 줄이다(줄 번호가 원문과 같다). 본문 줄은 태그를 뺀 본문을, 그 밖의 줄(번호, 시간, 머리말,
+    NOTE·STYLE·REGION, 칸 이름)은 원래 줄을 가려 쓴다. 개인정보 후보와 지시 의심 줄은 본문 줄이면 본문과 화자 이름에서,
+    시간 줄이면 칸 설정 글에서, 번호 줄이면 찾지 않고, 그 밖의 줄은 텍스트 입력처럼 원래 줄에서 찾는다.
+    """
+    text = raw.decode("utf-8-sig")
+    lines = text.splitlines()
+    sub = parse_subtitle(lines, fmt)
+    names = known_names(content_text(raw, path))
+
+    def mask(s: str) -> str:
+        return mask_pii(s, names)
+
+    body = {no: (b, voices) for c in sub.cues for no, b, voices in c.body}
+
+    def shown(i: int, line: str) -> str:
+        return body[i][0] if i in body else line
+
+    def searched(i: int, line: str) -> list[str]:
+        """개인정보 후보와 지시 의심 줄을 찾는 글들."""
+        if i in sub.index_lines:
+            return []
+        if i in sub.timing_lines:
+            return [sub.timing_lines[i]] if sub.timing_lines[i] else []
+        if i in body:
+            return [body[i][0], *body[i][1]]
+        return [line]
+
+    numbered = [{"n": i, "text": mask(shown(i, line))} for i, line in enumerate(lines, start=1)]
+    first = next(((no, b) for c in sub.cues for no, b, _ in c.body if b), None)
+    title = {"line": first[0], "text": mask(first[1])} if first else None
+    pii = [
+        {"line": i, "type": s.kind, "match_length": s.end - s.start}
+        for i, line in enumerate(lines, start=1)
+        for t in searched(i, line)
+        for s in pii_spans(t)
+    ]
+    injection = [
+        {"line": i, "text": mask(shown(i, line).strip())}
+        for i, line in enumerate(lines, start=1)
+        if any(p.search(t) for t in searched(i, line) for p in INJECTION_PATTERNS)
+    ]
+    cues = [
+        {
+            "n": c.n,
+            "id": mask(c.cue_id) if c.cue_id is not None else None,
+            "start_ms": c.start_ms,
+            "end_ms": c.end_ms,
+            "timing_line": c.timing_line,
+            "text_lines": [c.body[0][0], c.body[-1][0]] if c.body else None,
+            "speakers": [mask(v) for v in c.speakers],
+            "text": mask(c.text),
+        }
+        for c in sub.cues
+    ]
+    return {
+        "path": path,
+        "sha256": sha256_of(raw),
+        "line_count": len(lines),
+        "char_count": len(text),
+        "format": fmt,
+        "title": title,
+        "headings": [],
+        "pii_candidates": pii,
+        "injection_suspects": injection,
+        "lines": numbered,
+        "cues": cues,
+    }
+
+
 def injection_limitation(extracted: dict) -> str | None:
     """추출본의 지시 의심 줄로 초안에 넣는 한계 문장. 의심 줄이 없으면 None.
 
@@ -179,6 +280,8 @@ def draft_skeleton(extracted: dict, meta: dict) -> dict:
             "path": extracted["path"],
             "line_count": extracted["line_count"],
             "sha256": extracted["sha256"],
+            # 자막 파일은 사람이 쓴 자막으로 받는다(ADR 0011). 텍스트 입력의 뼈대에는 이 키가 없다.
+            **({"kind": "subtitle"} if "format" in extracted else {}),
         },
         "freshness": {"web_verified": False, "as_of": None, "windows_checked": [], "queries": []},
         "dimensions": {
@@ -194,7 +297,7 @@ def draft_skeleton(extracted: dict, meta: dict) -> dict:
 def main(argv: list[str] | None = None) -> int:
     utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
     parser = ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("input", help="텍스트 또는 Markdown 파일")
+    parser.add_argument("input", help="텍스트, Markdown 또는 자막(.srt, .vtt) 파일")
     parser.add_argument("--publish-at", help="공개 예정 시각(ISO-8601). 없으면 분석 시점으로 가정")
     parser.add_argument("--market", default="KR", help="대상 지역(기본 KR). KR이 아니면 --publish-at에 시간대를 넣는다")
     parser.add_argument("--platform", default="unspecified", help="플랫폼(blog, youtube, instagram 등)")

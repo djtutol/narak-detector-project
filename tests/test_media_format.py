@@ -1,7 +1,7 @@
 """미디어 입력 형식(schema_version 0.7, 이슈 #44, ADR 0010): 위치 형식, 입력 종류와 파생 문서, 검토 범위, 표시.
 
 이 단계는 형식, 스키마, 계산 단계의 검증, 보고서 표시만 다룬다. 미디어 파일 입력은 받지 않는다(extract_content.py는
-여전히 .srt·이미지·음성·영상을 거절한다). 예시와 시험 자료의 미디어 경로, 해시, 도구 이름은 모두 지어낸 값이다.
+이미지·음성·영상을 거절한다. 자막 파일(.srt, .vtt)은 #45부터 받는다: tests/test_subtitle.py). 예시와 시험 자료의 미디어 경로, 해시, 도구 이름은 모두 지어낸 값이다.
 검토 범위가 상태에 주는 영향(완료 기준 ③)은 tests/test_status.py의 CoverageStatusTests에 있다.
 """
 
@@ -161,7 +161,7 @@ class TextRegressionTests(unittest.TestCase):
         self.assertEqual(errors, ["$.schema_version: '0.5'는 '0.7'여야 한다"])
 
     def test_media_files_still_rejected_by_extractor(self):
-        for suffix in (".srt", ".vtt", ".png", ".mp3", ".mp4"):
+        for suffix in (".png", ".mp3", ".mp4"):  # .srt와 .vtt는 #45부터 받는다(tests/test_subtitle.py)
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as d:
                 path = Path(d) / f"x{suffix}"
                 path.write_text("1\n00:00:01,000 --> 00:00:02,000\n안녕\n", encoding="utf-8")

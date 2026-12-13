@@ -1,0 +1,203 @@
+"""자막 파일(SRT, VTT)을 칸(cue) 단위로 읽는다(이슈 #45, ADR 0011). 표준 라이브러리만 쓴다.
+
+extract_content.py가 추출본을 만들 때와 calculate_status.py가 원문을 다시 읽어 인용을 대조할 때 같은 함수를 쓴다.
+형식은 파일 이름의 확장자(.srt, .vtt)로 정한다. 형식이 깨졌으면 SubtitleError를 내고, 그 메시지에는 줄 번호와
+고정된 설명만 넣는다(자막 본문을 싣지 않는다).
+
+받는 것과 다루는 방법:
+- 줄은 str.splitlines()로 나눈다(텍스트 입력과 같은 줄 번호). BOM은 utf-8-sig 디코딩이 뗀다. CRLF와 CR도 줄바꿈이다.
+- 칸 사이는 빈 줄(공백만 있는 줄 포함)이다. 빈 줄이 여러 개여도 된다.
+- SRT: 번호 줄(숫자만, 생략 가능), 시간 줄 `HH:MM:SS,mmm --> HH:MM:SS,mmm`(시는 1~3자리, 쉼표), 본문 줄들.
+- VTT: 첫 줄은 `WEBVTT`(뒤에 공백·탭과 글이 와도 된다)이고 첫 빈 줄까지가 머리말이다. `NOTE`, `STYLE`, `REGION` 블록은
+  칸이 아니어서 건너뛴다. 칸은 칸 이름 줄(생략 가능), 시간 줄 `[HH:]MM:SS.mmm --> [HH:]MM:SS.mmm`(시는 2~3자리,
+  마침표)과 칸 설정, 본문 줄들이다.
+- 시간 줄 뒤의 글(VTT의 칸 설정, SRT의 좌표)은 칸 설정으로 보고 본문에 넣지 않는다.
+- 본문 줄의 태그(`<i>`, `<b>`, `<c.class>`, `<v 화자>`, `<00:00:01.000>` 등 `<...>`)는 지우고 안의 글자는 남긴다.
+  `<v 화자>`의 화자 이름은 본문이 아니라 칸의 화자(speakers)로 따로 둔다. SRT의 `{\\an8}` 같은 서식 지시도 지운다.
+  VTT는 문자 참조(`&amp;`, `&lt;` 등)를 글자로 바꾼다(SRT에는 문자 참조 규칙이 없어 그대로 둔다).
+- 깨진 파일: 시간 줄 형식이 틀림, 분·초가 60 이상, 끝 시각이 시작 시각보다 늦지 않음, 번호 줄 다음에 시간 줄이 없음,
+  빈 줄 없이 다음 시간 줄이 이어짐, VTT의 첫 줄이 WEBVTT가 아님, 머리말·NOTE에 `-->`가 있음, 시간 줄이 없는 블록,
+  칸이 하나도 없음.
+- 시간이 겹치거나 파일 순서와 시간 순서가 다른 칸은 받는다(그대로 둔다). 인용 대조는 시간 순서로 잇는다(ADR 0011).
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass, field
+from pathlib import PureWindowsPath
+
+from narak_cli import CliError
+
+SUBTITLE_FORMATS = {".srt": "srt", ".vtt": "vtt"}
+FORMAT_LABELS = {"srt": "SRT", "vtt": "VTT"}
+
+_SRT_TIME = r"(\d{1,3}):(\d{2}):(\d{2}),(\d{3})"
+_VTT_TIME = r"(?:(\d{2,3}):)?(\d{2}):(\d{2})\.(\d{3})"
+_TIMING = {
+    fmt: re.compile(rf"^{t}[ \t]+-->[ \t]+{t}(?:[ \t]+(.*))?$")
+    for fmt, t in (("srt", _SRT_TIME), ("vtt", _VTT_TIME))
+}
+_TIMING_HINT = {"srt": "HH:MM:SS,mmm --> HH:MM:SS,mmm", "vtt": "[HH:]MM:SS.mmm --> [HH:]MM:SS.mmm"}
+_VTT_HEADER = re.compile(r"^WEBVTT(?:[ \t].*)?$")
+_VTT_NOTE = re.compile(r"^NOTE(?:[ \t].*)?$")
+_VTT_STYLE_REGION = re.compile(r"^(?:STYLE|REGION)(?:[ \t].*)?$")
+_TAG = re.compile(r"<[^<>\n]*>")
+_VOICE = re.compile(r"^<v(?:\.[^ \t<>]*)?[ \t]+([^<>]*)>$")
+_SRT_OVERRIDE = re.compile(r"\{\\[^{}\n]*\}")
+
+
+class SubtitleError(CliError, ValueError):
+    """형식이 깨진 자막 파일(extract_content.py는 종료 코드 2, calculate_status.py는 초안 검증 실패 1)."""
+
+
+@dataclass
+class Cue:
+    n: int  # 파일 안의 순서(1부터)
+    start_ms: int
+    end_ms: int
+    timing_line: int
+    cue_id: str | None = None  # VTT 칸 이름(SRT는 None)
+    settings: str = ""  # 시간 줄 뒤의 글(칸 설정)
+    # 본문 줄: (원문 줄 번호, 태그를 뺀 본문, 그 줄의 화자 이름들)
+    body: list[tuple[int, str, list[str]]] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return "\n".join(b for _, b, _ in self.body)
+
+    @property
+    def speakers(self) -> list[str]:
+        return list(dict.fromkeys(v for _, _, vs in self.body for v in vs))
+
+
+@dataclass
+class Subtitle:
+    fmt: str
+    cues: list[Cue]
+    index_lines: set[int]  # SRT 번호 줄(본문 아님)
+    timing_lines: dict[int, str]  # 시간 줄 번호 -> 칸 설정(본문 아님)
+
+
+def subtitle_format(path: str) -> str | None:
+    """경로의 확장자로 자막 형식("srt", "vtt")을 정한다. 자막이 아니면 None.
+
+    PureWindowsPath는 /와 \\를 모두 경로 구분자로 보므로, 초안의 input.path가 어느 운영체제에서 적혔든 같은 답을 낸다.
+    """
+    return SUBTITLE_FORMATS.get(PureWindowsPath(str(path)).suffix.lower())
+
+
+def _fail(fmt: str, line: int | None, reason: str) -> SubtitleError:
+    where = f"{line}번째 줄: " if line else ""
+    return SubtitleError(f"자막({FORMAT_LABELS[fmt]}) 형식이 아니다: {where}{reason}")
+
+
+def _ms(fmt: str, line: int, h: str | None, m: str, s: str, f: str) -> int:
+    if int(m) >= 60 or int(s) >= 60:
+        raise _fail(fmt, line, "분과 초는 00~59다")
+    return ((int(h or 0) * 60 + int(m)) * 60 + int(s)) * 1000 + int(f)
+
+
+def _timing(fmt: str, line_no: int, line: str) -> tuple[int, int, str] | None:
+    """시간 줄이면 (시작, 끝, 칸 설정), 아니면 None. 시간 줄 모양인데 값이 틀리면 SubtitleError."""
+    m = _TIMING[fmt].match(line.strip())
+    if not m:
+        return None
+    g = m.groups()
+    start, end = _ms(fmt, line_no, *g[0:4]), _ms(fmt, line_no, *g[4:8])
+    if end <= start:
+        raise _fail(fmt, line_no, "끝 시각이 시작 시각보다 늦어야 한다")
+    return start, end, (g[8] or "").strip()
+
+
+def _body_line(fmt: str, line: str) -> tuple[str, list[str]]:
+    """본문 줄 하나에서 (태그를 뺀 본문, 화자 이름들)."""
+    voices = []
+
+    def drop(m: re.Match) -> str:
+        voice = _VOICE.match(m.group(0))
+        if voice and voice.group(1).strip():
+            voices.append(voice.group(1).strip())
+        return ""
+
+    text = _TAG.sub(drop, line)
+    if fmt == "srt":
+        text = _SRT_OVERRIDE.sub("", text)
+    else:
+        text = html.unescape(text)
+        voices = [html.unescape(v) for v in voices]
+    return text.strip(), voices
+
+
+def _blocks(lines: list[str], first: int = 0) -> list[list[tuple[int, str]]]:
+    """빈 줄로 나눈 블록들. 각 블록은 (줄 번호(1부터), 줄) 목록이다."""
+    blocks, current = [], []
+    for i in range(first, len(lines)):
+        if lines[i].strip():
+            current.append((i + 1, lines[i]))
+        elif current:
+            blocks.append(current)
+            current = []
+    if current:
+        blocks.append(current)
+    return blocks
+
+
+def parse_subtitle(lines: list[str], fmt: str) -> Subtitle:
+    """자막 파일의 줄 목록(splitlines 결과)을 읽는다. 깨졌으면 SubtitleError."""
+    timing_re = _TIMING[fmt]
+    cues, index_lines, timing_lines = [], set(), {}
+    start = 0
+    if fmt == "vtt":
+        if not lines or not _VTT_HEADER.match(lines[0].rstrip()):
+            raise _fail(fmt, 1, "첫 줄이 WEBVTT로 시작하지 않는다")
+        start = next((i for i, ln in enumerate(lines) if not ln.strip()), len(lines))
+        for i in range(1, start):
+            if "-->" in lines[i]:
+                raise _fail(fmt, i + 1, "머리말 안에 -->가 있다(머리말 뒤에 빈 줄이 없다)")
+
+    for block in _blocks(lines, start):
+        first_no, first = block[0]
+        if fmt == "vtt" and _VTT_NOTE.match(first.rstrip()):
+            bad = next((no for no, ln in block if "-->" in ln), None)
+            if bad:
+                raise _fail(fmt, bad, "NOTE 블록 안에 -->가 있다(NOTE 뒤에 빈 줄이 없다)")
+            continue
+        timed = [k for k, (no, ln) in enumerate(block[:2]) if timing_re.match(ln.strip()) or "-->" in ln]
+        if fmt == "vtt" and _VTT_STYLE_REGION.match(first.rstrip()) and not timed:
+            continue
+        if not timed:
+            reason = "번호 줄 다음에 시간 줄이 없다" if fmt == "srt" and first.strip().isdigit() else "시간 줄이 없는 블록이다"
+            raise _fail(fmt, first_no, reason + f"({_TIMING_HINT[fmt]})")
+        k = timed[0]
+        no, ln = block[k]
+        parsed = _timing(fmt, no, ln)
+        if parsed is None:
+            raise _fail(fmt, no, f"시간 줄 형식이 아니다({_TIMING_HINT[fmt]})")
+        cue_id = None
+        if k == 1:
+            if fmt == "srt":
+                if not first.strip().isdigit():
+                    raise _fail(fmt, first_no, "번호 줄은 숫자만 쓴다")
+                index_lines.add(first_no)
+            else:
+                cue_id = first.strip()
+        cue = Cue(n=len(cues) + 1, start_ms=parsed[0], end_ms=parsed[1], timing_line=no, cue_id=cue_id,
+                  settings=parsed[2])
+        timing_lines[no] = parsed[2]
+        for body_no, body in block[k + 1:]:
+            if timing_re.match(body.strip()):
+                raise _fail(fmt, body_no, "빈 줄 없이 다음 칸의 시간 줄이 이어진다")
+            text, voices = _body_line(fmt, body)
+            cue.body.append((body_no, text, voices))
+        cues.append(cue)
+    if not cues:
+        raise _fail(fmt, None, "자막 칸이 하나도 없다")
+    return Subtitle(fmt, cues, index_lines, timing_lines)
+
+
+def cues_in_range(cues: list[Cue], start_ms: int, end_ms: int) -> list[Cue]:
+    """시간 구간 안에 시작과 끝이 모두 드는 칸들을 시간 순서(시작, 끝, 파일 순서)로."""
+    inside = [c for c in cues if start_ms <= c.start_ms and c.end_ms <= end_ms]
+    return sorted(inside, key=lambda c: (c.start_ms, c.end_ms, c.n))

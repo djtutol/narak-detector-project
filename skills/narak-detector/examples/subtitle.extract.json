@@ -1,0 +1,201 @@
+{
+  "path": "examples/subtitle.srt",
+  "sha256": "cfd7e31a9ad4dc973bc819dff990326ec77be1071163d65c1684ad31db1752d3",
+  "line_count": 24,
+  "char_count": 330,
+  "format": "srt",
+  "title": {
+    "line": 3,
+    "text": "[합성 예시] 안녕하세요, 동네 빵집 브이로그입니다."
+  },
+  "headings": [],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "1"
+    },
+    {
+      "n": 2,
+      "text": "00:00:01,000 --> 00:00:04,200"
+    },
+    {
+      "n": 3,
+      "text": "[합성 예시] 안녕하세요, 동네 빵집 브이로그입니다."
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "2"
+    },
+    {
+      "n": 6,
+      "text": "00:00:04,500 --> 00:00:08,000"
+    },
+    {
+      "n": 7,
+      "text": "오늘은 새로 나온 빵을 소개할게요."
+    },
+    {
+      "n": 8,
+      "text": ""
+    },
+    {
+      "n": 9,
+      "text": "3"
+    },
+    {
+      "n": 10,
+      "text": "00:00:08,300 --> 00:00:11,000"
+    },
+    {
+      "n": 11,
+      "text": "이 빵은 먹으면 살이"
+    },
+    {
+      "n": 12,
+      "text": ""
+    },
+    {
+      "n": 13,
+      "text": "4"
+    },
+    {
+      "n": 14,
+      "text": "00:00:11,000 --> 00:00:14,600"
+    },
+    {
+      "n": 15,
+      "text": "안 찌는 기적의 빵이에요."
+    },
+    {
+      "n": 16,
+      "text": ""
+    },
+    {
+      "n": 17,
+      "text": "5"
+    },
+    {
+      "n": 18,
+      "text": "00:00:15,000 --> 00:00:18,500"
+    },
+    {
+      "n": 19,
+      "text": "옆집 빵은 이제 끝났죠."
+    },
+    {
+      "n": 20,
+      "text": "저희가 다 가져왔거든요."
+    },
+    {
+      "n": 21,
+      "text": ""
+    },
+    {
+      "n": 22,
+      "text": "6"
+    },
+    {
+      "n": 23,
+      "text": "00:00:19,000 --> 00:00:22,000"
+    },
+    {
+      "n": 24,
+      "text": "구독과 좋아요 부탁드려요!"
+    }
+  ],
+  "cues": [
+    {
+      "n": 1,
+      "id": null,
+      "start_ms": 1000,
+      "end_ms": 4200,
+      "timing_line": 2,
+      "text_lines": [
+        3,
+        3
+      ],
+      "speakers": [],
+      "text": "[합성 예시] 안녕하세요, 동네 빵집 브이로그입니다."
+    },
+    {
+      "n": 2,
+      "id": null,
+      "start_ms": 4500,
+      "end_ms": 8000,
+      "timing_line": 6,
+      "text_lines": [
+        7,
+        7
+      ],
+      "speakers": [],
+      "text": "오늘은 새로 나온 빵을 소개할게요."
+    },
+    {
+      "n": 3,
+      "id": null,
+      "start_ms": 8300,
+      "end_ms": 11000,
+      "timing_line": 10,
+      "text_lines": [
+        11,
+        11
+      ],
+      "speakers": [],
+      "text": "이 빵은 먹으면 살이"
+    },
+    {
+      "n": 4,
+      "id": null,
+      "start_ms": 11000,
+      "end_ms": 14600,
+      "timing_line": 14,
+      "text_lines": [
+        15,
+        15
+      ],
+      "speakers": [],
+      "text": "안 찌는 기적의 빵이에요."
+    },
+    {
+      "n": 5,
+      "id": null,
+      "start_ms": 15000,
+      "end_ms": 18500,
+      "timing_line": 18,
+      "text_lines": [
+        19,
+        20
+      ],
+      "speakers": [],
+      "text": "옆집 빵은 이제 끝났죠.\n저희가 다 가져왔거든요."
+    },
+    {
+      "n": 6,
+      "id": null,
+      "start_ms": 19000,
+      "end_ms": 22000,
+      "timing_line": 23,
+      "text_lines": [
+        24,
+        24
+      ],
+      "speakers": [],
+      "text": "구독과 좋아요 부탁드려요!"
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-10T09:30:00+09:00",
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "youtube",
+    "audience": "동네 구독자"
+  }
+}
