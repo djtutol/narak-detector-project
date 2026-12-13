@@ -818,6 +818,49 @@ class MaskedQuoteLocationTests(unittest.TestCase):
                          " 아니다(n이 정수가 아니다). 옮겨 적은 문서와 이미지로 1단계를 다시 한다")
 
 
+class NamePlaceholderQuoteTests(unittest.TestCase):
+    """검증 4회차 차단: 원문 없이 `[이름]`이 든 인용이 지정한 줄과 정확히 맞으면, 다른 줄에 전화번호가 있어도 식별자 없는
+    독립 지적으로 판정한다(이름 자리도 인용 대조의 구간으로 넘기고, 상한은 확정 식별자만 센다)."""
+
+    NAME_LINE = "김가상님 처방약 전량 회수 대상"
+
+    def run_case(self, finding, raw=True, last="CALL " + PHONE):
+        text = f"# 이미지 속 글자\n\n## M001 card.png\n\nNEW BREAD\n{self.NAME_LINE}\n{last}\n"
+
+        def reasons(dr):
+            dr["manual_review"]["reasons"] = list(dict.fromkeys([*dr["manual_review"]["reasons"], "personal_information"]))
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d), text)
+            self.assertIn({"line": 6, "type": "kr_name"}, [{k: c[k] for k in ("line", "type")} for c in ex["pii_candidates"]])
+            draft = complete(draft, finding)
+            reasons(draft)
+            return run(draft, ex, src if raw else None, {img.name: data})
+
+    def test_exact_name_quote_holds(self):
+        conditions = {
+            "원문 없음": ("[이름]님 처방약 전량 회수 대상", False, "CALL " + PHONE),
+            "원문 있음": ("[이름]님 처방약 전량 회수 대상", True, "CALL " + PHONE),
+            "7행 OPEN NOW": ("[이름]님 처방약 전량 회수 대상", False, "OPEN NOW"),
+            "이름 없는 부분만": ("처방약 전량 회수 대상", False, "CALL " + PHONE),
+        }
+        for label, (excerpt, raw, last) in conditions.items():
+            for make in (ambiguity_finding, event_finding):
+                with self.subTest(condition=label, basis=make.__name__):
+                    report, errors = self.run_case(make(line=6, excerpt=excerpt), raw=raw, last=last)
+                    self.assertEqual(errors, [])
+                    self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                     ("hold_recommended", "critical"))
+                    self.assertNotIn({"reason": "personal_information", "source": "F001"},
+                                     report["manual_review"]["sources"])
+                    self.assertNotIn("김가상", json.dumps(report, ensure_ascii=False) + render(report))
+
+    def test_fallback_sentence_names_other_location(self):
+        # 사소(검증 4회차): 대체 검사 안내는 문서의 다른 위치에서 식별자를 찾은 경우와 위치를 바로잡으라는 말을 담는다.
+        import calculate_status as cs
+        self.assertIn("문서의 다른 위치", cs.LIMIT_MACHINE_ID_FALLBACK)
+        self.assertIn("위치를 그 줄로 바로잡는다", cs.LIMIT_MACHINE_ID_FALLBACK)
+
+
 class LegacyImageReportTests(unittest.TestCase):
     """검증 1회차 발견 2: main d42287d가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
     main과 같은 Markdown과 요약으로 연다(추출 기록이 없는 미디어 항목은 종전 표시다)."""
