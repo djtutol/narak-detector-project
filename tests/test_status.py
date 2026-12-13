@@ -654,5 +654,31 @@ class CoverageStatusTests(unittest.TestCase):
                 self.assertIn(expected, " ".join(errors))
 
 
+
+class MachineIdentifierBasisTests(unittest.TestCase):
+    """이미지 입력(ADR 0013 6절): 옮겨 적은 글자의 확정 식별자가 인용 범위에 든 줄 위치 지적은 근거 유형과 관계없이
+    human_check가 없으면 high로 제한된다(검증 1회차 발견 1). 자세한 경우는 tests/test_image.py의 BasisBypassTests."""
+
+    EX = SKILL_DIR / "examples"
+
+    def card(self, basis: dict, **extra) -> dict:
+        draft = load_json(self.EX / "image-card.draft.json")
+        draft["findings"][0].update(basis=basis, **extra)
+        report, errors = run(draft, load_json(self.EX / "image-card.extract.json"),
+                             (self.EX / "image-card.text.md").read_bytes(),
+                             {"image-card.png": (self.EX / "image-card.png").read_bytes()})
+        self.assertEqual(errors, [])
+        return report
+
+    def test_basis_change_does_not_hold_without_human_check(self):
+        ambiguity = {"type": "textual_ambiguity", "alternative_reading": "가게 번호 또는 개인 연락처로 읽힌다."}
+        report = self.card(ambiguity)
+        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("review_required", "high"))
+        media = load_json(self.EX / "image-card.draft.json")["input"]["media"][0]
+        check = {"media_id": "M001", "media_sha256": media["sha256"], "checked_by": "작성자 본인"}
+        report = self.card(ambiguity, human_check=check)
+        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("hold_recommended", "critical"))
+
+
 if __name__ == "__main__":
     unittest.main()

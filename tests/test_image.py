@@ -131,6 +131,23 @@ def phone_finding(fid: str = "F001", severity: str = "critical", **extra) -> dic
             "suggested_edit": "예약 링크로 바꾼다", **extra}
 
 
+def ambiguity_finding(fid: str = "F001", severity: str = "critical", line: int = 7, excerpt: str = "CALL [전화번호]",
+                      **extra) -> dict:
+    """줄 위치의 textual_ambiguity 지적(근거 유형만 다르다. 검증 1회차 발견 1의 재현)."""
+    return {**phone_finding(fid, severity, **extra), "excerpt": excerpt, "location": {"line_start": line, "line_end": line},
+            "basis": {"type": "textual_ambiguity", "alternative_reading": "가게 번호 또는 개인 연락처로 읽힌다."}}
+
+
+def event_finding(fid: str = "F001", severity: str = "critical", line: int = 7, excerpt: str = "CALL [전화번호]",
+                  **extra) -> dict:
+    """줄 위치의 current_event 지적(합성 출처 하나)."""
+    ev = {"url": "https://news.example.invalid/a", "title": "동네 빵집 행사 보도", "published_at": "2026-12-08",
+          "event_date": None, "retrieved_at": "2026-12-10T09:20:00+09:00", "relevance": "같은 행사", "window": None,
+          "warnings": []}
+    return {**phone_finding(fid, severity, **extra), "excerpt": excerpt, "location": {"line_start": line, "line_end": line},
+            "basis": {"type": "current_event"}, "evidence": [ev]}
+
+
 def screen_finding(fid: str = "F001", severity: str = "critical", region=None, image_id: str = "M001",
                    basis=None, **extra) -> dict:
     return {"id": fid, "excerpt": "사람 얼굴이 보인다",
@@ -403,11 +420,12 @@ class MachineIdentifierTests(unittest.TestCase):
             "없는 이미지": (lambda d: phone_finding(human_check=human_check(d, media_id="M009")),
                         "human_check의 media_id M009가 input.media의 이미지가 아니다"),
             "화면 지적": (lambda d: screen_finding(human_check=human_check(d)),
-                      "human_check는 옮겨 적은 문서의 줄 위치에 있는 personal_information 지적에만 쓴다"),
-            "다른 property": (lambda d: {**phone_finding(human_check=human_check(d)),
-                                        "basis": {"type": "content_property", "property": "false_or_exaggerated_claim"}},
-                             "personal_information 지적에만 쓴다"),
+                      "human_check는 옮겨 적은 문서의 줄 위치에 있고 인용 범위에 확정 식별자가 든 지적에만 쓴다"),
+            "식별자 없는 줄": (lambda d: ambiguity_finding(line=6, excerpt="0 KCAL FOREVER", human_check=human_check(d)),
+                         "F001: human_check는 인용 범위에 확정 식별자(전화번호, 이메일, 주민등록번호)가 든 지적에만 쓴다"),
             "빈 확인자": (lambda d: phone_finding(human_check=human_check(d, checked_by=" ")), "checked_by"),
+            "보이지 않는 확인자": (lambda d: phone_finding(human_check=human_check(d, checked_by="\u200b")),
+                           "human_check의 checked_by에 보이는 글자가 없다"),
             "여러 줄 확인자": (lambda d: phone_finding(human_check=human_check(d, checked_by="작성자\n# 가짜 제목")), "checked_by"),
         }
         for label, (finding, message) in cases.items():
@@ -438,6 +456,203 @@ class MachineIdentifierTests(unittest.TestCase):
         report, errors = self.run_card(lambda d: phone_finding(human_check=human_check(d, checked_by="김가상 씨")))
         self.assertEqual(errors, [])
         self.assertEqual(report["findings"][0]["human_check"]["checked_by"], "[이름] 씨")
+
+
+class BasisBypassTests(unittest.TestCase):
+    """검증 1회차 발견 1: 옮겨 적은 글자의 확정 식별자가 인용 범위에 든 줄 위치 지적은 근거 유형과 관계없이, human_check가
+    없으면 high를 넘지 않고 personal_information 사유가 그 지적에 묶인다. 식별자가 없는 지적은 이전과 같다."""
+
+    def run_card(self, *findings, raw=True):
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d))
+            draft = complete(draft, *[f(draft) if callable(f) else f for f in findings])
+            return run(draft, ex, src if raw else None, {img.name: data})
+
+    def assert_capped(self, report, fid="F001"):
+        judged = {f["id"]: f["judged_severity"] for f in report["findings"]}
+        self.assertEqual((report["status"], judged[fid]), ("review_required", "high"))
+        self.assertIn({"reason": "personal_information", "source": fid}, report["manual_review"]["sources"])
+        self.assertTrue(any(x.startswith("에이전트가 이미지에서 옮겨 적은 글자") and f"({fid})" in x
+                            for x in report["limitations"]))
+
+    def test_other_bases_capped_without_human_check(self):
+        # 재현 다섯 가지: 중의성·current_event 각각 단독, 화면 지적과 섞음, 그리고 인용을 문서에 없는 글로 바꾼 current_event.
+        cases = {
+            "중의성 단독": [ambiguity_finding()],
+            "current_event 단독": [event_finding()],
+            "중의성 + 화면 지적": [ambiguity_finding(), screen_finding("F002")],
+            "current_event + 화면 지적": [event_finding(), screen_finding("F002")],
+            "current_event, 문서에 없는 인용": [event_finding(excerpt="전화 주세요 [전화번호] 언제든지")],
+        }
+        for label, findings in cases.items():
+            with self.subTest(case=label):
+                report, errors = self.run_card(*findings)
+                self.assertEqual(errors, [])
+                self.assert_capped(report)
+                self.assertNotIn(PHONE, json.dumps(report, ensure_ascii=False) + render(report))
+
+    def test_other_bases_with_human_check_hold(self):
+        for make in (ambiguity_finding, event_finding):
+            with self.subTest(basis=make.__name__):
+                report, errors = self.run_card(lambda d: make(human_check=human_check(d)))
+                self.assertEqual(errors, [])
+                self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                 ("hold_recommended", "critical"))
+                self.assertIn({"reason": "personal_information", "source": "F001"}, report["manual_review"]["sources"])
+                self.assertIn(LIMIT_HUMAN_CHECKED.format(ids="F001"), report["limitations"])
+
+    def test_human_check_lifts_only_the_machine_cap(self):
+        # 다른 property(입증할 수 없는 content_property)는 기록이 있어도 기존 상한(high)이 남는다.
+        finding = lambda d: {**phone_finding(human_check=human_check(d)),
+                             "basis": {"type": "content_property", "property": "false_or_exaggerated_claim"}}
+        report, errors = self.run_card(finding)
+        self.assertEqual(errors, [])
+        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("review_required", "high"))
+
+    def test_control_without_identifier_unchanged(self):
+        # 대조군: 같은 카드에서 식별자가 없는 줄(6행)의 current_event·중의성 critical은 수정 전과 같이 공개 보류다.
+        for make in (event_finding, ambiguity_finding):
+            with self.subTest(basis=make.__name__):
+                report, errors = self.run_card(make(line=6, excerpt="0 KCAL FOREVER"))
+                self.assertEqual(errors, [])
+                self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                 ("hold_recommended", "critical"))
+                self.assertFalse(any(x.startswith("에이전트가 이미지에서 옮겨 적은 글자") for x in report["limitations"]))
+                self.assertNotIn({"reason": "personal_information", "source": "F001"}, report["manual_review"]["sources"])
+
+    def test_without_content_uses_extract_candidates(self):
+        # 원문을 읽지 못하면 추출본의 개인정보 후보(줄, 종류)로 본다. --content를 빼서 피할 수 없다.
+        report, errors = self.run_card(ambiguity_finding(), raw=False)
+        self.assertEqual(errors, [])
+        self.assert_capped(report)
+        report, errors = self.run_card(ambiguity_finding(line=6, excerpt="0 KCAL FOREVER"), raw=False)
+        self.assertEqual(errors, [])
+        self.assertEqual(report["status"], "hold_recommended")
+
+    def test_text_and_subtitle_inputs_unchanged(self):
+        # 사람이 쓴 텍스트에서 같은 줄의 중의성 critical은 그대로 공개 보류다(자막은 test_subtitle의 회귀가 본다).
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "post.md"
+            doc.write_text(CARD_TEXT, encoding="utf-8", newline="\n")
+            ex = extract(doc)
+            report, errors = run(complete(draft_skeleton(ex, META), ambiguity_finding()), ex, doc.read_bytes())
+        self.assertEqual(errors, [])
+        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("hold_recommended", "critical"))
+
+
+class LegacyImageReportTests(unittest.TestCase):
+    """검증 1회차 발견 2: main d42287d가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
+    main과 같은 Markdown과 요약으로 연다(추출 기록이 없는 미디어 항목은 종전 표시다)."""
+
+    FIXTURES = ROOT / "tests" / "fixtures" / "report-v0.7-image"
+
+    def test_render_like_main(self):
+        for name in ("mixed", "image-only"):
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as d:
+                out = Path(d) / "r.md"
+                res = cli("scripts/generate_report.py", str(self.FIXTURES / f"{name}.report.json"), "-o", str(out))
+                self.assertEqual((res.returncode, res.stderr), (0, ""))
+                self.assertEqual(load_json(self.FIXTURES / f"{name}.report.json")["schema_version"], "0.7")
+                self.assertEqual(out.read_bytes(), (self.FIXTURES / f"{name}.main.md").read_bytes())
+                self.assertEqual(res.stdout, (self.FIXTURES / f"{name}.main.summary.txt").read_text(encoding="utf-8"))
+                self.assertNotIn("extract_content.py가 파일에서 기록했다", out.read_text(encoding="utf-8"))
+
+
+class ReviewFollowUpTests(unittest.TestCase):
+    """검증 1회차 권장 4·5·6·7·8·9의 고친 동작."""
+
+    def card(self, folder: Path):
+        ex, draft, raw, data, doc, img = make_case(folder)
+        return ex, complete(draft, phone_finding()), doc, img
+
+    def calc(self, folder: Path, draft: dict, ex: dict, doc: Path, *extra: str):
+        return cli("scripts/calculate_status.py", write_json(folder / "draft.json", draft), "--extract",
+                   write_json(folder / "extract.json", ex), "--content", str(doc), *extra, "-o", str(folder / "r.json"))
+
+    def test_previous_report_as_draft_keeps_only_this_run_sentences(self):
+        # 권장 4: 확인된 보고서를 다음 계산의 초안으로 주고 이미지를 빼면 이번 실행의 "대조하지 못했다"만 남는다.
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, raw, data, doc, img = make_case(Path(d))
+            first, errors = run(complete(draft, phone_finding()), ex, raw, {img.name: data})
+            self.assertEqual(errors, [])
+            second, errors = run(copy.deepcopy(first), ex, raw)
+        self.assertEqual(errors, [])
+        verified = "은 계산 단계가 --image로 다시 읽어 SHA-256, 크기, 형식, 메타데이터 종류가 추출본(images)과 같은 것을 확인했다."
+        self.assertTrue(any(verified in x for x in first["limitations"]))
+        self.assertFalse(any(verified in x for x in second["limitations"]))
+        self.assertIn(LIMIT_IMAGE_FILES_UNVERIFIED.format(ids="M001"), second["limitations"])
+        self.assertEqual(sum(x.startswith("에이전트가 이미지에서 옮겨 적은 글자") for x in second["limitations"]), 1)
+
+    def test_warnings_for_missing_image_and_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ex, draft, doc, img = self.card(d)
+            res = self.calc(d, draft, ex, doc)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("경고: 이미지 M001을 --image로 넘기지 않아 추출본의 해시와 대조하지 않았다", res.stderr)
+            res = self.calc(d, draft, ex, d / "none.md", "--image", str(img))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("경고: 원문(--content)을 읽지 못했다. 옮겨 적은 문서의 줄 위치에 있는 content_property 지적은", res.stderr)
+            self.assertNotIn("--image로 넘기지 않아", res.stderr)
+
+    def test_broken_extract_images_are_check_failures(self):
+        # 권장 5: 추출본 images의 틀린 필드는 내부 오류(종료 2) 대신 종료 1과 한 줄이다.
+        changes = {
+            "id 지움": lambda ex, dr: ex["images"][0].pop("id"),
+            "path 목록": lambda ex, dr: ex["images"][0].update(path=[]),
+            "path 객체": lambda ex, dr: ex["images"][0].update(path={}),
+            "id 목록": lambda ex, dr: ex["images"][0].update(id=[]),
+            "format 함께 지움": lambda ex, dr: (ex["images"][0].pop("format"), dr["input"]["media"][0].pop("format")),
+            "size_bytes 함께 지움": lambda ex, dr: (ex["images"][0].pop("size_bytes"),
+                                                dr["input"]["media"][0].pop("size_bytes")),
+            "id 중복": lambda ex, dr: ex["images"].append(dict(ex["images"][0], path="b.png")),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ex0, draft0, doc, img = self.card(d)
+            for label, change in changes.items():
+                with self.subTest(change=label):
+                    ex, draft = copy.deepcopy(ex0), copy.deepcopy(draft0)
+                    change(ex, draft)
+                    res = self.calc(d, draft, ex, doc)
+                    self.assertEqual((res.returncode, res.stdout), (1, ""), res.stderr)
+                    self.assertEqual(len(res.stderr.splitlines()), 1, res.stderr)
+                    self.assertTrue(res.stderr.startswith("draft: 추출본(--extract)의 images가 extract_content.py --image의"
+                                                          " 출력 형식이 아니다"), res.stderr)
+
+    def test_png_without_idat_and_truncated_next_ifd(self):
+        # 권장 6: IDAT가 없는 PNG는 받지 않는다. 다음 IFD 위치가 잘린 EXIF는 읽지 못했다고 적는다.
+        no_idat = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 0, 0, 0, 0))
+                   + chunk(b"IEND", b""))
+        with self.assertRaisesRegex(ImageError, "화상 자료\\(IDAT\\)가 없다"):
+            image_record(no_idat, "x.png", "M001")
+        truncated = tiff((0x0112, 3, 1, b"\x00\x01"))[:-4]  # 방향 태그 하나, 다음 IFD 위치 없음
+        self.assertEqual(exif_kinds(truncated), {"exif_unreadable"})
+
+    def test_too_many_images_at_calc(self):
+        # 권장 8: 계산 단계도 추출과 같은 장수 상한을 파일을 읽기 전에 적용한다.
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ex, draft, doc, img = self.card(d)
+            args = [x for i in range(1000) for x in ("--image", f"i{i}.png")]
+            res = self.calc(d, draft, ex, doc, *args)
+        self.assertEqual((res.returncode, res.stderr), (1, "draft: --image는 999장까지 넘길 수 있다\n"))
+
+    def test_extract_rejects_names_calc_would_reject(self):
+        # 권장 9: 줄 구분 글자(U+2028, U+0085)가 든 파일 이름은 추출 단계에서 한 줄 오류로 끝난다.
+        for ch in ("\u2028", "\u0085"):
+            with self.subTest(char=hex(ord(ch))), tempfile.TemporaryDirectory() as tmp:
+                img = Path(tmp) / f"a{ch}b.png"
+                try:
+                    img.write_bytes(card_png())
+                except OSError:
+                    self.skipTest("이 파일 시스템은 이 글자를 파일 이름에 쓸 수 없다")
+                doc = Path(tmp) / "t.md"
+                doc.write_text("글자 없음\n", encoding="utf-8")
+                res = cli("scripts/extract_content.py", str(doc), "--image", str(img))
+                self.assertEqual((res.returncode, res.stdout), (2, ""))
+                self.assertEqual(len(res.stderr.splitlines()), 1, res.stderr)
+                self.assertIn("파일 이름에 제어 문자나 줄 구분 문자가 있다", res.stderr)
 
 
 class ScreenFindingTests(unittest.TestCase):
