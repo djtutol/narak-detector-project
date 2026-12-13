@@ -44,7 +44,7 @@
 
 화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이 계산 단계가 수동 검토로 넘기고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). 사유는 `other_critical`(출처는 그 finding)이다. 다만 `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유만 붙는다(`other_critical`은 더하지 않는다). 이미지 입력의 `image_region` `content_property` 지적은 보류하지 않고 그 property의 자동 사유와 함께 상한 high로 판정에 남는다(ADR 0013).
 
-이미지 입력에서 옮겨 적은 문서의 줄 위치에 있는 지적은 근거 유형(`content_property`, `current_event`, `textual_ambiguity`)과 관계없이, 인용 범위(인용이 맞지 않으면 위치의 줄 전체)에 확정 식별자가 있으면 기계가 읽은 글자로 보아 판정 심각도 high와 그 지적을 출처로 한 수동 검토 사유 `personal_information`을 받는다. 사람이 원본을 확인한 기록(`findings[].human_check`: `media_id`, `media_sha256`, `checked_by`)은 그런 지적에만 쓰고, 있으면 이 제한을 두지 않아 critical이고 다른 판정 요건이 맞을 때 공개 보류가 된다. 가리키는 이미지가 `input.media`에 있고 해시가 같아야 하며, `checked_by`에 보이는 글자가 있어야 한다. 화면 지적, 인용 범위에 확정 식별자가 없는 지적, 다른 입력에 쓰면 초안 오류다. 계산 단계는 그 줄의 식별자가 기록이 가리키는 이미지에 있는지 검증하지 못한다. 계산 단계는 기록의 진위를 검증하지 못한다(ADR 0009 결정 3의 보충, ADR 0013). 에이전트가 스스로 확인했다고 적지 않는다.
+이미지 입력에서 옮겨 적은 문서의 줄 위치에 있는 지적은 근거 유형(`content_property`, `current_event`, `textual_ambiguity`)과 관계없이, 인용 범위(인용이 범위 안 여러 곳에 맞으면 그중 한 곳이라도, 인용이 맞지 않으면 위치의 줄 전체, 인용 글자 자체의 식별자나 통일 표기 포함)에 확정 식별자가 있거나, 원문을 읽지 못해 추출본의 후보와 줄 글자로 없다고 확인하지 못하면 기계가 읽은 글자로 보아 판정 심각도 high와 그 지적을 출처로 한 수동 검토 사유 `personal_information`을 받는다. 사람이 원본을 확인한 기록(`findings[].human_check`: `media_id`, `media_sha256`, `checked_by`)은 그런 지적에만 쓰고, 있으면 이 제한을 두지 않아 critical이고 다른 판정 요건이 맞을 때 공개 보류가 된다. 가리키는 이미지가 `input.media`에 있고 해시가 같아야 하며, `checked_by`에 보이는 글자가 있어야 한다. 화면 지적, 확정 식별자가 없다고 확인한 지적(근거 부족으로 빠지는 지적 포함), 다른 입력에 쓰면 초안 오류다. 계산 단계는 그 줄의 식별자가 기록이 가리키는 이미지에 있는지 검증하지 못한다. 계산 단계는 기록의 진위를 검증하지 못한다(ADR 0009 결정 3의 보충, ADR 0013). 에이전트가 스스로 확인했다고 적지 않는다.
 
 ## 수동 검토 사유 (`manual_review.reasons`)
 

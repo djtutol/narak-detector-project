@@ -540,6 +540,212 @@ class BasisBypassTests(unittest.TestCase):
         self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("hold_recommended", "critical"))
 
 
+class UnconfirmedIdentifierTests(unittest.TestCase):
+    """검증 2회차 발견 1·2: 이미지 입력의 줄 위치 지적에서 확정 식별자가 없다고 확인하지 못하면(위치가 어긋남, 인용이 여러 곳에
+    맞음, 원문이 없고 후보 정보가 손상됨) 식별자가 있는 것으로 다룬다. 확인했고 없을 때만 이전처럼 판정한다.
+    calculate_status의 새 이름은 모듈로 읽는다(이전 커밋에서 이 클래스만 실패로 세려는 것)."""
+
+    def run_text(self, text: str, *findings, raw=True, mutate_ex=None, mutate=None):
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d), text)
+            draft = complete(draft, *[f(draft) if callable(f) else f for f in findings])
+            if mutate:
+                mutate(draft)
+            if mutate_ex:
+                mutate_ex(ex)
+            return run(draft, ex, src if raw else None, {img.name: data})
+
+    def assert_capped(self, report, fid="F001"):
+        judged = {f["id"]: f["judged_severity"] for f in report["findings"]}
+        self.assertEqual((report["status"], judged[fid]), ("review_required", "high"))
+        self.assertIn({"reason": "personal_information", "source": fid}, report["manual_review"]["sources"])
+        self.assertTrue(any(x.startswith("에이전트가 이미지에서 옮겨 적은 글자") and f"({fid})" in x
+                            for x in report["limitations"]))
+
+    def assert_holds(self, report):
+        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("hold_recommended", "critical"))
+        self.assertFalse(any(x.startswith("에이전트가 이미지에서 옮겨 적은 글자") for x in report["limitations"]))
+
+    def test_location_one_line_off(self):
+        # 발견 1 재현: 인용 'CALL [전화번호]'는 그대로 두고 위치만 7행에서 6행(0 KCAL FOREVER)으로 옮긴다.
+        import calculate_status as cs
+        for make in (ambiguity_finding, event_finding):
+            with self.subTest(basis=make.__name__):
+                report, errors = self.run_text(CARD_TEXT, make(line=6))
+                self.assertEqual(errors, [])
+                self.assert_capped(report)
+                self.assertIn(cs.LIMIT_MACHINE_ID_FALLBACK.format(ids="F001"), report["limitations"])
+
+    def test_every_match_is_checked(self):
+        # 발견 1 보조 재현: 두 줄 범위에서 인용이 식별자 없는 줄과 있는 줄 양쪽에 맞는다. 두 순서 모두 high다.
+        pairs = {
+            "별표 번호": ("CALL 010-****-****", f"CALL {PHONE}", "CALL 010-****-****"),
+            "띄어 쓴 번호": ("CALL 010 - 1234 - 5678", f"CALL {PHONE}", f"CALL {PHONE}"),
+            "띄어 쓴 메일": ("write sample @example.invalid", "write sample@example.invalid", "write sample@example.invalid"),
+        }
+        for label, (plain, ident, excerpt) in pairs.items():
+            for order in ("식별자 줄이 뒤", "식별자 줄이 앞"):
+                a, b = (plain, ident) if order == "식별자 줄이 뒤" else (ident, plain)
+                text = f"# 이미지 속 글자\n\n## M001 card.png\n\n{a}\n{b}\n"
+                finding = {**event_finding(excerpt=excerpt), "location": {"line_start": 5, "line_end": 6}}
+                with self.subTest(pair=label, order=order):
+                    report, errors = self.run_text(text, finding)
+                    self.assertEqual(errors, [])
+                    self.assert_capped(report)
+                    self.assertNotIn(PHONE, json.dumps(report, ensure_ascii=False) + render(report))
+
+    def test_controls_unchanged(self):
+        # 대조군: 식별자 없는 6행의 정확한 문구, 같은 줄의 다른 문구에만 정확히 맞는 인용, 두 줄 중 식별자 없는 줄에만
+        # 맞는 인용은 공개 보류 그대로다.
+        for make in (ambiguity_finding, event_finding):
+            with self.subTest(case="6행 정확한 문구", basis=make.__name__):
+                report, errors = self.run_text(CARD_TEXT, make(line=6, excerpt="0 KCAL FOREVER"))
+                self.assertEqual(errors, [])
+                self.assert_holds(report)
+        same_line = f"# 이미지 속 글자\n\n## M001 card.png\n\n특별 행사 접수 안내 {PHONE}\n"
+        with self.subTest(case="같은 줄 다른 문구"):
+            report, errors = self.run_text(same_line, event_finding(line=5, excerpt="특별 행사 접수 안내"))
+            self.assertEqual(errors, [])
+            self.assert_holds(report)
+        two_lines = f"# 이미지 속 글자\n\n## M001 card.png\n\n0 KCAL FOREVER\nCALL {PHONE}\n"
+        with self.subTest(case="두 줄 중 식별자 없는 줄"):
+            finding = {**event_finding(excerpt="0 KCAL FOREVER"), "location": {"line_start": 5, "line_end": 6}}
+            report, errors = self.run_text(two_lines, finding)
+            self.assertEqual(errors, [])
+            self.assert_holds(report)
+
+    def test_fallback_is_marked(self):
+        # 권장 3(검증 2회차): 인용이 맞지 않아 줄 전체로 정한 지적은 그 지적의 한계 문장에 대체 검사로 적는다. 규칙은 그대로다.
+        import calculate_status as cs
+        text = f"# 이미지 속 글자\n\n## M001 card.png\n\n특별 행사 접수 안내 {PHONE}\n"
+        for excerpt in ("행사 접수", "특별 행사 접수 안내!"):
+            with self.subTest(excerpt=excerpt):
+                report, errors = self.run_text(text, event_finding(line=5, excerpt=excerpt))
+                self.assertEqual(errors, [])
+                self.assert_capped(report)
+                self.assertIn(cs.LIMIT_MACHINE_ID_FALLBACK.format(ids="F001"), report["limitations"])
+        report, errors = self.run_text(CARD_TEXT, ambiguity_finding())
+        self.assertNotIn(cs.LIMIT_MACHINE_ID_FALLBACK.format(ids="F001"), report["limitations"])
+
+    def test_damaged_candidates_without_content(self):
+        # 발견 2 재현: 원문 없이 추출본의 pii_candidates를 손상시킨다. 형식이 틀리면 초안 오류, 형식은 맞지만 식별자를
+        # 확인할 수 없으면(키 없음, 빈 목록, 알 수 없는 종류, 다른 줄) 식별자가 있는 것으로 다룬다.
+        def cand(**change):
+            return lambda ex: ex["pii_candidates"][0].update(change)
+
+        def drop_type(ex):
+            ex["pii_candidates"][0].pop("type")
+        treated = {
+            "키 지움": lambda ex: ex.pop("pii_candidates"),
+            "빈 목록": lambda ex: ex.update(pii_candidates=[]),
+            "알 수 없는 type": cand(type="kr_unknown"),
+            "다른 줄": cand(line=6),
+        }
+        rejected = {
+            "null": lambda ex: ex.update(pii_candidates=None),
+            "객체": lambda ex: ex.update(pii_candidates={}),
+            "[null]": lambda ex: ex.update(pii_candidates=[None]),
+            "type 지움": drop_type,
+            "line 문자열": cand(line="7"),
+            "type 빈 배열": cand(type=[]),
+        }
+        for make in (ambiguity_finding, event_finding):
+            for label, mutate in treated.items():
+                with self.subTest(case=label, basis=make.__name__):
+                    report, errors = self.run_text(CARD_TEXT, make(), raw=False, mutate_ex=mutate)
+                    self.assertEqual(errors, [])
+                    self.assert_capped(report)
+            for label, mutate in rejected.items():
+                with self.subTest(case=label, basis=make.__name__):
+                    report, errors = self.run_text(CARD_TEXT, make(), raw=False, mutate_ex=mutate)
+                    self.assertIsNone(report)
+                    self.assertEqual(len(errors), 1)
+                    self.assertTrue(errors[0].startswith("추출본(--extract)의 pii_candidates가 extract_content.py의 출력 형식이"
+                                                         " 아니다"), errors)
+
+    def test_damaged_candidates_cli_is_one_line(self):
+        # type이 빈 배열이어도 내부 오류가 아니라 종료 1과 재추출 안내 한 줄이다.
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ex, draft, raw, data, doc, img = make_case(d)
+            ex["pii_candidates"][0]["type"] = []
+            res = cli("scripts/calculate_status.py", write_json(d / "draft.json", complete(draft, ambiguity_finding())),
+                      "--extract", write_json(d / "extract.json", ex), "--content", str(d / "none.md"),
+                      "--image", str(img), "-o", str(d / "r.json"))
+        self.assertEqual((res.returncode, res.stdout), (1, ""))
+        self.assertEqual(res.stderr.splitlines()[-1], "draft: 추출본(--extract)의 pii_candidates가 extract_content.py의 출력"
+                         " 형식이 아니다(type이 문자열이 아니다). 옮겨 적은 문서와 이미지로 1단계를 다시 한다")
+        self.assertNotIn("unhashable", res.stderr)
+
+    def test_normal_empty_candidates_still_hold(self):
+        # 식별자 없는 문서의 정상 빈 목록은 원문 없이도 이전처럼 판정한다.
+        report, errors = self.run_text("# 이미지 속 글자\n\n## M001 card.png\n\nNEW BREAD\n0 KCAL FOREVER\n",
+                                       ambiguity_finding(line=6, excerpt="0 KCAL FOREVER"), raw=False,
+                                       mutate=lambda dr: dr["manual_review"].update(reasons=["other_critical"]))
+        self.assertEqual(errors, [])
+        self.assert_holds(report)
+
+    def test_blank_checked_by_letters(self):
+        # 권장 1(검증 2회차): 한글 채움 문자와 변형 선택자만 있는 확인자는 보이는 글자가 없다.
+        from narak_lib import has_visible_text
+        for value in ("\u3164", "\ufe0f", "\u115f\u1160", "\uffa0\u200b", "\U000e0100"):
+            with self.subTest(value=ascii(value)):
+                self.assertFalse(has_visible_text(value))
+                report, errors = self.run_text(CARD_TEXT, lambda d, v=value: phone_finding(human_check=human_check(d, checked_by=v)))
+                self.assertIsNone(report)
+                self.assertIn("F001: human_check의 checked_by에 보이는 글자가 없다. 확인한 사람을 적는다", errors)
+        for value in ("작성자 본인", "확인 ✔️", "ㅎ"):
+            self.assertTrue(has_visible_text(value))
+        # 같은 함수를 쓰는 텍스트 입력의 다른 검사: 채움 문자만 있는 출처 제목은 이제 빈 제목으로 거절된다.
+        from narak_lib import parse_source
+        src = {"url": "https://news.example.invalid/a", "title": "\u3164", "relevance": "관련", "published_at": "2026-12-08",
+               "event_date": None, "retrieved_at": "2026-12-10T09:20:00+09:00"}
+        with self.assertRaisesRegex(ValueError, "제목이 비어 있거나"):
+            parse_source(src)
+        self.assertEqual(parse_source({**src, "title": "제목 ✔️"})["title"], "제목 ✔️")
+
+    def test_human_check_on_withheld_finding_without_identifier(self):
+        # 권장 2(검증 2회차): 근거 부족으로 빠지는 식별자 없는 줄 지적(식별자 없는 personal_information, 출처 없는
+        # current_event)의 human_check도 초안 오류다.
+        cases = {
+            "식별자 없는 personal_information": lambda d: {**phone_finding(human_check=human_check(d)), "excerpt": "0 KCAL FOREVER",
+                                                     "location": {"line_start": 6, "line_end": 6}},
+            "출처 없는 current_event": lambda d: {**event_finding(line=6, excerpt="0 KCAL FOREVER",
+                                                             human_check=human_check(d)), "evidence": []},
+        }
+        for label, finding in cases.items():
+            with self.subTest(case=label):
+                report, errors = self.run_text(CARD_TEXT, finding)
+                self.assertIsNone(report)
+                self.assertEqual(errors, ["F001: human_check는 인용 범위에 확정 식별자(전화번호, 이메일, 주민등록번호)가 든 지적에만"
+                                          " 쓴다. 이 지적의 인용 범위에서는 찾지 못했다"])
+
+    def test_computed_sentence_patterns_are_narrow(self):
+        # 권장 3(검증 2회차): 이전 계산 문장으로 지우는 것은 실제로 낼 수 있는 꼴(상한 high, 네 글자 ID)뿐이다.
+        import calculate_status as cs
+        odd = [cs.LIMIT_MACHINE_ID.format(ids="F001", cap="low"), cs.LIMIT_MACHINE_ID.format(ids="F001", cap="unrelated"),
+               cs.LIMIT_MACHINE_ID.format(ids="F0001", cap="high")]
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d))
+            draft = complete(draft, ambiguity_finding())
+            draft["limitations"] = odd + [cs.LIMIT_MACHINE_ID.format(ids="F009", cap="high")]
+            report, errors = run(draft, ex, src, {img.name: data})
+        self.assertEqual(errors, [])
+        machine = [x for x in report["limitations"] if x.startswith("에이전트가 이미지에서 옮겨 적은 글자")]
+        self.assertEqual(len(machine), 4)  # 이상한 꼴 셋(초안의 글로 남음)과 이번 실행의 F001. F009는 지워졌다
+        self.assertIn(cs.LIMIT_MACHINE_ID.format(ids="F001", cap="high"), machine)
+        self.assertNotIn(cs.LIMIT_MACHINE_ID.format(ids="F009", cap="high"), machine)
+
+    def test_source_unverified_sentence_for_image(self):
+        # 권장 3(검증 2회차): 이미지 입력에서 원문을 읽지 못한 한계 문장은 줄 위치의 content_property로 한정한다.
+        import calculate_status as cs
+        report, errors = self.run_text(CARD_TEXT, ambiguity_finding(), screen_finding("F002"), raw=False)
+        self.assertEqual(errors, [])
+        self.assertIn(cs.LIMIT_SOURCE_UNVERIFIED_IMAGE, report["limitations"])
+        self.assertNotIn(cs.LIMIT_SOURCE_UNVERIFIED, report["limitations"])
+        self.assertIn("F002", [f["id"] for f in report["findings"]])
+
+
 class LegacyImageReportTests(unittest.TestCase):
     """검증 1회차 발견 2: main d42287d가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
     main과 같은 Markdown과 요약으로 연다(추출 기록이 없는 미디어 항목은 종전 표시다)."""

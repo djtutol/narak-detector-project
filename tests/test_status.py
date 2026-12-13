@@ -679,6 +679,17 @@ class MachineIdentifierBasisTests(unittest.TestCase):
         report = self.card(ambiguity, human_check=check)
         self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("hold_recommended", "critical"))
 
+    def test_location_off_by_one_does_not_hold(self):
+        # 검증 2회차 발견 1: 인용(CALL [전화번호])은 그대로 두고 위치만 6행으로 옮겨도 high다. 자세한 경우는
+        # tests/test_image.py의 UnconfirmedIdentifierTests.
+        for basis in ({"type": "textual_ambiguity", "alternative_reading": "가게 번호 또는 개인 연락처로 읽힌다."},
+                      {"type": "current_event"}):
+            with self.subTest(basis=basis["type"]):
+                extra = {"evidence": load_json(self.EX / "spend-10m.draft.json")["findings"][0]["evidence"][:1]} \
+                    if basis["type"] == "current_event" else {}
+                report = self.card(basis, location={"line_start": 6, "line_end": 6}, **extra)
+                self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("review_required", "high"))
+
 
 if __name__ == "__main__":
     unittest.main()

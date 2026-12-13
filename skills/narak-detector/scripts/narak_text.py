@@ -320,7 +320,12 @@ def _tokens(excerpt: str) -> list[tuple[str, str]]:
 
 
 def match_quote(excerpt: str, text: str, spans: list[Span] | None = None) -> QuoteMatch | None:
-    """인용(excerpt)이 원문 text 안에 실제로 있으면 QuoteMatch, 아니면 None.
+    """인용(excerpt)이 원문 text 안에 실제로 있으면 첫 번째 QuoteMatch, 아니면 None(iter_quote_matches의 첫 값)."""
+    return next(iter_quote_matches(excerpt, text, spans), None)
+
+
+def iter_quote_matches(excerpt: str, text: str, spans: list[Span] | None = None):
+    """인용(excerpt)이 원문 text 안에 맞는 자리마다 QuoteMatch를 앞에서부터 낸다(시작 자리마다 하나).
 
     공백 차이는 무시한다. `*`는 원문의 개인정보 후보 글자(또는 원문의 `*` 자체)에만 맞는다.
     통일 표기([전화번호] 등)는 같은 종류의 개인정보 후보 구간 하나 전체와 맞는다.
@@ -330,7 +335,7 @@ def match_quote(excerpt: str, text: str, spans: list[Span] | None = None) -> Quo
     같은 구간을 넘긴다: 텍스트 입력은 quote_spans(이름 치환 뒤 후보 포함), 자막은 narak_subtitle.cue_quote_text.
     """
     if not isinstance(excerpt, str) or not excerpt.strip():
-        return None
+        return
     spans = settled_spans(text) if spans is None else list(spans)
     owner = {}
     for idx, s in enumerate(spans):
@@ -370,8 +375,7 @@ def match_quote(excerpt: str, text: str, spans: list[Span] | None = None) -> Quo
             if sum(1 for ch in chars[start:pos] if unicodedata.category(ch)[0] in ("L", "N")) < MIN_QUOTE_CHARS:
                 continue
             covered = sorted({i for i in sid[start:pos] if i is not None})
-            return QuoteMatch(tuple(spans[i] for i in covered), _masked_quote(tokens, aligned, spans))
-    return None
+            yield QuoteMatch(tuple(spans[i] for i in covered), _masked_quote(tokens, aligned, spans))
 
 
 def _masked_quote(tokens, aligned, spans) -> str:
