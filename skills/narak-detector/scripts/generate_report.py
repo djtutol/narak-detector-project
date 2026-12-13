@@ -5,7 +5,7 @@
 
 입력은 calculate_status.py의 출력이다. schema_version 0.6 보고서도 현재 버전(0.7)으로 보고 그대로 검증해 표시한다
 (0.7은 0.6에 선택 필드만 더했다, ADR 0010). 이 스크립트는 계산 규칙을 다시 돌리지 않는다. 계산 단계가 채우는 값이 없으면
-"계산되지 않음"으로 쓰고, 대조 결과는 계산 단계가 남긴 한계 문장으로만 알린다.
+"계산되지 않음"으로 쓴다. 파생 문서의 대조 결과는 계산 단계가 채운 값(input.derived_from.document_verified)으로만 알린다.
 
 종료 코드(ADR 0007, narak_cli):
     0  Markdown과 결과 요약을 썼다.
@@ -68,6 +68,10 @@ STATUS_TEXT = {
 # 검토 범위 부족이 판단 보류의 유일한 원인일 때(미디어 입력 형식, ADR 0010).
 STATUS_TEXT_COVERAGE = "근거 부족, 판단 보류(빠진 구간·장면을 검토한 뒤 재검사)"
 NOT_COMPUTED = "계산되지 않음(calculate_status.py가 만든 보고서가 아니다)"
+DOCUMENT_VERIFIED_TEXT = {
+    True: "**확인함.** 원문 파일(--content)을 읽어 그 해시가 위 파생 문서 해시와 같다.",
+    False: "**확인하지 못함.** 원문 파일(--content)을 읽지 못해 초안과 추출본에 적힌 해시끼리만 같다.",
+}
 
 MANUAL_REASON_TEXT = {
     "material_false_claim": "중대한 허위 사실 가능성",
@@ -181,13 +185,14 @@ def coverage_summary(report: dict) -> str | None:
         return "기록 없음(음성·영상의 시간 범위를 적지 않았다)" if timed_media(report) else None
     if "complete" not in coverage:
         return "계산되지 않음"
-    return "전체" if coverage["complete"] else "일부만(보지 않은 구간·장면이 있거나 시간 범위를 적지 않았다)"
+    return "전체" if coverage["complete"] else "부족(보지 않은 구간·장면이 있거나 시간 범위를 적지 않았다)"
 
 
 def render_input(report: dict) -> str:
     """미디어 입력 형식(input.kind·derived_from·media, coverage)이 있을 때만 쓰는 절. 텍스트 입력에서는 빈 문자열이다.
 
-    도구·모델·시각, 해시, 본 구간과 장면 수는 초안에 적힌 기록이라고 밝힌다. 대조했는지는 계산 단계의 한계 문장이 알린다.
+    도구·모델·시각, 해시, 본 구간과 장면 수는 초안에 적힌 기록이라고 밝힌다. 파생 문서를 대조했는지는 계산 단계가 채운
+    derived_from.document_verified로 쓴다(한계 목록에는 초안의 메모도 섞여 있어 그것으로 알리지 않는다).
     """
     inp, coverage = report["input"], report.get("coverage")
     kind = inp.get("kind", "text")
@@ -209,8 +214,9 @@ def render_input(report: dict) -> str:
         lines += [
             f"- 기준 문서를 만든 도구(초안에 적힌 기록): {tool} / 모델: {model} / 만든 시각: {derived['created_at']}",
             f"- 원본 미디어: {', '.join(derived['media_ids'])}",
-            f"- 파생 문서 해시(초안에 적힌 기록): `{derived['document_sha256'][:12]}…`."
-            " 기준 문서와 대조했는지는 아래 \"한계\"에 계산 단계가 적는다.",
+            f"- 파생 문서 해시(초안에 적힌 기록): `{derived['document_sha256'][:12]}…`",
+            f"- 기준 문서 파일과 파생 문서 해시의 대조(계산 단계): {DOCUMENT_VERIFIED_TEXT.get(derived.get('document_verified'), NOT_COMPUTED)}",
+            "- 아래 \"한계\"에는 초안이 적은 메모와 계산 단계가 넣은 문장이 함께 있다. 파생 문서의 대조 결과는 위 줄을 따른다.",
         ]
     media = inp.get("media", [])
     if media:
@@ -242,7 +248,7 @@ def render_input(report: dict) -> str:
         elif coverage["complete"]:
             lines.append("- 검토 범위: 적힌 범위 전체를 검토했다.")
         else:
-            lines.append("- 검토 범위: **일부만 검토했다.** 보지 않은 부분의 위험은 판정에 없어 `no_material_risk_found`를 내지 않는다.")
+            lines.append("- 검토 범위: **부족하다.** 보지 않은 부분의 위험은 판정에 없어 `no_material_risk_found`를 내지 않는다.")
     elif timed_media(report):
         lines.append("- 검토 범위: **기록 없음.** 음성·영상의 시간 범위를 적지 않아 전체를 봤다고 보지 않는다.")
     return "\n".join(lines)

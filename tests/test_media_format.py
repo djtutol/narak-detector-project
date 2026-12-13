@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL_DIR = ROOT / "skills" / "narak-detector"
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
-from calculate_status import run  # noqa: E402
+from calculate_status import LIMIT_DERIVED_DECLARED, LIMIT_DERIVED_VERIFIED, run  # noqa: E402
 from extract_content import draft_skeleton, extract  # noqa: E402
 from generate_report import location_text, render, summary  # noqa: E402
 from narak_lib import load_json, load_schema, span_text, validate  # noqa: E402
@@ -406,7 +406,9 @@ class SourceVerificationWordingTests(unittest.TestCase):
     def test_markdown_marks_draft_records(self):
         md = render(media_run(media_draft())[0])
         self.assertIn("- 기준 문서를 만든 도구(초안에 적힌 기록): example-asr 1.0", md)
-        self.assertIn("- 파생 문서 해시(초안에 적힌 기록): `5822301a1c31…`. 기준 문서와 대조했는지는 아래 \"한계\"에", md)
+        self.assertIn("- 파생 문서 해시(초안에 적힌 기록): `5822301a1c31…`\n", md)
+        self.assertIn("- 기준 문서 파일과 파생 문서 해시의 대조(계산 단계): **확인함.**", md)
+        self.assertIn("- 아래 \"한계\"에는 초안이 적은 메모와 계산 단계가 넣은 문장이 함께 있다.", md)
         self.assertIn("- 검토 범위의 전체 길이, 본 구간, 장면 수는 초안에 적힌 기록이다", md)
         self.assertNotIn("계산 단계가 대조", md)
 
@@ -422,6 +424,101 @@ class SourceVerificationWordingTests(unittest.TestCase):
         text_draft = load_json(EXAMPLES / "spend-10m.draft.json")
         self.assertNotIn("입력과 검토 범위", render(text_draft))
         self.assertNotIn("검토 범위", summary(text_draft))
+
+
+class DraftVerificationSentenceTests(unittest.TestCase):
+    """검증 2회차 발견 1: 초안에 미리 적은 파생 문서 대조 문장이 계산 결과처럼 읽히지 않는다.
+
+    대조 결과는 계산 단계가 채우는 input.derived_from.document_verified 하나로 남고, Markdown은 그 값으로 쓴다. 두 자동
+    문장과 글자가 정확히 같은 초안 한계는 받지 않는다. 한 글자라도 다르면 초안의 글로 남아 가려진다(이슈 #52와 같다).
+    """
+
+    VERIFIED, DECLARED = str(LIMIT_DERIVED_VERIFIED), str(LIMIT_DERIVED_DECLARED)
+    MD_VERIFIED = "- 기준 문서 파일과 파생 문서 해시의 대조(계산 단계): **확인함.**"
+    MD_DECLARED = "- 기준 문서 파일과 파생 문서 해시의 대조(계산 단계): **확인하지 못함.**"
+
+    def run_with(self, limitations: list[str], *, content: bool) -> dict:
+        draft = media_draft()
+        draft["limitations"] = limitations
+        if content:
+            report, errors = media_run(draft)
+        else:
+            report, errors = run(draft, load_json(MEDIA_EXTRACT), None)
+        self.assertEqual(errors, [])
+        return report
+
+    def test_verified_sentence_in_draft_without_content(self):
+        report = self.run_with([self.VERIFIED], content=False)
+        self.assertIs(report["input"]["derived_from"]["document_verified"], False)
+        self.assertEqual(report["limitations"].count(self.DECLARED), 1)
+        self.assertNotIn(self.VERIFIED, report["limitations"])
+        md = render(report)
+        self.assertIn(self.MD_DECLARED, md)
+        self.assertNotIn(self.MD_VERIFIED, md)
+        self.assertNotIn(self.VERIFIED, md)
+
+    def test_declared_sentence_in_draft_with_content(self):
+        report = self.run_with([self.DECLARED], content=True)
+        self.assertIs(report["input"]["derived_from"]["document_verified"], True)
+        self.assertEqual(report["limitations"].count(self.VERIFIED), 1)
+        self.assertNotIn(self.DECLARED, report["limitations"])
+        md = render(report)
+        self.assertIn(self.MD_VERIFIED, md)
+        self.assertNotIn(self.MD_DECLARED, md)
+        self.assertNotIn(self.DECLARED, md)
+
+    def test_repeated_sentences_leave_one_matching_sentence(self):
+        for content, expected in ((True, self.VERIFIED), (False, self.DECLARED)):
+            with self.subTest(content=content):
+                report = self.run_with([self.VERIFIED, self.DECLARED, self.VERIFIED, self.DECLARED], content=content)
+                derived = [x for x in report["limitations"] if x in (self.VERIFIED, self.DECLARED)]
+                self.assertEqual(derived, [expected])
+
+    def test_variants_stay_draft_text_and_are_masked(self):
+        tails = {"이름": (" 김가상님 확인", "[이름]님"), "이메일": (" virtual.person@example.com", "[이메일]"),
+                 "전화번호": (" 010-1234-5678", "[전화번호]")}
+        for sentence in (self.VERIFIED, self.DECLARED):
+            for kind, (tail, mark) in tails.items():
+                for variant in (sentence + tail, tail.strip() + " " + sentence):
+                    with self.subTest(sentence=sentence[60:80], kind=kind, variant=variant[:12]):
+                        report = self.run_with([variant], content=False)
+                        text = json.dumps(report, ensure_ascii=False) + render(report)
+                        self.assertNotIn(tail.strip(), text)
+                        self.assertTrue(any(mark in x for x in report["limitations"]), report["limitations"])
+        # 공백이나 문장부호만 다른 변형도 초안의 글이다. 계산 결과의 값과 표시는 바뀌지 않는다.
+        for variant in (self.VERIFIED + " ", self.VERIFIED.rstrip(".")):
+            with self.subTest(variant=repr(variant[-3:])):
+                report = self.run_with([variant], content=False)
+                self.assertIn(variant, report["limitations"])
+                self.assertIs(report["input"]["derived_from"]["document_verified"], False)
+                self.assertIn(self.MD_DECLARED, render(report))
+
+    def test_draft_value_is_overwritten(self):
+        for content, written in ((False, True), (True, False)):
+            with self.subTest(content=content, written=written):
+                draft = media_draft()
+                draft["input"]["derived_from"]["document_verified"] = written
+                report, errors = (media_run(draft) if content else run(draft, load_json(MEDIA_EXTRACT), None))
+                self.assertEqual(errors, [])
+                self.assertIs(report["input"]["derived_from"]["document_verified"], content)
+
+    def test_uncomputed_draft_shows_not_computed(self):
+        draft = media_draft()
+        self.assertNotIn("document_verified", draft["input"]["derived_from"])
+        md = render(draft)
+        self.assertIn("- 기준 문서 파일과 파생 문서 해시의 대조(계산 단계): 계산되지 않음", md)
+        self.assertNotIn("**확인함.**", md)
+        draft["input"]["derived_from"]["document_verified"] = True  # 초안에 적은 값은 계산 전 표시에서도 믿지 않는다
+        self.assertEqual(validate(draft, load_schema()), [])
+
+    def test_text_draft_sentence_is_not_dropped(self):
+        # 파생 문서가 없는 초안에서는 같은 문장도 그대로 초안의 한계다(계산 단계가 그 문장을 넣지 않는다).
+        draft = load_json(EXAMPLES / "spend-10m.draft.json")
+        draft["limitations"] = [*draft["limitations"], self.VERIFIED]
+        report, errors = run(draft, load_json(EXAMPLES / "spend-10m.extract.json"), (EXAMPLES / "spend-10m.md").read_bytes())
+        self.assertEqual(errors, [])
+        self.assertIn(self.VERIFIED, report["limitations"])
+        self.assertNotIn("derived_from", report["input"])
 
 
 class TimestampTests(unittest.TestCase):
@@ -669,7 +766,9 @@ class DisplayTests(unittest.TestCase):
                      "장면 00:42 M002 `media/scene-0042.png` 영역 x 880, y 40, 360x120px"):
             self.assertIn(text, md)
         self.assertLess(md.index("## 공개 타이밍"), md.index("## 입력과 검토 범위"))
-        self.assertIn("- 검토 범위: 일부만", summary(report))
+        self.assertIn("- 검토 범위: 부족(", summary(report))
+        self.assertIn("- 검토 범위: **부족하다.**", md)
+        self.assertNotIn("일부만", md + summary(report))
         text_report = load_json(EXAMPLES / "spend-10m.report.json")
         self.assertNotIn("입력과 검토 범위", render(text_report))
         self.assertNotIn("검토 범위", summary(text_report))

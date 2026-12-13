@@ -151,6 +151,7 @@ LIMIT_DERIVED_DECLARED = ToolText(
     " 기준 문서 파일은 확인하지 못했다. 초안과 추출본에 적힌 해시끼리(document_sha256, input.sha256, 추출본을 넘겼으면 그"
     " sha256)만 같다." + _DERIVED_RECORD
 )
+DERIVED_LIMITATIONS = (str(LIMIT_DERIVED_VERIFIED), str(LIMIT_DERIVED_DECLARED))
 LIMIT_SCREEN = ToolText(
     "화면 위치(장면 frame, 이미지 영역 image_region)의 지적({ids})은 코드가 화면을 확인할 수 없어 수동 검토로 넘겼고"
     " 판정 심각도를 {cap}로 제한했다. 그 지적만으로는 공개 보류가 되지 않는다(ADR 0009 결정 3)."
@@ -629,6 +630,8 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
 
     coverage_complete = apply_coverage(report, limitations)
     if report["input"].get("derived_from") is not None:
+        # 계산 필드: 초안 값은 쓰지 않는다. 이번 실행에서 원문 파일을 읽어 대조했는지다(보고서 표시의 기준).
+        report["input"]["derived_from"]["document_verified"] = source_verified
         limitations.append(LIMIT_DERIVED_VERIFIED if source_verified else LIMIT_DERIVED_DECLARED)
     if report["input"].get("media"):
         limitations.append(LIMIT_MEDIA_UNVERIFIED)
@@ -765,6 +768,10 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None) ->
     problem = derived_problem(staged)
     if problem:
         return None, [problem]
+    if staged["input"].get("derived_from") is not None:
+        # 파생 문서 대조 결과의 두 문장은 계산 단계만 쓴다. 글자가 정확히 같은 초안 한계는 받지 않고, 이번 실행에 맞는
+        # 문장만 compute가 한 번 넣는다. 한 글자라도 다르면 초안의 글로 남아 가려진다(이슈 #52와 같은 방식).
+        staged["limitations"] = [x for x in staged["limitations"] if x not in DERIVED_LIMITATIONS]
     if source_text is not None:
         mark_extractor_limitation(staged, raw)
     # content_property는 보류 여부와 관계없이 사람이 봐야 한다. 사유마다 출처(초안 또는 finding ID)를 남긴다.
