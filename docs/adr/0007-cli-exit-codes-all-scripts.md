@@ -52,7 +52,7 @@ ADR 0006은 `search_support.py check-queries`와 세 하위 명령의 파일 읽
 - 이슈 #34에서 남은 경로를 같은 처리로 모았다. 아래 경우도 `오류: 파일을 쓸 수 없다: - (<사유>)` 한 줄과 2로 끝나고, 종료할 때 파이썬 경고(`Exception ignored ...`)와 종료 코드 120이 나지 않는다. 테스트는 `tests/test_cli_errors.py`의 `BrokenPipeTests`에 있다.
   - `generate_report.py -o <파일>`의 결과 요약도 `narak_cli.print_stdout`으로 쓴다. 이전에는 `print`로 써서, 받는 쪽이 파이프를 닫으면 종료할 때 비우다 실패해 120(`python -u`이면 `처리하지 못한 오류: OSError`와 2)으로 끝났다. Markdown 파일은 쓴 채로 남는다. `print_stdout`은 텍스트 층으로 쓰므로 정상일 때의 바이트는 `print`와 같다(Windows의 CRLF 줄바꿈 포함).
   - 표준 출력을 `os.devnull`로 돌리지 못하면(`os.open`이나 `os.dup2` 실패) 표준 출력을 닫는다. 닫힌 스트림은 종료할 때 다시 비우지 않는다. 이전에는 120으로 끝났다.
-  - 실행 전에 표준 출력(fd 1)이 닫혀 있으면 `utf8_stdio()`가 표준 출력을 바꾸지 않고 넘어가고, 처음 표준 출력에 쓸 때 위 쓰기 오류로 끝난다. 파이썬이 fd 1 없이 시작해 `sys.stdout`이 `None`이면 사유는 `표준 출력이 없다`다. 이전에는 `utf8_stdio()`에서 트레이스백과 1, `sys.stdout`이 `None`이면 `처리하지 못한 오류: AttributeError`와 2였다. `generate_report.py -o <파일>`은 이때도 Markdown 파일을 쓴 뒤에 요약을 쓰다가 끝난다.
+  - 실행 전에 표준 출력(fd 1)이 닫혀 있으면 `utf8_stdio()`가 표준 출력을 바꾸지 않고 넘어가고, 처음 표준 출력에 쓸 때 위 쓰기 오류로 끝난다. 파이썬이 fd 1 없이 시작해 `sys.stdout`이 `None`이면 사유는 `표준 출력이 없다`다. 이전에는 `utf8_stdio()`에서 트레이스백과 1, `sys.stdout`이 `None`이면 `처리하지 못한 오류: AttributeError`와 2였다. `generate_report.py -o <파일>`은 이때도 Markdown 파일을 쓴 뒤에 요약을 쓰다가 끝난다. 이 스크립트는 `sys.stdout`이 `None`일 때 이전에는 `print`가 아무것도 쓰지 않아 요약 없이 0으로 끝났다. 요약은 에이전트가 최종 응답에 넣는 출력이므로 쓰지 못한 것을 쓰기 오류(2)로 바꿨다.
   - 범위: 표준 오류는 정상이라고 전제한다. 표준 오류가 닫혀 있거나 끊긴 경우의 종료 코드와 출력은 정하지 않는다. `-h` 도움말은 argparse가 쓰므로 이 처리를 거치지 않는다.
 - `generate_report.py -o <파일>`은 Markdown을 쓴 뒤에 요약을 낸다. `calculate_status.py`는 보고서를 쓴 뒤에 경고·참고를 낸다.
 - 모든 스크립트가 인자 파싱 전에 `utf8_stdio()`를 부른다. `utf8_stdio()`는 표준 오류를 `backslashreplace`로 열어 짝 없는 surrogate가 든 경로·인자도 트레이스백 없이 나간다(ADR 0006이 `search_support.py`, `generate_report.py`에 따로 두었던 처리를 공용으로 옮겼다).
