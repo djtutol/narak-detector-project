@@ -14,26 +14,59 @@
 
 Python 3.10 이상이 필요하다. 외부 패키지는 없다.
 
-### Claude Code
-
-이 저장소를 스킬 폴더에 `narak-detector`라는 이름으로 둔다.
+스킬 폴더는 저장소의 `skills/narak-detector/`다. 스킬 실행에 필요한 파일(`SKILL.md`, `references/`, `scripts/`, `schemas/`, `templates/`, `examples/`)만 들어 있고, 테스트와 개발 문서는 저장소 루트에 있다([ADR 0008](docs/adr/0008-skill-folder-and-plugin-manifests.md)). 아래 방법 중 하나로 설치한다. 먼저 저장소를 받아 둔다.
 
 ```sh
-# 개인 스킬
-git clone https://github.com/djtutol/narak-detector-project ~/.claude/skills/narak-detector
-# 또는 프로젝트 스킬
-git clone https://github.com/djtutol/narak-detector-project .claude/skills/narak-detector
+git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project
 ```
 
-### Codex
+### 스킬 폴더 복사 (Claude Code, Codex)
 
-Codex도 같은 `SKILL.md` 형식(Agent Skills)을 읽는다. 프로젝트의 `.agents/skills/narak-detector`에 둔다.
+`skills/narak-detector`를 호스트의 스킬 폴더에 `narak-detector`라는 이름으로 복사한다.
 
 ```sh
-git clone https://github.com/djtutol/narak-detector-project .agents/skills/narak-detector
+# Claude Code 개인 스킬
+cp -r ~/narak-detector-project/skills/narak-detector ~/.claude/skills/narak-detector
+# Claude Code 프로젝트 스킬
+cp -r ~/narak-detector-project/skills/narak-detector .claude/skills/narak-detector
+# Codex 프로젝트 스킬
+cp -r ~/narak-detector-project/skills/narak-detector .agents/skills/narak-detector
 ```
 
-2026-12-09 E2E에서 codex-cli 0.172.0이 이 위치의 스킬을 자연어 요청으로 골라 입력 4개를 끝까지 실행했다. 비대화형 `codex exec`에는 `-c web_search="live"`를 줘 웹 검색을 켰다([기록](docs/eval/e2e-2026-12-09.md)). 개인 범위 설치 경로는 확인하지 않았다.
+스킬 폴더만 저장소 밖에 복사해도 다섯 단계의 스크립트가 끝까지 돌고 출력이 같다는 것을 확인했다(`tests/test_skill_folder.py`도 검사한다). 복사한 폴더의 구조(폴더 바로 아래 `SKILL.md`)는 예전 설치와 같다. 예전 설치로 한 2026-12-09 E2E에서 codex-cli 0.172.0이 프로젝트의 `.agents/skills/narak-detector`에 있는 스킬을 자연어 요청으로 골라 입력 4개를 끝까지 실행했다. 비대화형 `codex exec`에는 `-c web_search="live"`를 줘 웹 검색을 켰다([기록](docs/eval/e2e-2026-12-09.md)). 이 변경 뒤에 호스트가 복사한 폴더를 골라 실행하는 것은 다시 확인하지 않았다. Codex 개인 범위 설치 경로도 확인하지 않았다. 새 버전을 받으면(`git pull`) 다시 복사해야 반영된다.
+
+### Claude Code 플러그인
+
+```sh
+claude plugin marketplace add ~/narak-detector-project
+claude plugin install narak-detector@narak-detector
+```
+
+설치한 뒤 Claude Code를 새로 시작한다. 플러그인으로 설치하면 스킬 이름이 `narak-detector:narak-detector`로 보인다. Claude Code 2.1.346에서 임시 설정 폴더(`CLAUDE_CONFIG_DIR`)로 위 두 명령을 실행해 설치, `claude plugin details`의 스킬 목록, 설치된 사본의 스크립트 다섯 단계 실행을 확인했다. 에이전트가 플러그인의 스킬을 골라 실행하는 것과 `/narak-detector` 슬래시 호출, GitHub 저장소를 바로 마켓플레이스로 추가하는 방법은 확인하지 않았다. 플러그인의 `version`은 `VERSION`과 같고 릴리스 때만 오른다. Claude Code 문서에 따르면 `version`이 있는 플러그인은 그 값이 바뀌어야 업데이트된다.
+
+### Codex 플러그인
+
+```sh
+codex plugin marketplace add ~/narak-detector-project
+codex plugin add narak-detector@narak-detector
+```
+
+codex-cli 0.177.3에서 임시 `CODEX_HOME`으로 위 두 명령을 실행해 설치와, 모델에 넘기는 스킬 목록(`codex debug prompt-input`, 모델은 부르지 않음)에 `narak-detector:narak-detector`가 설치된 사본의 경로로 들어가는 것, 그 사본의 스크립트 다섯 단계 실행을 확인했다. 에이전트가 플러그인의 스킬을 골라 실행하는 것은 확인하지 않았다.
+
+### 예전 방식(저장소 루트를 스킬 폴더로 clone)에서 옮기기
+
+예전 README는 저장소 전체를 `~/.claude/skills/narak-detector`, `.claude/skills/narak-detector`, `.agents/skills/narak-detector`에 clone하게 했다. 이 변경 뒤에 그 폴더에서 `git pull`을 하면 루트에 `SKILL.md`가 없고 스킬은 `skills/narak-detector/SKILL.md`에 있다. 격리한 설정 폴더에서 확인한 결과는 다음과 같다.
+
+- Claude Code 2.1.346, 개인 스킬 폴더: 루트의 `.claude-plugin/plugin.json` 때문에 스킬 폴더 플러그인 `narak-detector@skills-dir`로 불려 스킬을 찾는다. 스킬 이름은 `narak-detector:narak-detector`로 바뀐다.
+- codex-cli 0.177.3, 프로젝트의 `.agents/skills`: 스킬을 `narak-detector:narak-detector`로 찾는다.
+- Claude Code 프로젝트 스킬 폴더(`.claude/skills`): 작업 폴더를 신뢰하기 전에는 건너뛰어 확인하지 못했다. 이보다 오래된 호스트 버전도 확인하지 않았다.
+
+계속 쓸 수는 있어도 스킬 이름이 바뀌고 저장소 전체가 스킬 폴더에 남으므로, clone을 스킬 폴더 밖으로 옮기고 위의 복사나 플러그인 설치 중 하나로 다시 설치하기를 권한다. 옛 clone을 둔 채 플러그인도 설치하면 같은 스킬이 두 곳에서 불린다.
+
+```sh
+# 예: Claude Code 개인 스킬로 clone해 둔 경우
+mv ~/.claude/skills/narak-detector ~/narak-detector-project
+```
 
 ## 사용
 
@@ -46,16 +79,16 @@ git clone https://github.com/djtutol/narak-detector-project .agents/skills/narak
 
 결과는 현재 디렉터리의 `narak-reports/<확장자를 뺀 파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
 
-예시 보고서: [`examples/spend-10m.report.md`](examples/spend-10m.report.md) (명세 7장의 가상 사례)
+예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례)
 
 ## 스크립트만 쓰기
 
-에이전트 없이 결정적 단계만 돌려 볼 수 있다.
+에이전트 없이 결정적 단계만 돌려 볼 수 있다. 저장소 루트에서 실행한다(출력은 루트의 `work/`에 생긴다).
 
 ```sh
-python scripts/extract_content.py examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 -o work/extract.json --draft-out work/draft.json
-python scripts/calculate_status.py examples/spend-10m.draft.json --extract examples/spend-10m.extract.json --content examples/spend-10m.md -o work/report.json
-python scripts/generate_report.py work/report.json -o work/report.md
+python skills/narak-detector/scripts/extract_content.py skills/narak-detector/examples/spend-10m.md --publish-at 2026-12-10T19:00:00+09:00 -o work/extract.json --draft-out work/draft.json
+python skills/narak-detector/scripts/calculate_status.py skills/narak-detector/examples/spend-10m.draft.json --extract skills/narak-detector/examples/spend-10m.extract.json --content skills/narak-detector/examples/spend-10m.md -o work/report.json
+python skills/narak-detector/scripts/generate_report.py work/report.json -o work/report.md
 ```
 
 스크립트의 종료 코드는 네 스크립트(`extract_content.py`, `search_support.py`, `calculate_status.py`, `generate_report.py`)에 같다([ADR 0007](docs/adr/0007-cli-exit-codes-all-scripts.md)). 0은 성공이다. 1은 그 스크립트가 맡은 검사에서 걸린 경우뿐이다: `search_support.py check-queries`의 검색어 거절(표준 출력이 `ok: false`와 `problems`를 가진 JSON), `calculate_status.py`의 초안 검증 실패(표준 오류의 `draft: ` 줄), `generate_report.py`의 보고서 스키마 실패(`schema: ` 줄). `extract_content.py`와 `search_support.py`의 `windows`·`normalize`는 1로 끝나지 않는다. 2는 실행 오류이고 표준 출력에는 아무것도 쓰지 않는다(표준 출력에 쓰다가 파이프가 끊기면 이미 넘어간 바이트는 되돌릴 수 없다). 인자 오류는 `usage:`로 시작하는 사용법과 `error:` 줄로 여러 줄이다. 그 밖의 2는 표준 오류 전체가 `오류: `로 시작하는 한 줄이고, 첫머리로 종류를 가린다: `오류: 파일을 읽을 수 없다: `는 입력 파일 없음·폴더·권한·UTF-8 아님, `오류: 파일을 쓸 수 없다: `는 출력 경로(`-o`, `--draft-out`, 끊긴 파이프는 `-`)에 쓸 수 없음, 그 밖의 `오류: `는 입력값이나 내용의 오류(JSON 형식, `--publish-at` 형식, 초안에 필요한 키가 없음, 출처 JSON이 배열이 아님, `extract_content.py`의 두 출력이 둘 다 표준 출력이거나 같은 파일 등)다. `오류: ` 줄, `draft: `·`schema: ` 진단, 인자 오류의 `error:` 줄은 개인정보 후보(이메일, 전화번호, 주민등록번호, 호칭이 붙은 이름. 경로에 든 것 포함)를 통일 표기로 가린다. 그 밖의 입력값(잘못된 시각 문자열, 허용값 밖의 값 등)은 진단에 실릴 수 있다. JSON 형식 오류는 위치(행, 열)만 적는다. `calculate_status.py`가 원문(`--content`) 파일을 열지 못하는 것(없음, 폴더, 권한)은 오류가 아니라 경고이고, 이 경고는 보고서를 쓴 뒤에만 나온다(ADR 0004). 원문을 열었지만 UTF-8이 아니면 초안 검증 실패(종료 코드 1, `draft: ` 줄)다.
@@ -78,13 +111,16 @@ python -m unittest discover -s tests -v
 
 | 경로 | 내용 |
 |---|---|
-| `SKILL.md` | 스킬 본문(단계와 완료 기준) |
-| `references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계 |
-| `scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
-| `schemas/report.schema.json` | 보고서 JSON 스키마(현재 버전은 파일의 `schema_version`) |
-| `templates/report.md` | Markdown 보고서 틀 |
+| `skills/narak-detector/` | 스킬 폴더. 설치하는 것은 이 폴더뿐이다 |
+| `skills/narak-detector/SKILL.md` | 스킬 본문(단계와 완료 기준) |
+| `skills/narak-detector/references/` | 위험 분류, 판정 기준, 검토 관점, 출처 정책과 맥락 소스 한계 |
+| `skills/narak-detector/scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
+| `skills/narak-detector/schemas/report.schema.json` | 보고서 JSON 스키마(현재 버전은 파일의 `schema_version`) |
+| `skills/narak-detector/templates/report.md` | Markdown 보고서 틀 |
+| `skills/narak-detector/examples/` | 예시 입력, 초안, 보고서 |
+| `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | Claude Code·Codex 플러그인과 마켓플레이스 매니페스트 |
+| `VERSION` | 스킬 버전(매니페스트의 `version`과 같아야 한다) |
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
-| `examples/` | 예시 입력, 초안, 보고서 |
 | `docs/` | 명세, 로드맵, ADR |
 
 ## 라이선스
