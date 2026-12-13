@@ -162,6 +162,8 @@ MVP는 숫자 점수(0~100)와 가중 평균을 쓰지 않는다. LLM이 매긴 
 
 ## 8. 저장소 구조
 
+주요 항목만 보인다. 예를 들어 `scripts/`의 내부 모듈(`narak_lib.py`, `narak_cli.py`, `narak_text.py`)과 테스트 파일 일부는 생략했다.
+
 ```text
 narak-detector/            (저장소 루트, 스킬 폴더는 skills/narak-detector/. ADR 0008)
 ├── README.md
@@ -181,8 +183,9 @@ narak-detector/            (저장소 루트, 스킬 폴더는 skills/narak-dete
 │   │   └── generate_report.py
 │   ├── templates/
 │   │   └── report.md
-│   └── schemas/
-│       └── report.schema.json
+│   ├── schemas/
+│   │   └── report.schema.json
+│   └── examples/              (예시 입력, 초안, 보고서)
 ├── tests/
 │   ├── risky_cases.jsonl
 │   ├── safe_cases.jsonl
