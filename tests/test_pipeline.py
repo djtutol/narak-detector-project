@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -391,6 +392,33 @@ class SearchSupportExitCodeTests(TempFileMixin, unittest.TestCase):
                 missing,
             )
 
+    def skill_check_queries_command(self) -> list[str]:
+        """SKILL.md 2단계 코드 블록의 check-queries 명령을 인자 목록으로(검색어 자리 표시 제외)."""
+        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        line = next(ln for ln in text.splitlines() if "search_support.py check-queries" in ln and ln.startswith("python"))
+        args = shlex.split(line.replace("...", ""))
+        self.assertEqual(args[1], "SKILL_DIR/scripts/search_support.py", line)
+        self.assertIn("--", args, "검색어 목록 앞에 --가 있어야 -로 시작하는 검색어도 검사된다")
+        queries = args[args.index("--") + 1:]
+        self.assertTrue(queries and all(q.startswith("<검색어") for q in queries), line)
+        content = args[args.index("--content") + 1]
+        self.assertEqual(content, "<파일>")
+        return ["scripts/search_support.py", *args[2:args.index("--") + 1]]
+
+    def test_skill_md_example_checks_queries_starting_with_dashes(self):
+        # 이슈 #30: --가 없으면 "--help" 검색어를 argparse가 옵션으로 읽어 도움말과 0으로 끝났다.
+        cmd = [EXAMPLE_CONTENT if a == "<파일>" else a for a in self.skill_check_queries_command()]
+        res = run(*cmd, "--help", "화재 참사")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout), {"ok": True, "problems": []})
+        res = run(*cmd, "--sample@example.invalid")
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual([p["index"] for p in json.loads(res.stdout)["problems"]], [1])
+
+    def test_skill_md_pass_condition_includes_stdout(self):
+        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn('통과는 종료 코드가 0이고 표준 출력이 `{"ok": true, "problems": []}`일 때뿐이다', text)
+
     def test_malformed_json_is_content_error_not_file_error(self):
         bad = self.write("[", suffix=".json")
         res = run("scripts/search_support.py", "normalize", str(bad), "--publish-at", "2026-12-10T10:00:00+09:00")
@@ -455,20 +483,38 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
     ]
     PII = ("김가윤", "sample@example.invalid", "010-1234-5678")
 
-    def write_report(self, d: str, status: str, grade, severity: str) -> Path:
+    def write_report(self, d: str, status: str, grade, severity: str, manual: bool = True, recheck: bool = True) -> Path:
         report = load_json(ROOT / "examples" / "spend-10m.report.json")
         report.update(status=status, grade=grade, max_severity=severity)
-        p = Path(d) / f"{status}-{severity}.json"
+        report["manual_review"]["required"] = manual
+        report["timing"]["recheck_before_publish"] = recheck
+        p = Path(d) / f"{status}-{severity}-{manual}-{recheck}.json"
         p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
         return p
 
-    def assert_summary(self, text: str, status: str, grade, severity: str):
-        lines = text.splitlines()
-        self.assertEqual(lines[0], "나락 감지기 결과")
-        self.assertEqual(lines[1], f"- 상태: `{status}` {STATUS_TEXT[status]}")
-        self.assertEqual(lines[2], "- 등급 (최고 심각도): " + ("-" if grade is None else f"{grade} (`{severity}`)"))
-        self.assertEqual(lines[-1], DISCLAIMER)
-        self.assertEqual(len(lines), 7, text)
+    def assert_summary(self, text: str, status: str, grade, severity: str, manual: bool = True, recheck: bool = True):
+        """요약의 일곱 줄(빈 줄 포함)을 모두 비교한다(이슈 #30)."""
+        self.assertEqual(text.splitlines(), [
+            "나락 감지기 결과",
+            f"- 상태: `{status}` {STATUS_TEXT[status]}",
+            "- 등급 (최고 심각도): " + ("-" if grade is None else f"{grade} (`{severity}`)"),
+            "- 수동 검토: " + ("필요" if manual else "해당 없음"),
+            "- 공개 직전 재검사: " + ("필요" if recheck else "필요 없음"),
+            "",
+            DISCLAIMER,
+        ])
+        self.assertTrue(text.endswith(DISCLAIMER + "\n"), repr(text[-20:]))
+
+    def test_summary_lines_for_every_boolean_combination(self):
+        for manual in (True, False):
+            for recheck in (True, False):
+                with self.subTest(manual=manual, recheck=recheck), tempfile.TemporaryDirectory() as d:
+                    rp = self.write_report(d, "review_required", "나락 주의보", "high", manual, recheck)
+                    to_file = run("scripts/generate_report.py", str(rp), "-o", str(Path(d) / "r.md"))
+                    to_stdout = run("scripts/generate_report.py", str(rp))
+                    self.assertEqual((to_file.returncode, to_stdout.returncode), (0, 0), to_file.stderr)
+                    self.assert_summary(to_file.stdout, "review_required", "나락 주의보", "high", manual, recheck)
+                    self.assert_summary(to_stdout.stderr, "review_required", "나락 주의보", "high", manual, recheck)
 
     def test_template_uses_single_disclaimer(self):
         template = (ROOT / "templates" / "report.md").read_text(encoding="utf-8")
@@ -494,7 +540,9 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
                 res = run("scripts/generate_report.py", "examples/spend-10m.report.json", *extra)
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(res.stdout, expected)
-                self.assert_summary(res.stderr, "review_required", "나락 주의보", "high")
+                ex = load_json(ROOT / "examples" / "spend-10m.report.json")
+                self.assert_summary(res.stderr, "review_required", "나락 주의보", "high",
+                                    ex["manual_review"]["required"], ex["timing"]["recheck_before_publish"])
 
     def test_summary_has_no_path_or_pii_from_file_names(self):
         # 검증 1회차 재현: 파일 이름의 이름·이메일·전화번호가 보고서에서는 가려지는데 요약 경로 줄에 그대로 나왔다.
@@ -517,7 +565,8 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
         self.assertEqual((to_file.returncode, to_stdout.returncode), (0, 0), to_file.stderr + to_stdout.stderr)
         for mode, text in (("-o 파일", to_file.stdout), ("-o 생략", to_stdout.stderr)):
             with self.subTest(mode=mode):
-                self.assert_summary(text, report["status"], report["grade"], report["max_severity"])
+                self.assert_summary(text, report["status"], report["grade"], report["max_severity"],
+                                    report["manual_review"]["required"], report["timing"]["recheck_before_publish"])
                 for value in self.PII + ("원고", "narak-reports", d):
                     self.assertNotIn(value, text)
         self.assertEqual(to_file.stdout, to_stdout.stderr)  # 두 모드의 요약이 같다
