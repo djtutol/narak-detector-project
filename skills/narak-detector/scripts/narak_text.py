@@ -324,8 +324,11 @@ def match_quote(excerpt: str, text: str, spans: list[Span] | None = None) -> Quo
     return next(iter_quote_matches(excerpt, text, spans), None)
 
 
-def iter_quote_matches(excerpt: str, text: str, spans: list[Span] | None = None):
+def iter_quote_matches(excerpt: str, text: str, spans: list[Span] | None = None, placeholder_only: frozenset = frozenset()):
     """인용(excerpt)이 원문 text 안에 맞는 자리마다 QuoteMatch를 앞에서부터 낸다(시작 자리마다 하나).
+
+    placeholder_only에 든 종류의 구간에는 `*`가 맞지 않고 통일 표기 토큰만 맞는다. 가린 글(추출본)을 원문 대신 대조할 때
+    `[이름]` 같은 통일 표기 글자를 별표가 대신하지 못하게 한다(계산 단계, 원문 없는 이미지 입력). 기본은 빈 집합(이전과 같다).
 
     공백 차이는 무시한다. `*`는 원문의 개인정보 후보 글자(또는 원문의 `*` 자체)에만 맞는다.
     통일 표기([전화번호] 등)는 같은 종류의 개인정보 후보 구간 하나 전체와 맞는다.
@@ -363,7 +366,8 @@ def iter_quote_matches(excerpt: str, text: str, spans: list[Span] | None = None)
             if kind == "char" and chars[pos] == val:
                 aligned.append(sid[pos])
                 pos += 1
-            elif kind == "mask" and (sid[pos] is not None or chars[pos] == MASK_CHAR):
+            elif kind == "mask" and ((sid[pos] is not None and spans[sid[pos]].kind not in placeholder_only)
+                                     or chars[pos] == MASK_CHAR):
                 aligned.append(sid[pos])
                 pos += 1
             elif kind == "ph" and sid[pos] is not None and spans[sid[pos]].kind == val and first[sid[pos]] == pos:

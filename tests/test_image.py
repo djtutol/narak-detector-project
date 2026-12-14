@@ -861,6 +861,102 @@ class NamePlaceholderQuoteTests(unittest.TestCase):
         self.assertIn("위치를 그 줄로 바로잡는다", cs.LIMIT_MACHINE_ID_FALLBACK)
 
 
+class StarOverPlaceholderTests(unittest.TestCase):
+    """검증 5회차 차단: 원문 없이 추출본 글자에 대조할 때 별표가 `[이름]` 통일 표기의 글자(대괄호 포함)를 대신하지 못한다.
+    지정한 줄에서 맞지 않으면 문서에 확정 식별자가 있는 한 식별자가 있는 것으로 본다(high / review_required)."""
+
+    def run_lines(self, lines, finding, raw=False, check_extract=None):
+        text = "# 이미지 속 글자\n\n## M001 card.png\n\nNEW BREAD\n" + "".join(x + "\n" for x in lines)
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d), text)
+            if check_extract:
+                check_extract(ex)
+            draft = complete(draft, finding)
+            draft["manual_review"]["reasons"] = list(dict.fromkeys([*draft["manual_review"]["reasons"],
+                                                                    "personal_information"]))
+            return run(draft, ex, src if raw else None, {img.name: data})
+
+    def assert_high(self, report):
+        self.assertEqual((report["status"], report["findings"][0]["judged_severity"]), ("review_required", "high"))
+        self.assertIn({"reason": "personal_information", "source": "F001"}, report["manual_review"]["sources"])
+
+    def line_text(self, n, expected):
+        def check(ex):
+            self.assertEqual(next(x["text"] for x in ex["lines"] if x["n"] == n), expected)
+        return check
+
+    def test_stars_do_not_stand_for_name_placeholder(self):
+        # 재현 1: 6행 이름 둘, 7행 이름과 번호. '신규 당첨자 [이름]님 ****'를 6행으로 지정한다(원문에는 별표가 없다).
+        names = "신규 당첨자 김가상님 박가상님"
+        phone = f"신규 당첨자 김가상님 {PHONE}"
+        excerpt = "신규 당첨자 [이름]님 ****"
+        cases = {
+            "6행 지정, 원문 없음": ([names, phone], 6, False),
+            "6행 지정, 원문 있음": ([names, phone], 6, True),
+            "두 줄을 뒤집고 이름 줄 지정, 원문 없음": ([phone, names], 7, False),
+        }
+        for label, (lines, line, raw) in cases.items():
+            for make in (ambiguity_finding, event_finding):
+                with self.subTest(case=label, basis=make.__name__):
+                    report, errors = self.run_lines(
+                        lines, make(line=line, excerpt=excerpt), raw=raw,
+                        check_extract=self.line_text(line, "신규 당첨자 [이름]님 [이름]님"))
+                    self.assertEqual(errors, [])
+                    self.assert_high(report)
+
+    def test_twelve_stars_over_three_names(self):
+        # 재현 2: 6행의 이름 셋이 8행의 호칭 덕분에 [이름]으로 가려진다. 별표 12개로 번호를 가린 인용을 6행으로 지정한다.
+        lines = ["담당자 긴급 연락처 김가상 이가상 박가상", "담당자 긴급 연락처 02-1234-5678", "김가상님 이가상님 박가상님"]
+        for make in (ambiguity_finding, event_finding):
+            with self.subTest(basis=make.__name__):
+                report, errors = self.run_lines(lines, make(line=6, excerpt="담당자 긴급 연락처 ************"),
+                                                check_extract=self.line_text(6, "담당자 긴급 연락처 [이름] [이름] [이름]"))
+                self.assertEqual(errors, [])
+                self.assert_high(report)
+
+    def test_name_and_number_on_other_lines(self):
+        # 권장: 6행 0 KCAL FOREVER, 7·8행에 이름과 번호(실제 번호, 별표 번호)를 두고 '[이름]님 CALL …'을 6행으로 지정한다.
+        cases = {
+            "별표 줄이 뒤": (["0 KCAL FOREVER", f"김가상님 CALL {PHONE}", "김가상님 CALL 010-****-****"],
+                         "[이름]님 CALL 010-****-****"),
+            "별표 줄이 앞": (["0 KCAL FOREVER", "김가상님 CALL 010-****-****", f"김가상님 CALL {PHONE}"],
+                         "[이름]님 CALL 010-****-****"),
+            "띄어 쓴 번호": (["0 KCAL FOREVER", f"김가상님 CALL {PHONE}", "김가상님 CALL 010 - 1234 - 5678"],
+                        "[이름]님 CALL 010 - 1234 - 5678"),
+        }
+        for label, (lines, excerpt) in cases.items():
+            for raw in (False, True):
+                for make in (ambiguity_finding, event_finding):
+                    with self.subTest(case=label, raw=raw, basis=make.__name__):
+                        report, errors = self.run_lines(lines, make(line=6, excerpt=excerpt), raw=raw)
+                        self.assertEqual(errors, [])
+                        self.assert_high(report)
+
+    def test_exact_name_quote_still_holds(self):
+        # 4회차 차단의 해결은 그대로다: 원문 없이 [이름]이 든 정확한 독립 인용은 다른 줄에 번호가 있어도 공개 보류다.
+        lines = ["김가상님 처방약 전량 회수 대상", "CALL " + PHONE]
+        for make in (ambiguity_finding, event_finding):
+            with self.subTest(basis=make.__name__):
+                report, errors = self.run_lines(lines, make(line=6, excerpt="[이름]님 처방약 전량 회수 대상"))
+                self.assertEqual(errors, [])
+                self.assertEqual((report["status"], report["findings"][0]["judged_severity"]),
+                                 ("hold_recommended", "critical"))
+
+    def test_previous_fallback_sentence_is_replaced(self):
+        # 사소(검증 5회차): 이 PR의 이전 판이 쓴 대체 검사 문장이 초안에 남아 있어도 이번 실행의 문장 하나만 남는다.
+        import calculate_status as cs
+        old = cs._LEGACY_MACHINE_ID_FALLBACK.format(ids="F001")
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, src, data, doc, img = make_case(Path(d))
+            draft = complete(draft, ambiguity_finding(line=6, excerpt="CALL 010-****-****"))
+            draft["limitations"] = [old]
+            report, errors = run(draft, ex, src, {img.name: data})
+        self.assertEqual(errors, [])
+        self.assertNotIn(old, report["limitations"])
+        self.assertEqual([x for x in report["limitations"] if "(대체 검사)" in x],
+                         [cs.LIMIT_MACHINE_ID_FALLBACK.format(ids="F001")])
+
+
 class LegacyImageReportTests(unittest.TestCase):
     """검증 1회차 발견 2: main d42287d가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
     main과 같은 Markdown과 요약으로 연다(추출 기록이 없는 미디어 항목은 종전 표시다)."""

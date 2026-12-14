@@ -245,12 +245,19 @@ def _tool_pattern(template: str, fields: dict) -> re.Pattern:
     return re.compile("".join(re.escape(x) if i % 2 == 0 else fields[x] for i, x in enumerate(parts)))
 
 
+# 이 PR의 이전 판(e35c8a6, 3988ab7)이 쓴 대체 검사 문장. 그 보고서를 초안으로 다시 넣으면 새 문장과 겹치지 않게 지운다.
+_LEGACY_MACHINE_ID_FALLBACK = (
+    "지적({ids})은 인용이 지정한 줄에서 확정 식별자를 포함해 맞지 않아, 인용 자체의 글자나 위치한 줄 전체(원문을 읽지 못했으면"
+    " 추출본의 후보와 줄 글자, 그것으로도 확인할 수 없으면 식별자가 있는 것으로)로 확정 식별자가 있다고 보았다(대체 검사)."
+    " 식별자와 관계없는 지적이면 짧은 문구보다 맥락을 더 인용하고 위치를 바로 적는다."
+)
 IMAGE_COMPUTED_PATTERNS = (
     _tool_pattern(LIMIT_IMAGE_FILES_VERIFIED, _ID_LIST),
     _tool_pattern(LIMIT_IMAGE_FILES_UNVERIFIED, _ID_LIST),
     _tool_pattern(LIMIT_MACHINE_ID, _FINDING_LIST),
     _tool_pattern(LIMIT_HUMAN_CHECKED, _FINDING_LIST),
     _tool_pattern(LIMIT_MACHINE_ID_FALLBACK, _FINDING_LIST),
+    _tool_pattern(_LEGACY_MACHINE_ID_FALLBACK, _FINDING_LIST),
 )
 CRITICAL_NO_REASON = (
     "{id}: critical finding인데 그 finding에 묶인 수동 검토 사유가 없다(초안의 manual_review.reasons 또는"
@@ -858,12 +865,12 @@ def _extract_line_identifier(f: dict, extract: dict | None) -> bool:
         if not isinstance(text, str) or any(PLACEHOLDERS[k] in text for k in IDENTIFIER_KINDS):
             return True  # 줄 글자가 없거나 가린 자리가 남아 있다
     in_range = "\n".join(texts[n] for n in range(start, end + 1))
-    if next(iter_quote_matches(f["excerpt"], in_range, _placeholder_spans(in_range)), None) is not None:
+    # 가린 글에서는 별표가 통일 표기 글자를 대신하지 못한다(통일 표기에는 그 토큰으로 인용한 경우만 맞는다).
+    if next(iter_quote_matches(f["excerpt"], in_range, _placeholder_spans(in_range), frozenset(PLACEHOLDERS)), None) is not None:
         return False
+    # 지정한 줄에서 맞지 않으면 원문 없이는 인용이 어느 글자를 가리키는지 확인할 수 없다. 문서에 확정 식별자가 하나라도
+    # 있으면 있는 것으로 본다(다른 줄의 가린 글과 맞아도 그 자리가 원래 무엇이었는지는 모른다).
     whole = "\n".join(texts[n] for n in sorted(texts))
-    elsewhere = list(iter_quote_matches(f["excerpt"], whole, _placeholder_spans(whole)))
-    if elsewhere:
-        return any(s.kind in IDENTIFIER_KINDS for m in elsewhere for s in m.spans)
     return (any(isinstance(c, dict) and c.get("type") in IDENTIFIER_KINDS for c in candidates)
             or any(s.kind in IDENTIFIER_KINDS for s in _placeholder_spans(whole)))
 
