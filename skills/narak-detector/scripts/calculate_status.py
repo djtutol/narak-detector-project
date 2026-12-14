@@ -87,7 +87,6 @@ from narak_text import (
     IDENTIFIER_KINDS,
     MIN_QUOTE_CHARS,
     PLACEHOLDERS,
-    Span,
     display_url,
     iter_quote_matches,
     known_names,
@@ -234,6 +233,12 @@ LIMIT_MACHINE_ID_FALLBACK = ToolText(
     " 확정 식별자가 있다고 보았다(대체 검사). 인용이 다른 줄에 있으면 위치를 그 줄로 바로잡는다. 식별자와 관계없는 지적이면"
     " 짧은 문구보다 맥락을 더 인용하고 위치를 바로 적는다."
 )
+LIMIT_LOOSE_QUOTE = ToolText(
+    "지적({ids})은 원문(--content) 없이 계산했고, 인용에 가림 표시가 있거나 지정한 줄의 추출본 글자와 그대로 맞지 않거나"
+    " 다른 줄에도 맞아 인용이 가리키는 글자를 확인하지 못했다. 사람이 원본 이미지를 확인한 기록(findings[].human_check)이"
+    " 없으면 판정 심각도를 {cap}로 제한하고 수동 검토(personal_information)로 넘긴다. 원문을 함께 넘기거나, 지정한 줄의"
+    " 글자를 가림 없이 그대로(가려진 자리는 `[이름]` 같은 통일 표기 그대로) 인용한다."
+)
 # 이미지 대조와 기계 인식 판정의 계산 문장. 이전 보고서를 초안으로 다시 넣었을 때 글자가 같은(ID만 다른) 초안 한계는 받지
 # 않고 이번 실행의 문장만 넣는다(파생 문서의 두 문장과 같은 방식, run).
 _ID_LIST = {"ids": "M[0-9]{3}(?:, M[0-9]{3})*"}
@@ -258,6 +263,7 @@ IMAGE_COMPUTED_PATTERNS = (
     _tool_pattern(LIMIT_HUMAN_CHECKED, _FINDING_LIST),
     _tool_pattern(LIMIT_MACHINE_ID_FALLBACK, _FINDING_LIST),
     _tool_pattern(_LEGACY_MACHINE_ID_FALLBACK, _FINDING_LIST),
+    _tool_pattern(LIMIT_LOOSE_QUOTE, _FINDING_LIST),
 )
 CRITICAL_NO_REASON = (
     "{id}: critical finding인데 그 finding에 묶인 수동 검토 사유가 없다(초안의 manual_review.reasons 또는"
@@ -832,24 +838,11 @@ def excerpt_has_identifier(excerpt) -> bool:
     return any(s.kind in IDENTIFIER_KINDS for s in quote_spans(excerpt))
 
 
-def _placeholder_spans(text: str) -> list[Span]:
-    """추출본 글자에 남은 통일 표기 자리(원문 없이 인용을 대조할 때의 개인정보 구간). 인용의 `[이름]`도 맞도록 이름(kr_name)
-    자리도 넣는다. 식별자로 셀 때는 IDENTIFIER_KINDS만 본다."""
-    spans = []
-    for kind in PLACEHOLDERS:
-        mark, at = PLACEHOLDERS[kind], 0
-        while (at := text.find(mark, at)) >= 0:
-            spans.append(Span(at, at + len(mark), kind))
-            at += len(mark)
-    return sorted(spans, key=lambda x: x.start)
-
-
 def _extract_line_identifier(f: dict, extract: dict | None) -> bool:
     """원문 없이 추출본으로 지적의 확정 식별자를 본다. 확인할 수 없으면 있는 것으로 본다(ADR 0013 6절).
 
-    위치한 줄의 후보와 줄 글자(통일 표기)를 보고, 거기에 없으면 인용을 추출본 글자에 대조한다. 지정한 줄에서 맞으면 없다.
-    다른 줄에서만 맞으면 그 자리에 통일 표기가 있는지로 정한다. 어디에서도 맞지 않으면(가린 인용이나 띄어 쓴 번호처럼
-    추출본 글자와 대조할 수 없는 인용) 문서에 확정 식별자가 하나라도 있을 때 있는 것으로 본다.
+    위치한 줄 범위의 확정 식별자 후보와, 그 줄 글자에 남은 식별자 통일 표기만 본다. 인용이 그 줄과 그대로 맞는지는
+    loose_quote가 따로 본다.
     """
     loc = f["location"]
     start, end = loc["line_start"], loc["line_end"]
@@ -864,15 +857,47 @@ def _extract_line_identifier(f: dict, extract: dict | None) -> bool:
         text = texts.get(n)
         if not isinstance(text, str) or any(PLACEHOLDERS[k] in text for k in IDENTIFIER_KINDS):
             return True  # 줄 글자가 없거나 가린 자리가 남아 있다
-    in_range = "\n".join(texts[n] for n in range(start, end + 1))
-    # 가린 글에서는 별표가 통일 표기 글자를 대신하지 못한다(통일 표기에는 그 토큰으로 인용한 경우만 맞는다).
-    if next(iter_quote_matches(f["excerpt"], in_range, _placeholder_spans(in_range), frozenset(PLACEHOLDERS)), None) is not None:
-        return False
-    # 지정한 줄에서 맞지 않으면 원문 없이는 인용이 어느 글자를 가리키는지 확인할 수 없다. 문서에 확정 식별자가 하나라도
-    # 있으면 있는 것으로 본다(다른 줄의 가린 글과 맞아도 그 자리가 원래 무엇이었는지는 모른다).
-    whole = "\n".join(texts[n] for n in sorted(texts))
-    return (any(isinstance(c, dict) and c.get("type") in IDENTIFIER_KINDS for c in candidates)
-            or any(s.kind in IDENTIFIER_KINDS for s in _placeholder_spans(whole)))
+    return False
+
+
+# 원문 없이 인용에 있으면 그대로 맞았다고 보지 않는 가림 표시(별표와 흔히 쓰는 가림 기호).
+MASK_MARKS = frozenset("*＊●○■□")
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _occurrences(text: str, needle: str) -> int:
+    count, at = 0, 0
+    while (at := text.find(needle, at)) >= 0:
+        count, at = count + 1, at + 1
+    return count
+
+
+def loose_quote(f: dict, extract: dict | None) -> bool:
+    """원문 없이, 인용이 지정한 줄의 추출본 글자와 그대로 맞는 독립 인용이라고 확인하지 못하는가(ADR 0013 6절).
+
+    다음 가운데 하나라도 맞으면 그렇다: 인용에 가림 표시(MASK_MARKS)가 있다, 지정한 줄 범위의 추출본 글자와 그대로 맞지
+    않는다(공백 차이만 무시하고, 통일 표기는 `[이름]`처럼 토큰 그대로 인용해야 맞는다), 그 범위 밖에도 맞는다(다른 줄에
+    식별자 후보가 있는지는 따지지 않는다). 별표 대조나 위치 추측은 하지 않는다.
+    """
+    excerpt = f["excerpt"]
+    if not isinstance(excerpt, str) or any(ch in MASK_MARKS for ch in excerpt):
+        return True
+    needle = _flat(excerpt)
+    lines = extract.get("lines") if isinstance(extract, dict) else None
+    if not needle or not isinstance(lines, list):
+        return True
+    texts = {ln["n"]: ln["text"] for ln in lines}
+    loc = f["location"]
+    span = range(loc["line_start"], loc["line_end"] + 1)
+    if any(not isinstance(texts.get(n), str) for n in span):
+        return True
+    inside = _occurrences(_flat(" ".join(texts[n] for n in span)), needle)
+    if inside == 0:
+        return True
+    return _occurrences(_flat(" ".join(texts[n] for n in sorted(texts))), needle) > inside
 
 
 def quote_has_identifier(f: dict, source_text: str | None, names: tuple[str, ...] = (),
@@ -928,7 +953,8 @@ def withhold(draft: dict, source_text: str | None, cues: list | None = None, nam
     지적(quote_has_identifier)은 근거 유형과 관계없이 human_check가 없으면 입증하지 않은 것으로 보고 판정 심각도를 high로
     제한한다(소유자 결정 2). 그 ID는 machine["unconfirmed"]에, human_check가 있는 것은 machine["confirmed"]에 적는다
     (그 지적은 텍스트 입력과 같이 판정한다). 확정 식별자가 없다고 확인한 지적에 human_check가 있으면 근거 부족으로 빠지는
-    지적이어도 machine["unused"]다. 대체 검사로 정한 판정 지적은 machine["fallback"]에도 적는다. extract는 원문을 읽지
+    지적이어도 machine["unused"]다. 대체 검사로 정한 판정 지적은 machine["fallback"]에도 적는다. 원문 없이 인용이 지정한 줄과 그대로 맞는 독립 인용이 아닌
+    지적(loose_quote)도 같게 제한하고 machine["loose"]에 적는다. extract는 원문을 읽지
     못했을 때 쓰는 추출본(개인정보 후보와 줄 글자)이다.
     """
     cutoff = judgment_cutoff(draft)
@@ -941,6 +967,9 @@ def withhold(draft: dict, source_text: str | None, cues: list | None = None, nam
                 has, fallback, masked = True, False, None
             else:
                 has, fallback, masked = quote_has_identifier(f, source_text, names, extract)
+            loose = not has and source_text is None and loose_quote(f, extract)
+            if loose:
+                has = True  # 원문 없이 그대로 맞는 독립 인용이 아니면 식별자를 확인하지 못한 것과 같다(상한 high)
             if masked is not None:
                 f["excerpt"] = masked  # 식별자에 맞은 인용은 그 자리의 가림으로 내보낸다(띄어 쓴 번호 등)
             if not has:
@@ -954,6 +983,8 @@ def withhold(draft: dict, source_text: str | None, cues: list | None = None, nam
                     machine["unconfirmed"].append(f["id"])
                 if fallback:
                     machine["fallback"].append(f["id"])
+                if loose:
+                    machine["loose"].append(f["id"])
         if reasons:
             withheld.append({k: f[k] for k in ("id", "category", "severity", "location")} | {"reasons": reasons})
         else:
@@ -996,7 +1027,7 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
     input.sha256을 다시 만든 값과 대조했는지다(파생 문서 한계의 문장을 고른다). images_verified는 --image로 읽어 추출본과
     대조한 이미지 id, machine은 withhold가 적은 기계 인식 식별자 지적의 ID다(이미지 입력, ADR 0013).
     """
-    machine = machine or {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": []}
+    machine = machine or {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []}
     report = copy.deepcopy(draft)
     limitations = list(report.get("limitations", []))
     fr = report["freshness"]
@@ -1072,8 +1103,13 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
         limitations.append(LIMIT_UNPROVABLE.format(ids=", ".join(capped), cap=UNPROVABLE_SEVERITY_CAP))
     if screen:
         limitations.append(LIMIT_SCREEN.format(ids=", ".join(screen), cap=UNPROVABLE_SEVERITY_CAP))
-    if machine["unconfirmed"]:
-        limitations.append(LIMIT_MACHINE_ID.format(ids=", ".join(machine["unconfirmed"]), cap=UNPROVABLE_SEVERITY_CAP))
+    loose = machine.get("loose", [])
+    identified = [i for i in machine["unconfirmed"] if i not in loose]
+    if identified:
+        limitations.append(LIMIT_MACHINE_ID.format(ids=", ".join(identified), cap=UNPROVABLE_SEVERITY_CAP))
+    loose_capped = [i for i in loose if i in machine["unconfirmed"]]
+    if loose_capped:
+        limitations.append(LIMIT_LOOSE_QUOTE.format(ids=", ".join(loose_capped), cap=UNPROVABLE_SEVERITY_CAP))
     if machine["confirmed"]:
         limitations.append(LIMIT_HUMAN_CHECKED.format(ids=", ".join(machine["confirmed"])))
     if machine.get("fallback"):
@@ -1293,7 +1329,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
     else:
         check_text = None
     names = known_names(check_text or "")
-    machine = {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": []} if is_image_input(staged) else None
+    machine = {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []} if is_image_input(staged) else None
     try:
         withheld = withhold(staged, source_text, cues, names, machine,
                             extracted if isinstance(extracted, dict) else None)
