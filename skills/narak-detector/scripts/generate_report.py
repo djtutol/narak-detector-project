@@ -3,8 +3,8 @@
 사용:
     python scripts/generate_report.py report.json -o report.md
 
-입력은 calculate_status.py의 출력이다. schema_version 0.6 보고서도 현재 버전(0.7)으로 보고 그대로 검증해 표시한다
-(0.7은 0.6에 선택 필드만 더했다, ADR 0010). 이 스크립트는 계산 규칙을 다시 돌리지 않는다. 계산 단계가 채우는 값이 없으면
+입력은 calculate_status.py의 출력이다. schema_version 0.6·0.7 보고서도 현재 버전(0.8)으로 보고 그대로 검증해 표시한다
+(0.7은 0.6에, 0.8은 0.7에 선택 필드만 더했다, ADR 0010, 0013). 이 스크립트는 계산 규칙을 다시 돌리지 않는다. 계산 단계가 채우는 값이 없으면
 "계산되지 않음"으로 쓴다. 파생 문서의 대조 결과는 계산 단계가 채운 값(input.derived_from.document_verified)으로만 알린다.
 
 종료 코드(ADR 0007, narak_cli):
@@ -49,6 +49,7 @@ from narak_lib import (
     utf8_stdio,
     validate,
 )
+from narak_image import FORMAT_LABELS as IMAGE_FORMAT_LABELS, metadata_text
 from narak_text import URL_MASK
 
 TEMPLATE_PATH = ROOT / "templates" / "report.md"
@@ -111,6 +112,9 @@ INPUT_KIND_TEXT = {
     "image": "이미지 속 글자를 옮긴 문서",
 }
 MEDIA_KIND_TEXT = {"audio": "음성", "video": "영상", "image": "이미지"}
+# 이미지 입력(ADR 0013)의 파일 대조 표시. 계산 단계가 채운 media[].file_verified로 쓴다.
+FILE_VERIFIED_TEXT = {True: "계산 단계가 --image로 읽어 대조함", False: "계산 단계가 읽지 못해 대조하지 못함"}
+IMAGE_RECORD_KEYS = ("format", "size_bytes", "metadata_kinds")
 
 
 def cell(text) -> str:
@@ -219,9 +223,21 @@ def render_input(report: dict) -> str:
             "- 아래 \"한계\"에는 초안이 적은 메모와 계산 단계가 넣은 문장이 함께 있다. 파생 문서의 대조 결과는 위 줄을 따른다.",
         ]
     media = inp.get("media", [])
-    if media:
+    # 추출 단계의 이미지 기록(format, size_bytes, metadata_kinds, ADR 0013)이 있는 항목만 새 표시를 쓴다. 0.7까지의 선언형
+    # 미디어 항목(영상·음성, 기록 필드가 없는 이미지)은 종전 표시 그대로다(파일을 읽지 않은 기록을 확인했다고 말하지 않는다).
+    recorded = [m for m in media if kind == "image" and m["kind"] == "image" and all(k in m for k in IMAGE_RECORD_KEYS)]
+    declared = [m for m in media if m not in recorded]
+    if recorded:
+        lines.append("- 이미지 파일(형식, 크기, 해시, 메타데이터 종류는 extract_content.py가 파일에서 기록했다. 메타데이터의 값은 적지"
+                     " 않는다):")
+        for m in recorded:
+            metadata = metadata_text(m["metadata_kinds"]) if m["metadata_kinds"] else "확인한 범위에서 찾지 못함"
+            verified = FILE_VERIFIED_TEXT.get(m.get("file_verified"), NOT_COMPUTED)
+            lines.append(f"  - {m['id']} {code(m['path'])} ({IMAGE_FORMAT_LABELS.get(m['format'], '-')}, {m['width']}x{m['height']}px,"
+                         f" {m['size_bytes']}바이트, sha256 `{m['sha256'][:12]}…`, {verified}) 메타데이터: {metadata}")
+    if declared:
         lines.append("- 미디어 파일(해시와 크기는 초안에 적힌 기록이다. 계산 단계는 미디어 파일을 읽지 않는다):")
-        for m in media:
+        for m in declared:
             item = f"  - {m['id']} {MEDIA_KIND_TEXT[m['kind']]} {code(m['path'])} (sha256 `{m['sha256'][:12]}…`"
             if m["kind"] == "image":
                 item += f", {m['width']}x{m['height']}px"
@@ -303,6 +319,11 @@ def render_findings(findings: list[dict], media: dict | None = None) -> str:
         ]
         if f.get("edit_reason"):
             lines.append(f"- 수정 이유: {f['edit_reason']}")
+        check = f.get("human_check")
+        if check:
+            image = (media or {}).get(check["media_id"], {})
+            target = f"{check['media_id']} {code(image['path'])}" if "path" in image else check["media_id"]
+            lines.append(f"- 사람의 원본 확인(초안에 적힌 기록, 계산 단계는 검증하지 못함): {target}, 확인한 사람: {check['checked_by']}")
         if f["evidence"]:
             lines.append("- 출처:")
             for ev in f["evidence"]:
@@ -434,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args) -> int:
     report = read_json_file(args.report)
     if isinstance(report, dict) and report.get("schema_version") in LEGACY_SCHEMA_VERSIONS:
-        report = {**report, "schema_version": SCHEMA_VERSION}  # 0.6 보고서는 그대로 0.7 보고서다(ADR 0010)
+        report = {**report, "schema_version": SCHEMA_VERSION}  # 0.6·0.7 보고서는 그대로 현재 버전의 보고서다(ADR 0010, 0013)
     errors = validate(report)
     if errors:
         for e in errors:

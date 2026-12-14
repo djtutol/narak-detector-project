@@ -1,6 +1,6 @@
 # 나락 감지기 (Narak Detector)
 
-본인이 공개할 텍스트·Markdown 콘텐츠와 자막 파일(SRT, VTT)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
+본인이 공개할 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
 
 ## 결과 예
 
@@ -57,7 +57,10 @@ mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-pr
 ## 하지 않는 일
 
 - **안전을 보증하지 않는다.** 등급은 실제 논란 확률이 아니며, `no_material_risk_found`도 안전을 보증하지 않는다. 공개 여부는 사람이 정한다. 판정 기준은 검증 전 가설이다. 커뮤니티 실시간 여론은 일반 웹 검색으로 잘 잡히지 않는다.
-- **이미지·영상·음성 파일은 다루지 않는다.** 추출 스크립트가 받는 입력은 텍스트(`.md`, `.markdown`, `.txt`, 확장자 없는 파일)와 사람이 쓴 자막 파일(`.srt`, `.vtt`)이다. 이미지·영상·음성은 M2의 다음 단계에서 다룬다([로드맵](docs/ROADMAP.md#m2-미디어-입력)).
+- **영상·음성 파일은 다루지 않는다.** 추출 스크립트가 받는 입력은 텍스트(`.md`, `.markdown`, `.txt`, 확장자 없는 파일), 사람이 쓴 자막 파일(`.srt`, `.vtt`), 이미지(PNG, JPEG, `--image`)다. 영상·음성은 M2의 다음 단계에서 다룬다([로드맵](docs/ROADMAP.md#m2-미디어-입력)).
+- **이미지는 스크립트가 보지 않는다.** 이미지 속 글자와 장면은 호스트 에이전트의 모델이 직접 보고, 글자는 문서로 옮겨 적고 화면의 문제는 이미지 영역 위치로 적는다. 스크립트는 OCR·얼굴 인식 같은 도구를 돌리지 않고 외부 인식 서비스를 부르지 않는다. 스크립트가 하는 일은 파일 머리의 서명으로 형식(PNG, JPEG만)을 정하고, 정해 둔 파일 구조(PNG 덩어리의 길이·CRC와 IHDR·IDAT·IEND, JPEG 화상 자료 앞 자리와 SOF)가 깨진 파일을 거절하고(화상 자료 자체는 읽지 않는다), 크기·SHA-256과 메타데이터의 종류(EXIF 촬영 위치·기기·시각, 작성자, XMP 등, 값은 적지 않는다)를 기록하고, 계산 단계에서 `--image`로 다시 읽어 해시를 대조하는 것이다. 그래서 보고서는 에이전트가 본 결과이며 사람이 그 장면을 확인해야 한다. `calculate_status.py`가 이 한계를 보고서에 적는다.
+- **이미지 입력의 판정은 텍스트보다 보수적이다.** 화면 지적(사람, 상징, 손동작, 배경)은 critical이어도 high로 제한되고 수동 검토 사유가 붙어, 그것만으로 공개 보류가 되지 않는다. 옮겨 적은 글자에서 찾은 전화번호·이메일·주민등록번호도 기계가 읽은 글자라, 그 식별자가 인용 범위에 든 지적(인용이 맞지 않으면 지정한 줄 전체, 식별자가 없다고 확인하지 못한 경우 포함)은 근거 유형과 관계없이 같은 제한을 받는다. 사람이 원본을 확인했다는 기록(`human_check`)이 초안에 있으면 그 지적은 critical이고 다른 판정 요건이 맞을 때 공개 보류가 될 수 있다. 계산 단계는 그 기록이 사실인지 검증하지 못한다. 사람이 쓴 텍스트와 자막의 판정은 바뀌지 않는다. 자세한 규칙은 [ADR 0013](docs/adr/0013-image-input.md)에 있다.
+- **이미지는 가린 사본을 넘긴다.** 사진에는 의도하지 않은 제3자의 얼굴, 배경의 문서, 차량 번호판이 들어 있을 수 있다. 공개할 부분만 남기고 그런 부분을 가린 사본, 메타데이터를 지운 사본을 넘기기를 권한다. GIF, WebP, 애니메이션 PNG, HEIC는 받지 않으므로 PNG나 JPEG로 바꿔 넘긴다. 한 장에 20MiB까지 받는다.
 - **자막 파일은 자막의 글자만 본다.** 영상의 화면과 소리는 보지 않고, 자막의 시간이 실제 영상과 맞는지와 자막이 실제로 한 말과 같은지도 확인하지 않는다. `calculate_status.py`가 이 한계를 보고서에 자동으로 적는다. 지적의 위치는 줄 대신 시간 구간(`00:08-00:15`)으로 나온다. 음성 인식 도구가 만든 전사를 자막 형식으로 넣는 것은 아직 받지 않는다(계산 단계가 `input.kind`가 `subtitle`이 아니거나 파생 기록 `derived_from`이 있는 자막 초안을 거절한다). 자세한 규칙은 [ADR 0011](docs/adr/0011-subtitle-input.md)에 있다.
 - **자막은 정해 둔 형식만 읽는다.** SRT는 번호 줄(생략 가능), `HH:MM:SS,mmm --> HH:MM:SS,mmm`(시 1~3자리, 화살표 양쪽에 공백), 본문 줄이다. VTT는 `WEBVTT` 첫 줄과 머리말, 칸 이름(생략 가능), `[HH:]MM:SS.mmm --> [HH:]MM:SS.mmm`(시 2~3자리)과 칸 설정, 본문 줄이고 `NOTE`·`STYLE`·`REGION` 블록은 건너뛴다. 다음 변형은 받지 않고 줄 번호와 함께 형식 오류로 끝난다: VTT 시가 네 자리 이상인 시각, 칸 본문 가운데의 공백만 있는 줄(빈 줄처럼 칸 경계로 보아 뒤 줄이 시간 줄 없는 블록이 된다. 칸 사이에서는 받는다), `NOTE` 단독이거나 뒤에 공백·탭이 오는 칸 이름(`NOTE123`은 칸 이름으로 받는다), SRT의 화살표 양쪽에 공백이 없는 시간 줄, 소수 두 자리, 마침표 구분자. 건너뛰는 블록 안에 `-->`가 있거나 VTT 숫자 문자 참조가 유니코드 범위를 넘어도 형식 오류다.
 - **한국어 콘텐츠·한국 공개 환경이 기준이다.** 한국어 콘텐츠를 한국에 공개하는 경우를 기준으로 만들었다. 개인정보 후보 감지는 이메일 말고는 한국 형식(국내·+82 전화번호, 주민등록번호, 호칭이 붙은 한국 이름)만 안다. 기준 시간대를 아는 지역은 KR(KST) 하나다. `--market`에 KR이 아닌 값을 주면 두 가지가 달라진다. 시간 처리는 시간대 없는 시각을 받지 않고, KST 대신 공개 시각의 오프셋(공개 시각이 없으면 UTC)을 기준 시간대로 쓴다. 그리고 `calculate_status.py`가 "개인정보 후보 감지와 맥락 조사 기준은 한국 기준"이라는 한 줄을 보고서의 한계(JSON의 `limitations`, Markdown의 "한계" 절)에 적는다. 그 지역의 개인정보 형식이나 맥락 기준으로는 바뀌지 않는다.
@@ -146,6 +149,8 @@ test ! -e ~/narak-detector-project && mv ~/.claude/skills/narak-detector ~/narak
 
 자연어로 부른다: "이 글 내일 저녁 7시에 올릴 건데 나락 감지 좀 해 줘: ./blog-post.md"
 
+이미지도 자연어로 넘긴다: "이 썸네일 올려도 될까? ./thumb.png". 에이전트가 이미지를 보고 글자를 `narak-reports/<이름>/image-text.md`에 옮겨 적은 뒤 그 문서와 이미지(`--image`)로 스크립트를 돌린다.
+
 스킬이 받는 인자는 아래 형식이다. 슬래시 명령으로 부를 때의 이름은 설치 방식에 따라 다르다(폴더 복사는 `narak-detector`, 플러그인은 `narak-detector:narak-detector`로 보인다). 이 변경 뒤의 실제 세션에서 슬래시 호출은 어느 설치 방식으로도 확인하지 않았다.
 
 ```text
@@ -156,7 +161,7 @@ test ! -e ~/narak-detector-project && mv ~/.claude/skills/narak-detector ~/narak
 
 결과는 현재 디렉터리의 `narak-reports/<확장자를 뺀 파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
 
-예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](skills/narak-detector/examples/subtitle-live.report.md)(VTT)다.
+예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림)다.
 
 ## 스크립트만 쓰기
 
@@ -173,6 +178,7 @@ python skills/narak-detector/scripts/generate_report.py work/report.json -o work
 ## 데이터 흐름
 
 - 원문 전체는 스킬을 실행하는 호스트 에이전트의 LLM 제공자(예: Anthropic, OpenAI)에게 전달된다. 엠바고 콘텐츠라면 해당 제공자의 데이터 처리 조건을 먼저 확인한다.
+- 이미지도 에이전트가 직접 보므로, 호스트가 모델을 어디서 돌리느냐에 따라 그 제공자에게 전달될 수 있다. 이 스킬은 호스트가 모델을 어디서 돌리는지 정하지 않는다. 가린 사본을 넘기는 것을 권한다.
 - 검색 엔진에는 원문이 아닌 주제어만 전달된다(`search_support.py check-queries`로 확인).
 - 스크립트는 로컬에서만 실행되고 네트워크에 접속하지 않는다. JSON과 Markdown 산출물은 표준 출력이나 `-o`·`--draft-out`으로 받은 경로에만 쓴다. 오류·경고와, `generate_report.py`가 Markdown을 표준 출력으로 낼 때의 결과 요약은 표준 오류로 나온다(ADR 0006). 스킬로 실행할 때는 에이전트가 `narak-reports/` 아래 경로를 지정한다.
 

@@ -894,7 +894,7 @@ class PathRuleTests(unittest.TestCase):
 
 class SchemaTests(unittest.TestCase):
     def test_schema_version(self):
-        self.assertEqual(load_schema()["properties"]["schema_version"]["const"], "0.7")
+        self.assertEqual(load_schema()["properties"]["schema_version"]["const"], "0.8")
 
     def test_schema_with_jsonschema_if_available(self):
         try:

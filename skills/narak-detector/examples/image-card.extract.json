@@ -1,0 +1,82 @@
+{
+  "path": "examples/image-card.text.md",
+  "sha256": "6446ff56bf81762e66991c58a58477bf777078cddd89a24c81df36990d7f5358",
+  "line_count": 7,
+  "char_count": 94,
+  "title": {
+    "line": 1,
+    "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+  },
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "text": "M001 image-card.png"
+    }
+  ],
+  "pii_candidates": [
+    {
+      "line": 7,
+      "type": "kr_phone",
+      "match_length": 13
+    }
+  ],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "# 이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "n": 2,
+      "text": ""
+    },
+    {
+      "n": 3,
+      "text": "## M001 image-card.png"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "NEW BREAD"
+    },
+    {
+      "n": 6,
+      "text": "0 KCAL FOREVER"
+    },
+    {
+      "n": 7,
+      "text": "CALL [전화번호]"
+    }
+  ],
+  "images": [
+    {
+      "id": "M001",
+      "kind": "image",
+      "path": "image-card.png",
+      "sha256": "8e51174cbd50e031df468e09296d8cac1a55c85d8d9d76fc89c8ead5514f24fc",
+      "width": 480,
+      "height": 270,
+      "format": "png",
+      "size_bytes": 65162,
+      "metadata_kinds": []
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-13T17:49:51+00:00",
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "instagram",
+    "audience": "동네 구독자"
+  }
+}
