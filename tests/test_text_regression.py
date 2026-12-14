@@ -96,8 +96,13 @@ def _platform(text: str, paths: bool = False) -> str:
     return text.replace(os.sep, "/") if paths and os.sep != "/" else text
 
 
+# 이미지 입력(이슈 #46, ADR 0013)이 schema_version을 0.8로 올렸다. 시험 자료는 그 전 main의 출력(0.7)이라, 비교 전에 출력의
+# schema_version 0.8만 0.7로 바꾼다. 그 밖의 바이트는 그대로 비교한다(바뀐 것이 schema_version 값뿐임을 확인한다).
+SCHEMA_RENAMED = {"0.8": "0.7"}
+
+
 def _normalize(name: str, text: str) -> str:
-    """실행 시각(analyzed_at)을 고정 값으로 바꾼다. extract_content.py의 JSON(표준 출력, 파일)에만 있다."""
+    """실행 시각(analyzed_at)을 고정 값으로, schema_version 0.8을 시험 자료의 0.7로 바꾼다. JSON 출력(표준 출력, 파일)에만 있다."""
     if not name.endswith(".json") and not text.lstrip().startswith("{"):
         return text
     try:
@@ -109,6 +114,8 @@ def _normalize(name: str, text: str) -> str:
             data["analyzed_at"] = FIXED_TIME
         if isinstance(data.get("meta"), dict) and "analyzed_at" in data["meta"]:
             data["meta"]["analyzed_at"] = FIXED_TIME
+        if data.get("schema_version") in SCHEMA_RENAMED:
+            data["schema_version"] = SCHEMA_RENAMED[data["schema_version"]]
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 

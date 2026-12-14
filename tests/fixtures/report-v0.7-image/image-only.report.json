@@ -1,0 +1,214 @@
+{
+  "status": "review_required",
+  "grade": "나락 주의보",
+  "max_severity": "high",
+  "confidence": "medium",
+  "schema_version": "0.7",
+  "analyzed_at": "2026-12-10T09:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "youtube",
+  "audience": "동네 구독자",
+  "input": {
+    "path": "examples/media-format.transcript.md",
+    "line_count": 6,
+    "sha256": "5822301a1c31408527f7280679eaff0e39ee1137c9b493e2b13552de875b2810",
+    "kind": "image",
+    "derived_from": {
+      "media_ids": [
+        "M003"
+      ],
+      "document_sha256": "5822301a1c31408527f7280679eaff0e39ee1137c9b493e2b13552de875b2810",
+      "tool": "example-asr",
+      "tool_version": "1.0",
+      "model": "example-model-small",
+      "model_version": null,
+      "created_at": "2026-12-10T09:00:00+09:00",
+      "document_verified": true
+    },
+    "media": [
+      {
+        "id": "M003",
+        "kind": "image",
+        "path": "media/thumbnail.png",
+        "sha256": "d16ccc9f6c87a490d057559c86291503f127d317bad9f59f3160510d206654eb",
+        "width": 1280,
+        "height": 720
+      }
+    ]
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T09:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "다이어트 빵 효능 광고 논란",
+      "동네 빵집 폐업 소식"
+    ],
+    "query_violations": []
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 옆집이 끝났다는 말이 경쟁 가게 조롱으로 잘릴 수 있다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 살이 안 찐다는 효능 주장(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    "legal_ethical": {
+      "level": 1,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 화면과 썸네일 지적(F003, F004)은 인용을 대조할 수 없어 보류됐다.",
+      "finding_ids": []
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "먹으면 살이 안 찌는 빵이에요",
+      "location": {
+        "line_start": 2,
+        "line_end": 2
+      },
+      "category": "factuality",
+      "severity": "high",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "false_or_exaggerated_claim"
+      },
+      "kind": "verified_issue",
+      "interpretation": "[합성 예시] 체중 효과를 보장하는 효능 주장으로 읽힌다.",
+      "evidence": [],
+      "counterargument": "농담 섞인 과장으로 받아들이는 시청자도 있다.",
+      "suggested_edit": "저희 빵은 버터를 줄여서 부담이 덜해요.",
+      "edit_reason": "효능 보장 대신 실제 차이를 말한다.",
+      "judged_severity": "high"
+    },
+    {
+      "id": "F002",
+      "excerpt": "옆집 빵은 이제 끝났죠",
+      "location": {
+        "line_start": 1,
+        "line_end": 1
+      },
+      "category": "misinterpretation",
+      "severity": "medium",
+      "confidence": "medium",
+      "basis": {
+        "type": "textual_ambiguity",
+        "alternative_reading": "옆집 가게가 망했다고 조롱하는 말로 읽힐 수 있다."
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 이 구간만 잘리면 경쟁 가게를 깎아내리는 말로 퍼질 수 있다.",
+      "evidence": [],
+      "counterargument": "앞뒤를 보면 메뉴를 넓혔다는 자랑이다.",
+      "suggested_edit": "이제 옆집에서 사던 빵도 저희가 만들어요.",
+      "edit_reason": "남의 가게 대신 자기 메뉴를 말한다.",
+      "judged_severity": "medium"
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 효능 주장이 눈에 띈다(F001)."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 옆집 발언이 조롱으로 읽힐 수 있다(F002)."
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 옆집 가게 사장님이 불쾌할 수 있다(F002)."
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 살이 안 찐다는 주장은 근거가 없다(F001)."
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 21~24초 구간만 잘리면 뜻이 달라진다(F002)."
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "material_false_claim"
+    ],
+    "sources": [
+      {
+        "reason": "material_false_claim",
+        "source": "F001"
+      },
+      {
+        "reason": "material_false_claim",
+        "source": "F004"
+      }
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 미디어 파일, 해시, 도구 이름은 형식을 보이려고 지어낸 값이다.",
+    "커뮤니티 실시간 여론(더쿠, 디시인사이드, 네이트판, X 등)은 일반 웹 검색으로 잘 잡히지 않는다. 이 보고서는 검색으로 확인한 공개 보도와 원문 분석에 근거한다.",
+    "인용 대조의 기준 문서는 다른 도구가 미디어에서 만든 파생 문서다(input.derived_from). 계산 단계는 원문 파일(--content)을 읽어 그 해시가 초안에 적힌 파생 문서 해시(document_sha256)와 같은 것을 확인했다. 도구, 모델, 버전, 만든 시각은 초안에 적힌 기록이라 확인하지 못했고, 문서가 원본 미디어와 맞는지(오인식, 빠진 말)도 대조하지 않았다.",
+    "미디어 파일(input.media)의 해시와 크기는 초안에 적힌 값이다. 계산 단계는 미디어 파일을 읽지 않아 파일과 대조하지 않았고, 이미지 영역은 적힌 크기 안에 있는지만 확인했다.",
+    "근거가 부족한 지적 1개(F004)를 판정에서 뺐다(withheld_findings)."
+  ],
+  "withheld_findings": [
+    {
+      "id": "F004",
+      "category": "factuality",
+      "severity": "medium",
+      "location": {
+        "kind": "image_region",
+        "image_id": "M003",
+        "region": {
+          "x": 100,
+          "y": 500,
+          "width": 600,
+          "height": 160
+        }
+      },
+      "reasons": [
+        "위치가 줄(lines)이 아니어서(image_region) content_property 인용을 대조할 수 없다(시간·장면·이미지 위치의 인용 대조는 아직 없다)"
+      ]
+    }
+  ]
+}

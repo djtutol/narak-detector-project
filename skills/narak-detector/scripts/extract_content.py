@@ -15,11 +15,18 @@
 본문과 화자 이름에서 찾는다. 개인정보 후보는 서식이 있던 자리를 경계로도 보아 표시 글의 구간으로 찾는다(extract_subtitle).
 lines에는 태그를 뺀 본문을 가려 쓴다. 텍스트·Markdown의 출력은 바뀌지 않는다.
 
+이미지 입력(ADR 0013): 위치 인자에 에이전트가 이미지의 글자를 옮겨 적은 문서(.md, .txt 등 텍스트)를, --image에 이미지
+파일(PNG, JPEG, 여러 장이면 여러 번)을 넘긴다. 옮겨 적은 문서는 텍스트 입력과 같이 추출하고, images에 이미지마다
+형식(파일 머리의 서명), 크기(바이트, 가로·세로 픽셀), SHA-256, 개인정보가 될 수 있는 메타데이터의 종류를 적는다
+(narak_image. 값은 적지 않고, 경로는 파일 이름만 적는다). 초안 뼈대는 input.kind image, input.media, input.derived_from을
+적는다. 화소는 해석하지 않는다. 이미지 파일을 위치 인자로 넘기면 --image로 넘기라는 한 줄 오류(2)로 끝난다.
+
 종료 코드(ADR 0007, narak_cli): 0 성공, 2 실행 오류. 이 스크립트는 1을 쓰지 않는다.
 2이면 표준 출력은 비어 있다(예외: 표준 출력에 쓰다가 실패하면 이미 넘어간 바이트는 되돌릴 수 없다. narak_cli, README).
 표준 오류는 "usage:"로 시작하는 여러 줄(인자 오류)이거나 "오류: "로 시작하는 한 줄이다:
 "오류: 파일을 읽을 수 없다: "(입력 파일이 없음, 폴더, 권한 없음, UTF-8 아님), "오류: 파일을 쓸 수 없다: "
-(-o, --draft-out), 그 밖의 "오류: "(지원하지 않는 형식, 깨진 자막 파일, --publish-at 형식, 두 출력이 같은 곳).
+(-o, --draft-out), 그 밖의 "오류: "(지원하지 않는 형식, 깨진 자막 파일, 받을 수 없는 이미지(형식, 확장자, 깨짐, 크기),
+--publish-at 형식, 두 출력이 같은 곳).
 -o와 --draft-out 중 표준 출력(-)은 하나만 되고, 두 출력이 같은 파일이면 거절한다(정규화한 경로가 같거나, 둘 다
 이미 있는 파일이고 하드 링크·짧은 이름처럼 같은 파일을 가리킬 때. 이 비교는 양쪽 조회에 성공하고 파일 번호가 모두
 0이 아닐 때만 하고, 그 밖에는 아직 없는 경로처럼 정규화한 경로로만 비교한다. 지원 범위는 일반 파일 경로이고, NTFS의
@@ -58,6 +65,7 @@ from narak_lib import (
     parse_datetime,
     utf8_stdio,
 )
+from narak_image import IMAGE_SUFFIXES, read_images
 from narak_subtitle import SubtitleError, marked_spans, mask_marked, parse_subtitle, subtitle_format
 from narak_text import known_names, mask_pii, pii_spans, settled_spans
 
@@ -85,19 +93,35 @@ class UnsupportedInput(CliError, ValueError):
     """지원하지 않는 입력 형식(종료 코드 2)."""
 
 
-def extract(path: Path) -> dict:
-    """원문 파일에서 추출본을 만든다. 형식이 틀리면 UnsupportedInput, 읽을 수 없으면 FileReadError."""
-    if path.suffix.lower() not in SUPPORTED_SUFFIXES:
+def extract(path: Path, images: list[str] | None = None) -> dict:
+    """원문 파일에서 추출본을 만든다. 형식이 틀리면 UnsupportedInput, 읽을 수 없으면 FileReadError.
+
+    images는 --image로 넘긴 이미지 파일 경로들이다. 있으면 path는 그 이미지의 글자를 옮겨 적은 문서(텍스트)이고, 추출본에
+    images(narak_image.read_images)를 더한다. 받을 수 없는 이미지는 ImageError(2).
+    """
+    suffix = path.suffix.lower()
+    if suffix in IMAGE_SUFFIXES:
         raise UnsupportedInput(
-            f"{path.suffix} 파일은 아직 지원하지 않는다. 텍스트, Markdown, 자막(SRT, VTT)만 다룬다"
-            " (이미지·영상·음성은 M2의 다음 단계)."
+            f"{path.suffix} 파일은 위치 인자로 받지 않는다. 이미지는 --image로 넘기고, 위치 인자에는 에이전트가 그 이미지의"
+            " 글자를 옮겨 적은 문서(.md, .txt)를 넘긴다(SKILL.md 1단계)."
         )
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise UnsupportedInput(
+            f"{path.suffix} 파일은 아직 지원하지 않는다. 텍스트, Markdown, 자막(SRT, VTT)과 이미지(PNG, JPEG, --image)만"
+            " 다룬다 (영상·음성은 M2의 다음 단계)."
+        )
+    if images and subtitle_format(path.as_posix()) is not None:
+        raise UnsupportedInput("--image는 이미지의 글자를 옮겨 적은 텍스트 문서와 함께 쓴다. 자막 파일에는 쓰지 않는다.")
     raw = read_bytes_file(path)
     decode_utf8(raw, path)  # UTF-8이 아니면 FileReadError
+    records = read_images(images) if images else None
     try:
-        return extract_bytes(raw, path.as_posix())
+        extracted = extract_bytes(raw, path.as_posix())
     except SubtitleError as e:  # 메시지에는 줄 번호와 고정된 설명만 있다(자막 본문을 싣지 않는다)
         raise SubtitleError(f"{e} ({path})") from e
+    if records is not None:
+        extracted["images"] = records
+    return extracted
 
 
 def content_text(raw: bytes, path: str) -> str:
@@ -276,11 +300,38 @@ def injection_limitation(extracted: dict) -> str | None:
     )
 
 
+# 이미지 입력의 뼈대가 derived_from.tool에 적는 값. 에이전트가 자기 이름(예: Claude Code)과 모델로 고쳐 적는다(SKILL.md).
+HOST_AGENT_TOOL = "호스트 에이전트"
+
+
+def image_input(extracted: dict, meta: dict) -> dict:
+    """이미지 입력의 input 추가 키: 기계(에이전트)가 이미지에서 옮겨 적은 문서라는 기록(ADR 0013).
+
+    media는 추출본의 images를 복사한 것이다(초안을 고쳐도 추출본이 같이 바뀌지 않게). 계산 단계는 초안의 media가 추출본의 images와 같고 derived_from.media_ids가 그
+    id 전부인지 확인한다(초안이 추출 단계의 기록을 바꿀 수 없게).
+    """
+    images = extracted["images"]
+    return {
+        "kind": "image",
+        "derived_from": {
+            "media_ids": [m["id"] for m in images],
+            "document_sha256": extracted["sha256"],
+            "tool": HOST_AGENT_TOOL,
+            "tool_version": None,
+            "model": None,
+            "model_version": None,
+            "created_at": meta["analyzed_at"],
+        },
+        "media": [dict(m, metadata_kinds=list(m["metadata_kinds"])) for m in images],
+    }
+
+
 def draft_skeleton(extracted: dict, meta: dict) -> dict:
     """calculate_status.py가 읽는 초안 뼈대. 계산 필드는 자리만 잡아 둔다."""
     injection = injection_limitation(extracted)
     limitations = [injection] if injection else []
-    reasons = ["personal_information"] if extracted["pii_candidates"] else []
+    metadata = any(m["metadata_kinds"] for m in extracted.get("images", []))
+    reasons = ["personal_information"] if extracted["pii_candidates"] or metadata else []
     return {
         "schema_version": SCHEMA_VERSION,
         "status": "insufficient_evidence",
@@ -305,6 +356,8 @@ def draft_skeleton(extracted: dict, meta: dict) -> dict:
             "sha256": extracted["sha256"],
             # 자막 파일은 사람이 쓴 자막으로 받는다(ADR 0011). 텍스트 입력의 뼈대에는 이 키가 없다.
             **({"kind": "subtitle"} if "format" in extracted else {}),
+            # 이미지 입력은 에이전트가 이미지에서 옮겨 적은 문서다(ADR 0013).
+            **(image_input(extracted, meta) if "images" in extracted else {}),
         },
         "freshness": {"web_verified": False, "as_of": None, "windows_checked": [], "queries": []},
         "dimensions": {
@@ -320,7 +373,9 @@ def draft_skeleton(extracted: dict, meta: dict) -> dict:
 def main(argv: list[str] | None = None) -> int:
     utf8_stdio()  # 인자 오류(argparse)도 UTF-8로 나가게 파싱 전에 부른다
     parser = ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("input", help="텍스트, Markdown 또는 자막(.srt, .vtt) 파일")
+    parser.add_argument("input", help="텍스트, Markdown 또는 자막(.srt, .vtt) 파일. --image가 있으면 그 이미지의 글자를 옮겨 적은 문서")
+    parser.add_argument("--image", action="append", default=None, metavar="PATH",
+                        help="이미지 파일(PNG, JPEG). 여러 장이면 여러 번 준다. 경로는 파일 이름만 기록한다")
     parser.add_argument("--publish-at", help="공개 예정 시각(ISO-8601). 없으면 분석 시점으로 가정")
     parser.add_argument("--market", default="KR", help="대상 지역(기본 KR). KR이 아니면 --publish-at에 시간대를 넣는다")
     parser.add_argument("--platform", default="unspecified", help="플랫폼(blog, youtube, instagram 등)")
@@ -335,7 +390,7 @@ def _run(args) -> int:
     # 출력 경로가 폴더면 아무것도 쓰기 전에 끝낸다. 표준 출력은 파일 출력을 모두 쓴 뒤에 쓴다.
     check_output_path(args.output)
     check_output_path(args.draft_out)
-    extracted = extract(Path(args.input))
+    extracted = extract(Path(args.input), args.image)
 
     analyzed_at = now_utc()
     market = norm_market(args.market)

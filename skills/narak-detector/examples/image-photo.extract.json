@@ -1,0 +1,72 @@
+{
+  "path": "examples/image-photo.text.md",
+  "sha256": "2df3a76ef1e77af9cd1a9bc81eaa6363e6665ae85ee9fe48773a85997ac5e10b",
+  "line_count": 5,
+  "char_count": 59,
+  "title": {
+    "line": 1,
+    "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+  },
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "text": "M001 image-photo.jpg"
+    }
+  ],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "# 이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "n": 2,
+      "text": ""
+    },
+    {
+      "n": 3,
+      "text": "## M001 image-photo.jpg"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "(글자 없음)"
+    }
+  ],
+  "images": [
+    {
+      "id": "M001",
+      "kind": "image",
+      "path": "image-photo.jpg",
+      "sha256": "85b7d2f75dac8d922f9351cda957eff36c0d7f72ba9dcfe9b0a0ae7672131015",
+      "width": 320,
+      "height": 240,
+      "format": "jpeg",
+      "size_bytes": 1994,
+      "metadata_kinds": [
+        "gps",
+        "device",
+        "datetime"
+      ]
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-13T17:49:51+00:00",
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "instagram",
+    "audience": "동네 구독자"
+  }
+}

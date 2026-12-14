@@ -21,11 +21,12 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
-SCHEMA_VERSION = "0.7"
-# 고치지 않고 받는 이전 schema_version. 0.7은 0.6에 선택 필드만 더했으므로 0.6 문서는 0.7 문서로 그대로 유효하다.
+SCHEMA_VERSION = "0.8"
+# 고치지 않고 받는 이전 schema_version. 0.7은 0.6에, 0.8은 0.7에 선택 필드만 더했으므로 이전 문서는 0.8 문서로 그대로 유효하다
+# (다만 input.kind가 image인 초안은 0.8부터 --image로 만든 추출본이 있어야 계산한다. ADR 0013).
 # calculate_status.py는 이 버전의 초안을, generate_report.py는 이 버전의 보고서를 현재 버전으로 보고 검증한다.
-# 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010).
-LEGACY_SCHEMA_VERSIONS = ("0.6",)
+# 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010, ADR 0013).
+LEGACY_SCHEMA_VERSIONS = ("0.6", "0.7")
 
 KST = timezone(timedelta(hours=9))
 
@@ -223,10 +224,20 @@ def is_strict_datetime(value) -> bool:
     return True
 
 
+# 글자 분류(Lo, Mn)로는 보이는 글자지만 화면에 아무것도 그리지 않는 문자: 한글 채움 문자와 변형 선택자.
+_BLANK_LETTERS = frozenset("\u115f\u1160\u3164\uffa0")
+
+
+def _is_blank(ch: str) -> bool:
+    cp = ord(ch)
+    return (unicodedata.category(ch).startswith("Z") or unicodedata.category(ch) in ("Cc", "Cf") or ch in _BLANK_LETTERS
+            or 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF or 0x180B <= cp <= 0x180F)
+
+
 def has_visible_text(value) -> bool:
-    """공백(Z*), 제어(Cc), 서식(Cf, 예: U+200B) 문자를 빼고도 글자가 남는가."""
-    return any(not (unicodedata.category(ch).startswith("Z") or unicodedata.category(ch) in ("Cc", "Cf"))
-               for ch in str(value or ""))
+    """공백(Z*), 제어(Cc), 서식(Cf, 예: U+200B), 한글 채움 문자(U+115F, U+1160, U+3164, U+FFA0), 변형 선택자(U+FE00~FE0F,
+    U+E0100~E01EF, 몽골 문자 U+180B~180F)를 빼고도 글자가 남는가."""
+    return any(not _is_blank(ch) for ch in str(value or ""))
 
 
 # ------------------------------------------------------------------- URL ---

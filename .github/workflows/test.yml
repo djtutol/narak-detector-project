@@ -33,4 +33,9 @@ jobs:
         run: |
           python scripts/calculate_status.py examples/spend-10m.draft.json --extract examples/spend-10m.extract.json --content examples/spend-10m.md -o examples/spend-10m.report.json
           python scripts/generate_report.py examples/spend-10m.report.json -o examples/spend-10m.report.md
+          python ../../tools/make_image_examples.py examples
+          python scripts/calculate_status.py examples/image-card.draft.json --extract examples/image-card.extract.json --content examples/image-card.text.md --image examples/image-card.png -o examples/image-card.report.json
+          python scripts/generate_report.py examples/image-card.report.json -o examples/image-card.report.md
+          python scripts/calculate_status.py examples/image-photo.draft.json --extract examples/image-photo.extract.json --content examples/image-photo.text.md --image examples/image-photo.jpg -o examples/image-photo.report.json
+          python scripts/generate_report.py examples/image-photo.report.json -o examples/image-photo.report.md
           git diff --exit-code examples/
