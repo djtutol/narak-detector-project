@@ -184,11 +184,14 @@ python skills/narak-detector/scripts/generate_report.py work/report.json -o work
 
 ## 테스트
 
+PR 전에 로컬에서 전체 시험을 돌린다. CI(GitHub Actions)는 자동으로 돌지 않고 수동 실행만 된다.
+
 ```sh
+pip install "jsonschema>=4.18" rfc3339-validator
 python -m unittest discover -s tests -v
 ```
 
-`jsonschema`가 설치되어 있으면 스키마 자체의 유효성도 검사한다(CI는 설치해서 돌린다).
+`jsonschema`가 설치되어 있으면 스키마 자체의 유효성도 검사한다. 설치하지 않으면 `jsonschema`를 쓰는 시험만 건너뛴다.
 
 ## 구조
 
