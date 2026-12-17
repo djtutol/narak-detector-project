@@ -3,9 +3,47 @@
 **In English.** Narak Detector is an Agent Skill for Claude Code and Codex that reviews your own content before you publish it (text and Markdown, SRT/VTT subtitles, PNG/JPEG images) for reputation risk, and writes a JSON + Markdown report with evidence, possible readings, counter-arguments and minimal edits.
 It is Korean-language and Korea-focused: the instructions and reports are in Korean, and personal-data detection and news context assume Korean content published in Korea (KST).
 Install as a Claude Code personal skill (Python 3.10+, no dependencies): `git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project && mkdir -p ~/.claude/skills/narak-detector && cp -R ~/narak-detector-project/skills/narak-detector/. ~/.claude/skills/narak-detector/`
-It does not guarantee safety (the grade is not a probability of backlash, and you decide whether to publish), does not read video or audio files, and is not for finding attack points in other people's content.
+It does not guarantee safety (the grade is not a probability of backlash, and you decide whether to publish), does not read video or audio files yet (audio and video input are planned), and is not for finding attack points in other people's content.
 
 본인이 공개할 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
+
+## 무엇을 잡아내나
+
+에이전트(Claude Code, Codex)가 원문을 읽고 위험 후보를 찾는다. 스크립트는 각 지적이 근거 세 가지(검색으로 찾은 실제 사건, 원문의 구체적 중의성, 원문만으로 확인되는 문제) 중 하나에 연결됐는지와 인용이 원문에 있는지를 검사하고, 가장 심각한 지적으로 상태와 등급을 계산한다. 근거에 연결하지 못한 지적은 판정에서 빠진다.
+
+아래 입력은 모두 가상의 문장이다(평가 사례와 예시 파일의 가상 사례를 다시 썼다). 결과는 그 지적을 담은 초안을 `calculate_status.py`로 실제로 계산한 값이다.
+
+| 사례 | 가상 입력 예시 | 결과 | 왜 이렇게 나오나 |
+|---|---|---|---|
+| 공개 시점과 겹치는 사회적 맥락 | `하루에 1,000만원 쓰기! 돈 쓰는 게 제일 쉬웠어요ㅋㅋ` (생활고 보도가 이어지는 시기라고 가정) | `social_context` high, `review_required`, 나락 주의보 | 검색으로 찾은 실제 사건에 게시일이 있는 출처가 붙어야 지적이 남는다. 아래 [결과 예](#결과-예)의 보고서다. |
+| 개인정보·식별자 | `이벤트 당첨자 김가상님(010-0000-0000) 축하드려요! 연락 주세요` | `legal_ethical` critical, `hold_recommended`, 나락 경보, 수동 검토 `personal_information` | 전화번호·이메일·주민등록번호는 스크립트가 원문에서 직접 확인하므로 critical이 그대로 판정에 쓰인다. |
+| 확인되지 않은 건강·금전 주장 | `연구에 따르면 이 차를 마시면 암 발생률이 90% 줄어듭니다.` | `factuality` critical → 판정 high, `review_required`, 나락 주의보, 수동 검토 `material_false_claim` | 허위인지는 코드가 입증할 수 없어 판정을 high로 제한하고 사람에게 넘긴다. |
+| 잘리면 뜻이 바뀌는 문장 | `솔직히 그 사람들 다 필요 없어요` (앞 문맥은 회의 참석자 이야기) | `misinterpretation` high, `review_required`, 나락 주의보 | 원문이 실제로 허용하는 다른 해석을 한 문장으로 적어야 지적이 남는다. "누군가는 불쾌할 수 있다"는 근거가 되지 않는다. |
+| 당사자를 가볍게 다루는 표현 | `수능 망친 애들 모여라ㅋㅋ 인생 끝났다 이제` | `sensitivity` medium, `review_required`, 댓글창 주의 | 시험 결과가 나쁜 수험생을 놀리는 말로 읽힐 여지가 원문에 있다. |
+| 광고·협찬 표시 누락 | `가상브랜드 수분크림 한 달 써 본 솔직 후기, 강력 추천해요!` (제품을 받아 쓴 글이라고 작성자가 알려 준 경우) | `legal_ethical` high, `review_required`, 나락 주의보, 수동 검토 `legal_judgment_needed` | 법률 결론은 내리지 않고 사람이 확인할 사유로 남긴다. |
+| 문제를 찾지 못한 글 | `오늘 만든 김치찌개 레시피 공유합니다. 돼지고기는 목살이 제일 맛있어요.` | 지적 없음, `no_material_risk_found`, 평온 | 문제를 찾지 못했다는 뜻이고 안전 보증은 아니다. |
+
+위험 분류는 시의성(`social_context`), 오해·문맥 왜곡(`misinterpretation`), 감수성(`sensitivity`), 확산 영향(`spread_impact`), 사실관계(`factuality`), 법적·윤리적 검토(`legal_ethical`: 개인정보, 명예훼손 소지, 협찬 표시, 저작권·초상권, 미성년자 노출) 여섯 가지다. 저작권·출처 누락만을 위한 유형은 아직 없다([#20](https://github.com/djtutol/narak-detector-project/issues/20)).
+
+### 지원하는 입력
+
+| 입력 | 형식 | 읽는 방식 |
+|---|---|---|
+| 텍스트·Markdown | `.md`, `.markdown`, `.txt`, 확장자 없는 파일 | 스크립트가 줄 단위로 읽고, 지적의 인용을 원문 줄과 대조한다. |
+| 자막 | `.srt`, `.vtt` (사람이 쓴 자막) | 칸마다 본문과 시간 구간을 뽑아 지적의 위치를 `00:08-00:15`처럼 적는다. 영상의 화면과 소리는 보지 않는다. |
+| 이미지 | PNG, JPEG (한 장 20MiB까지) | 에이전트의 모델이 이미지를 직접 보고, 글자는 문서로 옮겨 적고 화면의 문제는 이미지 영역 위치로 적는다. 스크립트는 OCR이나 얼굴 인식을 하지 않고 파일 형식, 해시, 메타데이터 종류만 확인한다. 화면 지적과 옮겨 적은 글자 속 식별자 지적은 판정을 high로 제한하고 사람 확인으로 넘긴다(예시 카드뉴스의 전화번호 지적은 `review_required`). |
+
+### 하지 않는 것
+
+- 공개 여부를 정하지 않는다. 등급은 실제 논란 확률이 아니고, `no_material_risk_found`도 안전 보증이 아니다. 최종 판단은 사람이 한다.
+- 영상·음성 파일을 읽지 않고, 남의 콘텐츠에서 공격할 거리를 찾는 데 쓰지 않는다. 자세한 한계는 [하지 않는 일](#하지-않는-일)에 있다.
+
+### 앞으로 계획
+
+- 오디오 입력: 외부 음성 인식 도구가 만든 전사를 받아 검수한다([#6](https://github.com/djtutol/narak-detector-project/issues/6)).
+- 자막 없는 동영상 입력: 외부 도구가 만든 전사와 장면 이미지를 받아 검수하고, 어디까지 검토했는지 보고서에 남긴다([#7](https://github.com/djtutol/narak-detector-project/issues/7)).
+- 미디어에만 있는 위험 유형과 합성 평가 사례를 더한다([#8](https://github.com/djtutol/narak-detector-project/issues/8)).
+- 스킬은 음성 인식이나 장면 추출을 직접 하지 않고, 공개 전 미디어를 클라우드 인식 서비스에 보내지 않는다. 일정은 정하지 않았다.
 
 ## 결과 예
 
