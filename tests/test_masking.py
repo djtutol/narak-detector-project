@@ -66,7 +66,7 @@ PII = {"type": "content_property", "property": "personal_information"}
 # ------------------------------------------------------------ 참조 구현 ---
 
 def ref_settle(text: str, spans: list[Span], start: int = 0, end: int | None = None) -> list[Span]:
-    """PR #59(main 9586380)의 narak_subtitle._settle 그대로(재귀). 새 구현과 결과를 비교한다."""
+    """PR #59(main 8fb3b27)의 narak_subtitle._settle 그대로(재귀). 새 구현과 결과를 비교한다."""
     end = len(text) if end is None else end
     out, pos = [], start
     for s in [*spans, None]:
@@ -204,7 +204,7 @@ class TextAdjacentTests(unittest.TestCase):
     """#60: 띄어 쓴 전화번호 바로 뒤의 주소처럼, pii_spans가 겹친 후보를 버려 가린 뒤에 값이 남던 텍스트 입력."""
 
     ISSUE_TABLE = [
-        # (원문, main 9586380의 결과, 지금 결과, 지금 후보 종류)
+        # (원문, main 8fb3b27의 결과, 지금 결과, 지금 후보 종류)
         (f"전화 010 1234 5678{LONG_EMAIL} 문의", f"전화 [전화번호]{LONG_EMAIL} 문의", "전화 [전화번호][이메일] 문의",
          ["kr_phone", "email"]),
         ("전화 010-1234-5678abc@example.invalid 문의", "전화 [이메일] 문의", "전화 [이메일] 문의", ["email"]),
@@ -449,7 +449,7 @@ class NameReplacementTests(unittest.TestCase):
 # ------------------------------------------------------------ 검증 1회차 ---
 
 def main_mask_query(query: str, names: tuple[str, ...]) -> str:
-    """main 9586380의 mask_query: 한 번의 구간 가림(pii_spans)과 이름 치환 뒤에 개인정보가 남으면 통째로 가린다."""
+    """main 8fb3b27의 mask_query: 한 번의 구간 가림(pii_spans)과 이름 치환 뒤에 개인정보가 남으면 통째로 가린다."""
     masked = ref_mask(query, pii_spans(query), names)
     return QUERY_REDACTED if pii_kinds_in_query(normalize_for_check(masked), names) else masked
 
@@ -516,7 +516,7 @@ class PlaceholderLetterTests(unittest.TestCase):
     }
 
     def test_quote_of_extract_holds(self):
-        # 추출본 줄을 그대로 인용한 critical 지적이 남는다(095eb83은 세 형식 모두, main은 SRT·VTT에서 빠졌다).
+        # 추출본 줄을 그대로 인용한 critical 지적이 남는다(ec4e378은 세 형식 모두, main은 SRT·VTT에서 빠졌다).
         # 보고서에 보이는 인용은 보고서의 모든 글을 다시 가리는 mask_tree(mask_pii)가 인용 글의 `[이메일]`을 글자로 보고
         # 이름을 바꾼 것이다. main의 텍스트 입력도 같은 인용이 같게 보인다. 이 변경 밖이라 지금 동작을 고정한다.
         for body, (shown, displayed) in self.REPRO.items():

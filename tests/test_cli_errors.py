@@ -515,7 +515,7 @@ class InProcessStdoutTests(unittest.TestCase):
         self.assertEqual(err.getvalue().splitlines(), [f"{WRITE_ERROR}- (Unavailable)"])
 
     def test_byte_layer_and_write_are_looked_up_once(self):
-        # PR #54 검증 1회차 발견 3: 검사한 write를 그대로 부른다. 이전에는 buffer(main) 또는 write(24a3eaf)를 두 번
+        # PR #54 검증 1회차 발견 3: 검사한 write를 그대로 부른다. 이전에는 buffer(main) 또는 write(ef51373)를 두 번
         # 조회해, 조회할 때마다 값이 바뀌는 객체에서 종료 코드가 0과 2로 서로 바뀌었다.
         from narak_cli import write_stdout
 
