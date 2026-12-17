@@ -2,11 +2,11 @@
 
 - 상태: 제안
 - 날짜: 2026-12-13
-- 관련: 이슈 #13, ADR 0005(버전), 명세 8장(저장소 구조)
+- 관련: 이슈 #3, ADR 0005(버전), 명세 8장(저장소 구조)
 
 ## 배경
 
-저장소 루트가 곧 스킬 폴더였다. README대로 `git clone … ~/.claude/skills/narak-detector`로 설치하면 스킬 실행에 필요 없는 `docs/`, `tests/`, CI 설정까지 스킬 폴더에 들어갔다(main `01b85bf` 기준 추적 파일 47개, 482,639바이트 중 실행에 필요한 것은 20개, 197,040바이트). 플러그인 매니페스트가 없어 Claude Code나 Codex의 플러그인 명령으로 설치할 수도 없었다.
+저장소 루트가 곧 스킬 폴더였다. README대로 `git clone … ~/.claude/skills/narak-detector`로 설치하면 스킬 실행에 필요 없는 `docs/`, `tests/`, CI 설정까지 스킬 폴더에 들어갔다(main `ce3fbf5` 기준 추적 파일 47개, 482,639바이트 중 실행에 필요한 것은 20개, 197,040바이트). 플러그인 매니페스트가 없어 Claude Code나 Codex의 플러그인 명령으로 설치할 수도 없었다.
 
 ## 결정
 
@@ -21,7 +21,7 @@
 
 플러그인 이름과 마켓플레이스 이름은 둘 다 `narak-detector`이고, 플러그인 소스는 저장소 루트(`./`)다. 필드는 2026-12-13에 아래 공식 문서에서 확인한 것만 넣었다.
 
-스킬 폴더만 설치되는 것은 1절의 폴더 복사 방식뿐이다. 플러그인 소스가 저장소 루트이므로 플러그인 설치는 저장소 폴더의 파일을 호스트의 플러그인 캐시에 복사한다. 검증(PR #40 1회차)에서 깨끗한 clone을 등록했을 때 Claude Code 2.1.346의 캐시는 추적 파일 53개(`.git` 없음)를, codex-cli 0.177.3의 캐시는 같은 53개와 clone의 `.git`을 가졌다. 두 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다. 캐시에 개발 파일이 들어가는 것을 막으려면 플러그인 소스를 저장소 루트가 아닌 별도 폴더로 나눠야 하는데, 이 결정에서는 하지 않았다.
+스킬 폴더만 설치되는 것은 1절의 폴더 복사 방식뿐이다. 플러그인 소스가 저장소 루트이므로 플러그인 설치는 저장소 폴더의 파일을 호스트의 플러그인 캐시에 복사한다. 검증(옛 PR 40 1회차)에서 깨끗한 clone을 등록했을 때 Claude Code 2.1.346의 캐시는 추적 파일 53개(`.git` 없음)를, codex-cli 0.177.3의 캐시는 같은 53개와 clone의 `.git`을 가졌다. 두 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다. 캐시에 개발 파일이 들어가는 것을 막으려면 플러그인 소스를 저장소 루트가 아닌 별도 폴더로 나눠야 하는데, 이 결정에서는 하지 않았다.
 
 | 파일 | 넣은 필드 | 근거 문서 |
 |---|---|---|
@@ -31,11 +31,11 @@
 | `.agents/plugins/marketplace.json` | `name`, `interface.displayName`, `plugins[].name`·`source`(`{"source": "local", "path": "./"}`)·`policy.installation`(`AVAILABLE`)·`policy.authentication`(`ON_INSTALL`)·`category` | <https://developers.openai.com/plugins/build/plugins> |
 
 - Claude Code는 플러그인 루트의 `skills/<이름>/SKILL.md`를 기본으로 찾는다. `skills` 필드는 기본 탐색에 더하는 것이라 넣지 않았다.
-- Codex 문서는 `.codex-plugin/plugin.json`을 호환 위치로, 루트의 `plugin.json`(Agent Plugins 형식)을 새 형식으로 적는다. 이슈 #13이 정한 `.codex-plugin`을 따랐다. Codex 매니페스트는 로컬 설치(`codex plugin marketplace add <폴더>`, `codex plugin add`)에서 확인한 범위다. [제출 문서](https://developers.openai.com/plugins/deploy/submission)의 Listing metadata가 요구하는 `interface.composerIcon`·`interface.logo`(아이콘 파일), `interface.longDescription`, `interface.capabilities`는 넣지 않았다. 디렉터리에 제출하려면 이 네 필드를 함께 준비해야 한다. `claude plugin validate`는 아이콘이 없다는 디렉터리 경고만 내고 통과한다.
+- Codex 문서는 `.codex-plugin/plugin.json`을 호환 위치로, 루트의 `plugin.json`(Agent Plugins 형식)을 새 형식으로 적는다. 이슈 #3이 정한 `.codex-plugin`을 따랐다. Codex 매니페스트는 로컬 설치(`codex plugin marketplace add <폴더>`, `codex plugin add`)에서 확인한 범위다. [제출 문서](https://developers.openai.com/plugins/deploy/submission)의 Listing metadata가 요구하는 `interface.composerIcon`·`interface.logo`(아이콘 파일), `interface.longDescription`, `interface.capabilities`는 넣지 않았다. 디렉터리에 제출하려면 이 네 필드를 함께 준비해야 한다. `claude plugin validate`는 아이콘이 없다는 디렉터리 경고만 내고 통과한다.
 
 ### 3. 버전의 원본은 계속 `VERSION`이다
 
-ADR 0005 1절은 "#13에서 매니페스트가 생기면 버전을 매니페스트의 `version`으로 옮기고 `VERSION` 파일은 지운다"고 했다. 이 ADR은 그렇게 하지 않는다.
+ADR 0005 1절은 "#3에서 매니페스트가 생기면 버전을 매니페스트의 `version`으로 옮기고 `VERSION` 파일은 지운다"고 했다. 이 ADR은 그렇게 하지 않는다.
 
 - 버전을 가진 매니페스트가 둘(Claude Code, Codex)이다. 하나를 원본으로 정하면 다른 호스트의 매니페스트가 그 파일을 따르게 되는데, 두 파일은 서로 다른 호스트의 형식이라 어느 쪽이 원본이어야 할 이유가 없다. 어느 매니페스트에도 속하지 않는 `VERSION`을 원본으로 두면 ADR 0005의 릴리스 절차와 `tests/test_version.py`의 검사(`VERSION` ↔ `CHANGELOG.md`)를 그대로 쓸 수 있다.
 - 두 `plugin.json`의 `version`은 `VERSION`과 같아야 하고, 다르면 `tests/test_version.py`가 실패한다. 마켓플레이스 항목에는 `version`을 두지 않는다(Claude Code 문서: 둘 다 있으면 `plugin.json`이 이기고 검증 명령이 경고한다).

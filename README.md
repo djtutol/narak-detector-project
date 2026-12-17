@@ -1,5 +1,10 @@
 # 나락 감지기 (Narak Detector)
 
+**In English.** Narak Detector is an Agent Skill for Claude Code and Codex that reviews your own content before you publish it (text and Markdown, SRT/VTT subtitles, PNG/JPEG images) for reputation risk, and writes a JSON + Markdown report with evidence, possible readings, counter-arguments and minimal edits.
+It is Korean-language and Korea-focused: the instructions and reports are in Korean, and personal-data detection and news context assume Korean content published in Korea (KST).
+Install as a Claude Code personal skill (Python 3.10+, no dependencies): `git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project && mkdir -p ~/.claude/skills/narak-detector && cp -R ~/narak-detector-project/skills/narak-detector/. ~/.claude/skills/narak-detector/`
+It does not guarantee safety (the grade is not a probability of backlash, and you decide whether to publish), does not read video or audio files, and is not for finding attack points in other people's content.
+
 본인이 공개할 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
 
 ## 결과 예
@@ -50,7 +55,6 @@ mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-pr
 ```
 
 - 두 줄은 `&&`로 이어져 있어 `git clone`이 실패하면 복사하지 않는다. 이미 clone해 둔 폴더가 있으면 clone이 실패하므로, 이 블록 대신 [스킬 폴더 복사](#스킬-폴더-복사-claude-code-codex)의 갱신 방법(clone을 갱신하고 복사 줄을 다시 실행)을 쓴다.
-- 저장소가 비공개라 지금은 이 저장소를 읽을 권한이 있어야 `git clone`이 된다.
 - POSIX 셸 명령이다. Windows Git Bash에서 실행해 확인했고, macOS·Linux에서는 실행하지 않았다. PowerShell용 명령은 싣지 않는다.
 - 프로젝트 스킬, Codex, 플러그인 설치와 갱신은 [설치](#설치)에 있다.
 
@@ -70,7 +74,7 @@ mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-pr
 
 ## 설치
 
-Python 3.10 이상이 필요하다. 외부 패키지는 없다. 저장소가 비공개라 아래의 `git clone`과 설치에는 이 저장소를 읽을 권한이 필요하다.
+Python 3.10 이상이 필요하다. 외부 패키지는 없다.
 
 스킬 폴더는 저장소의 `skills/narak-detector/`다. 스킬 실행에 필요한 파일(`SKILL.md`, `references/`, `scripts/`, `schemas/`, `templates/`, `examples/`)만 들어 있고, 테스트와 개발 문서는 저장소 루트에 있다([ADR 0008](docs/adr/0008-skill-folder-and-plugin-manifests.md)). 아래 방법 중 하나로 설치한다.
 
@@ -116,7 +120,7 @@ claude plugin install narak-detector@narak-detector
 
 갱신: 이렇게 로컬 폴더를 마켓플레이스로 추가한 설치는 그 clone을 직접 읽는다(`claude plugin list`의 `Read from`이 clone 경로다). clone을 갱신하고(`git -C ~/narak-detector-project pull`) Claude Code를 새로 시작하거나 `/reload-plugins`를 실행하면 반영된다. Claude Code 2.1.346에서 clone에만 파일을 더하고 `version`을 그대로 둔 채 `claude plugin details`를 다시 실행해 반영되는 것을 확인했다. `version`이 바뀌어야 갱신된다는 것은 플러그인을 캐시 사본으로 설치하는 방식(GitHub 등 원격 소스)에 대한 문서의 설명이다([플러그인 로딩 문서](https://code.claude.com/docs/en/plugins/loading)). 이 저장소의 `version`은 `VERSION`과 같고 릴리스 때만 오른다.
 
-플러그인 방식은 저장소 루트를 플러그인 소스로 쓴다. Claude Code 2.1.346은 위처럼 clone을 읽으면서도, 설치할 때 저장소 폴더의 파일을 설정 폴더(기본 `~/.claude`)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사해 두었다. PR #40 검증에서 깨끗한 clone을 등록했을 때 이 캐시에는 추적 파일 53개(테스트와 개발 문서 포함)가 들어갔고 `.git`은 들어가지 않았다. 이 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다.
+플러그인 방식은 저장소 루트를 플러그인 소스로 쓴다. Claude Code 2.1.346은 위처럼 clone을 읽으면서도, 설치할 때 저장소 폴더의 파일을 설정 폴더(기본 `~/.claude`)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사해 두었다. 옛 PR 40 검증에서 깨끗한 clone을 등록했을 때 이 캐시에는 추적 파일 53개(테스트와 개발 문서 포함)가 들어갔고 `.git`은 들어가지 않았다. 이 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다.
 
 ### Codex 플러그인
 
@@ -127,7 +131,7 @@ codex plugin add narak-detector@narak-detector
 
 codex-cli 0.177.3에서 임시 `CODEX_HOME`으로 위 두 명령을 실행해 설치와, 모델에 넘기는 스킬 목록(`codex debug prompt-input`, 모델은 부르지 않음)에 `narak-detector:narak-detector`가 설치된 사본의 경로로 들어가는 것, 그 사본의 스크립트 다섯 단계 실행을 확인했다. 에이전트가 플러그인의 스킬을 골라 실행하는 것은 확인하지 않았다.
 
-설치하면 저장소 폴더가 Codex 홈(기본 `~/.codex`, `CODEX_HOME`으로 바꿀 수 있다)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사된다. PR #40 검증에서 깨끗한 clone을 등록했을 때 codex-cli 0.177.3의 캐시에는 추적 파일 53개와 clone의 `.git`이 들어갔다. 이 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다. clone을 갱신했을 때 Codex가 이 사본을 언제 다시 만드는지는 확인하지 않았다.
+설치하면 저장소 폴더가 Codex 홈(기본 `~/.codex`, `CODEX_HOME`으로 바꿀 수 있다)의 `plugins/cache/narak-detector/narak-detector/0.1.0/`에 복사된다. 옛 PR 40 검증에서 깨끗한 clone을 등록했을 때 codex-cli 0.177.3의 캐시에는 추적 파일 53개와 clone의 `.git`이 들어갔다. 이 캐시의 `skills/narak-detector/`에는 스킬 파일 20개가 있다. clone을 갱신했을 때 Codex가 이 사본을 언제 다시 만드는지는 확인하지 않았다.
 
 ### 예전 방식(저장소 루트를 스킬 폴더로 clone)에서 옮기기
 
@@ -185,7 +189,7 @@ python skills/narak-detector/scripts/generate_report.py work/report.json -o work
 
 ## 테스트
 
-PR 전에 로컬에서 전체 시험을 돌린다. CI(GitHub Actions)는 자동으로 돌지 않고 수동 실행만 된다.
+PR 전에 로컬에서 전체 시험을 돌린다. CI(GitHub Actions)는 PR과 main push에서 같은 시험을 돌린다. 수동 실행도 된다.
 
 ```sh
 pip install "jsonschema>=4.18" rfc3339-validator
@@ -209,12 +213,14 @@ python -m unittest discover -s tests -v
 | `VERSION` | 스킬 버전(매니페스트의 `version`과 같아야 한다) |
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
 | `docs/` | 명세, 로드맵, ADR |
+| `CONTRIBUTING.md` | 기여 안내(평가 사례와 시험 자료 규칙) |
 
 ## 개발 문서
 
 - 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
 - 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순)
+- 기여 안내: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ## 라이선스
 

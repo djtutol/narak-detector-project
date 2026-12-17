@@ -1,6 +1,6 @@
 """텍스트·Markdown 입력의 출력이 자막 입력(#45) 전과 같은지 본다(완료 기준 ③).
 
-시험 자료 tests/fixtures/text-main-252a7f7/expected.json은 main 252a7f7(PR #56 병합)의 스크립트로 아래 CASES를 돌린
+시험 자료 tests/fixtures/text-main-252a7f7/expected.json은 main 200c0f2(PR #56 병합)의 스크립트로 아래 CASES를 돌린
 결과다(종료 코드, 표준 출력, 표준 오류, 출력 파일). 같은 명령을 지금의 스크립트로 돌려 바이트 단위로 비교한다.
 실행 시각(analyzed_at)만 고정 값으로 바꾸고, 운영체제 차이(표준 출력·오류의 CRLF, Windows 경로 구분자)를 지워 비교한다.
 
@@ -11,9 +11,11 @@ WEBVTT, NOTE)을 담은 텍스트 sample.txt와 그 사본(확장자 없음, .ma
 시험 자료를 다시 만들려면(스크립트를 바꾼 main에서만): python tests/test_text_regression.py --regenerate <스킬 폴더>
 
 맞닿은 식별자와 이름 치환 뒤의 후보(이슈 #60, #61의 2번, ADR 0012)는 텍스트 출력을 바꾼다. 위 CASES의 입력에는 그런 줄이 없어
-출력이 252a7f7과 같다. 바뀌는 동작은 CHANGED_CASES(입력 tests/fixtures/text-adjacent/)로 따로 고정한다: expected.json은 이
-변경의 출력, main-9586380.json은 바꾸기 전 main 9586380의 출력이다. 두 파일의 차이가 바뀌는 줄과 값뿐인지 함께 본다.
+출력이 200c0f2와 같다. 바뀌는 동작은 CHANGED_CASES(입력 tests/fixtures/text-adjacent/)로 따로 고정한다: expected.json은 이
+변경의 출력, main-9586380.json은 바꾸기 전 main 8fb3b27의 출력이다. 두 파일의 차이가 바뀌는 줄과 값뿐인지 함께 본다.
 다시 만들려면: python tests/test_text_regression.py --regenerate-changed <스킬 폴더> <출력 파일>
+
+시험 자료 이름의 252a7f7과 9586380은 공개 전에 저장소 이력을 정리하기 전의 해시다. 지금 이력에서는 각각 200c0f2, 8fb3b27다.
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@
     {
       "name": "narak-detector",
       "source": "./",
-      "description": "공개 전 한국어 텍스트 콘텐츠의 평판 리스크 검토 스킬. 스크립트가 스킬 폴더에 함께 들어 있다."
+      "description": "공개 전 한국어 텍스트·Markdown, 자막(SRT, VTT), 이미지(PNG, JPEG) 콘텐츠의 평판 리스크 검토 스킬. 스크립트가 스킬 폴더에 함께 들어 있다."
     }
   ]
 }
