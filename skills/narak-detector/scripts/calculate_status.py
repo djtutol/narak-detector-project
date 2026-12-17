@@ -13,6 +13,9 @@
 images(SHA-256, 크기, 형식, 메타데이터 종류)와 대조하고, 다르면 실패한다(1). 넘기지 않았거나 열 수 없는 이미지는 경고를
 쓰고 대조하지 못했다고 한계에 적는다. 옮겨 적은 문서(에이전트가 읽은 글자)에서 찾은 확정 식별자의 지적은 사람이 원본
 이미지를 확인한 기록(findings[].human_check)이 없으면 수동 검토로 넘기고 판정 심각도를 high로 제한한다(소유자 결정 2).
+추출본(pii_candidates)에 확정 식별자(전화번호, 이메일, 주민등록번호)가 있으면 초안이 수동 검토 사유를 비워도
+personal_information 사유를 남긴다. 초안·지적·이미지 메타데이터 같은 다른 출처가 그 사유를 내지 않았을 때만 출처 "extract"로
+더한다. 추출기가 확정한 신호는 초안이 약하게 만들 수 없다(이슈 #65, ADR 0014).
 
 상태는 가중 평균이 아니라 가장 심각한 발견 사항(finding)으로 정한다.
 숫자 점수는 쓰지 않는다(ADR 0002). 산술은 정수와 시각 비교뿐이다.
@@ -398,7 +401,7 @@ def _extract_shape_problem(extracted) -> str | None:
 
 
 def _candidates_shape_problem(extracted: dict) -> str | None:
-    """이미지 입력의 추출본 pii_candidates 형식. 키가 없으면 문제로 보지 않는다(식별자를 확인할 수 없는 것으로 다룬다)."""
+    """추출본 pii_candidates 형식(모든 입력). 키가 없으면 문제로 보지 않는다(식별자를 확인할 수 없는 것으로 다룬다)."""
     if "pii_candidates" not in extracted:
         return None
     candidates = extracted["pii_candidates"]
@@ -751,7 +754,7 @@ def check_rules(draft: dict) -> list[str]:
 
 def reason_sources(draft: dict) -> list[dict]:
     """manual_review 사유와 그 출처. 초안이 쓴 사유는 "draft", content_property finding과 화면 위치 finding의 자동 사유는
-    그 finding ID.
+    그 finding ID. 추출본의 확정 식별자 사유("extract")는 run이 마지막에 add_identifier_source로 더한다.
 
     자동 사유는 finding이 보류되더라도 남긴다(사람이 봐야 하므로). 다만 critical 검사는 사유의 출처를 본다.
     """
@@ -770,6 +773,38 @@ def reason_sources(draft: dict) -> list[dict]:
                 sources.append({"reason": "personal_information", "source": m["id"]})
     unique = {(s["reason"], s["source"]): s for s in sources}
     return list(unique.values())
+
+
+# 추출본이 확정한 식별자의 수동 검토 사유 출처(이슈 #65). 초안이 사유를 비워도 남는다.
+IDENTIFIER_SOURCE = "extract"
+
+
+def confirmed_identifiers(extracted: dict | None, raw: bytes | None, path: str) -> bool:
+    """추출기가 확정한 식별자(IDENTIFIER_KINDS)가 입력에 있는가. 이름 후보는 가림 전용이라 세지 않는다.
+
+    추출본(--extract)의 pii_candidates를 본다. 원문을 함께 읽었으면 verify_source가 둘이 같은 것을 이미 확인했다. 추출본 없이
+    (라이브러리 호출) 원문만 있으면 원문에서 다시 만든다. 후보의 형식은 run이 먼저 확인한다(_candidates_shape_problem).
+    """
+    if isinstance(extracted, dict):
+        candidates = extracted.get("pii_candidates")
+    elif raw is not None:
+        candidates = extract_bytes(raw, path)["pii_candidates"]
+    else:
+        candidates = None
+    return isinstance(candidates, list) and any(
+        isinstance(c, dict) and c.get("type") in IDENTIFIER_KINDS for c in candidates)
+
+
+def add_identifier_source(manual_review: dict) -> None:
+    """확정 식별자의 personal_information 사유를 넣는다. 초안·지적·이미지 메타데이터가 이미 그 사유를 냈으면 더하지 않는다.
+
+    추출기가 확정한 위험 신호는 초안이 무엇을 쓰든 약해지지 않는다. 초안은 사유를 더할 수만 있다(이슈 #65).
+    """
+    sources = manual_review["sources"]
+    if any(s["reason"] == "personal_information" for s in sources):
+        return
+    sources.append({"reason": "personal_information", "source": IDENTIFIER_SOURCE})
+    manual_review["reasons"] = list(dict.fromkeys(s["reason"] for s in sources))
 
 
 def critical_reason_errors(findings: list[dict], sources: list[dict]) -> list[str]:
@@ -1288,12 +1323,16 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
     images_verified, errors = image_rules(staged, extracted, images)
     if errors:
         return None, errors
-    if is_image_input(staged):
-        for key, check in (("lines", _lines_shape_problem), ("pii_candidates", _candidates_shape_problem)):
+    if extracted is not None:
+        # 후보 형식은 모든 입력에서 본다. 확정 식별자의 사유(add_identifier_source)가 이 목록에 기댄다(이슈 #65).
+        # 줄 항목 형식은 원문 없이 줄 글자를 보는 이미지 입력에서만 본다.
+        image_input = is_image_input(staged)
+        checks = (("lines", _lines_shape_problem),) if image_input else ()
+        for key, check in (*checks, ("pii_candidates", _candidates_shape_problem)):
             problem = check(extracted)
             if problem:
-                return None, [f"추출본(--extract)의 {key}가 extract_content.py의 출력 형식이 아니다({problem})."
-                              " 옮겨 적은 문서와 이미지로 1단계를 다시 한다"]
+                redo = " 옮겨 적은 문서와 이미지로 1단계를 다시 한다" if image_input else " 원문으로 1단계(extract_content.py)를 다시 한다"
+                return None, [f"추출본(--extract)의 {key}가 extract_content.py의 출력 형식이 아니다({problem})." + redo]
     if is_image_input(staged):
         # 이미지 대조·기계 인식 판정의 문장도 계산 단계만 쓴다. ID만 다르고 글자가 같은 초안 한계(이전 보고서를 초안으로 다시
         # 넣은 경우)는 받지 않고 이번 실행의 문장만 compute가 넣는다.
@@ -1343,6 +1382,8 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
             known = {(x["reason"], x["source"]) for x in staged["manual_review"]["sources"]}
             staged["manual_review"]["sources"] += [x for x in extra if (x["reason"], x["source"]) not in known]
             staged["manual_review"]["reasons"] = list(dict.fromkeys(x["reason"] for x in staged["manual_review"]["sources"]))
+        if confirmed_identifiers(extracted, raw if source_text is not None else None, staged["input"]["path"]):
+            add_identifier_source(staged["manual_review"])
         report = compute(staged, check_text, names, source_verified=source_text is not None,
                          images_verified=images_verified, machine=machine)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값

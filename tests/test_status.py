@@ -210,6 +210,22 @@ class ManualReviewTests(unittest.TestCase):
         report, _ = run(draft)
         self.assertEqual(report["status"], "hold_recommended")
 
+    def test_confirmed_identifier_in_extract_keeps_reason(self):
+        # 이슈 #65 1번: 추출본이 확정한 식별자의 사유는 초안이 비워도 출처 "extract"로 남는다. 이름 후보는 해당하지 않는다.
+        extract = load_json(SKILL_DIR / "examples" / "spend-10m.extract.json")
+        for kind, expected in (("kr_phone", "review_required"), ("email", "review_required"),
+                               ("kr_resident_registration_number", "review_required"),
+                               ("kr_name", "no_material_risk_found")):
+            with self.subTest(kind=kind):
+                ex = {**extract, "pii_candidates": [{"line": 1, "type": kind, "match_length": 13}]}
+                report, errors = run(base_draft(), ex)
+                self.assertEqual(errors, [])
+                self.assertEqual(report["status"], expected)
+                identified = expected == "review_required"
+                self.assertEqual(report["manual_review"]["required"], identified)
+                self.assertEqual(report["manual_review"]["sources"],
+                                 [{"reason": "personal_information", "source": "extract"}] if identified else [])
+
     def test_required_flag_follows_reasons(self):
         draft = base_draft()
         draft["manual_review"] = {"required": True, "reasons": []}

@@ -346,7 +346,7 @@
         },
         "sources": {
           "type": "array",
-          "description": "사유마다 출처: 초안이 쓴 사유는 \"draft\", content_property finding과 화면 위치 finding의 자동 사유는 그 finding ID, 이미지 입력에서 메타데이터가 있는 이미지의 personal_information 사유는 그 미디어 ID. calculate_status.py가 채운다. critical finding은 초안 사유나 자기 자동 사유가 있어야 한다.",
+          "description": "사유마다 출처: 초안이 쓴 사유는 \"draft\", content_property finding과 화면 위치 finding의 자동 사유는 그 finding ID, 이미지 입력에서 메타데이터가 있는 이미지의 personal_information 사유는 그 미디어 ID, 추출본(pii_candidates)이 확정한 식별자(전화번호, 이메일, 주민등록번호)의 personal_information 사유는 다른 출처가 그 사유를 내지 않았을 때 \"extract\". calculate_status.py가 채운다. critical finding은 초안 사유나 자기 자동 사유가 있어야 한다.",
           "items": {
             "type": "object",
             "additionalProperties": false,
