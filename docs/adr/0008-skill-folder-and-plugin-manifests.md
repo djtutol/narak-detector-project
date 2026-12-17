@@ -6,7 +6,7 @@
 
 ## 배경
 
-저장소 루트가 곧 스킬 폴더였다. README대로 `git clone … ~/.claude/skills/narak-detector`로 설치하면 스킬 실행에 필요 없는 `docs/`, `tests/`, CI 설정까지 스킬 폴더에 들어갔다(main `01b85bf` 기준 추적 파일 47개, 482,639바이트 중 실행에 필요한 것은 20개, 197,040바이트). 플러그인 매니페스트가 없어 Claude Code나 Codex의 플러그인 명령으로 설치할 수도 없었다.
+저장소 루트가 곧 스킬 폴더였다. README대로 `git clone … ~/.claude/skills/narak-detector`로 설치하면 스킬 실행에 필요 없는 `docs/`, `tests/`, CI 설정까지 스킬 폴더에 들어갔다(main `ed0be01` 기준 추적 파일 47개, 482,639바이트 중 실행에 필요한 것은 20개, 197,040바이트). 플러그인 매니페스트가 없어 Claude Code나 Codex의 플러그인 명령으로 설치할 수도 없었다.
 
 ## 결정
 

@@ -4,7 +4,7 @@
 - 문서 유형: 프로젝트 기획 및 개발 실행 명세
 - 상태: MVP(M0+M1) 텍스트 스킬 구현 중
 - 목표: 공개 전 콘텐츠의 사회적 맥락 및 평판 리스크를 근거 기반으로 검토하는 Agent Skill
-- 개정: v0.2 (2026-12-09) 기획서 비판 리뷰와 코드 리뷰 반영. 결정과 이유는 [`docs/adr/0002-critical-review-response.md`](adr/0002-critical-review-response.md). 브랜딩과 비즈니스 열린 질문은 별도 문서로 옮겼고, 그 문서는 최신 트리에서 뺐다.
+- 개정: v0.2 (2026-12-09) 기획서 비판 리뷰와 코드 리뷰 반영. 결정과 이유는 [`docs/adr/0002-critical-review-response.md`](adr/0002-critical-review-response.md). 브랜딩과 비즈니스 열린 질문은 별도 문서로 옮겼고, 그 문서는 공개 저장소에 두지 않는다.
 
 ## 1. 배경과 필요성
 

@@ -1,5 +1,10 @@
 # 나락 감지기 (Narak Detector)
 
+**In English.** Narak Detector is an Agent Skill for Claude Code and Codex that reviews your own content before you publish it (text and Markdown, SRT/VTT subtitles, PNG/JPEG images) for reputation risk, and writes a JSON + Markdown report with evidence, possible readings, counter-arguments and minimal edits.
+It is Korean-language and Korea-focused: the instructions and reports are in Korean, and personal-data detection and news context assume Korean content published in Korea (KST).
+Install as a Claude Code personal skill (Python 3.10+, no dependencies): `git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project && mkdir -p ~/.claude/skills/narak-detector && cp -R ~/narak-detector-project/skills/narak-detector/. ~/.claude/skills/narak-detector/`
+It does not guarantee safety (the grade is not a probability of backlash, and you decide whether to publish), does not read video or audio files, and is not for finding attack points in other people's content.
+
 본인이 공개할 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
 
 ## 결과 예
@@ -50,7 +55,6 @@ mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-pr
 ```
 
 - 두 줄은 `&&`로 이어져 있어 `git clone`이 실패하면 복사하지 않는다. 이미 clone해 둔 폴더가 있으면 clone이 실패하므로, 이 블록 대신 [스킬 폴더 복사](#스킬-폴더-복사-claude-code-codex)의 갱신 방법(clone을 갱신하고 복사 줄을 다시 실행)을 쓴다.
-- 저장소가 비공개라 지금은 이 저장소를 읽을 권한이 있어야 `git clone`이 된다.
 - POSIX 셸 명령이다. Windows Git Bash에서 실행해 확인했고, macOS·Linux에서는 실행하지 않았다. PowerShell용 명령은 싣지 않는다.
 - 프로젝트 스킬, Codex, 플러그인 설치와 갱신은 [설치](#설치)에 있다.
 
@@ -70,7 +74,7 @@ mkdir -p "$HOME/.claude/skills/narak-detector" && cp -R "$HOME/narak-detector-pr
 
 ## 설치
 
-Python 3.10 이상이 필요하다. 외부 패키지는 없다. 저장소가 비공개라 아래의 `git clone`과 설치에는 이 저장소를 읽을 권한이 필요하다.
+Python 3.10 이상이 필요하다. 외부 패키지는 없다.
 
 스킬 폴더는 저장소의 `skills/narak-detector/`다. 스킬 실행에 필요한 파일(`SKILL.md`, `references/`, `scripts/`, `schemas/`, `templates/`, `examples/`)만 들어 있고, 테스트와 개발 문서는 저장소 루트에 있다([ADR 0008](docs/adr/0008-skill-folder-and-plugin-manifests.md)). 아래 방법 중 하나로 설치한다.
 
@@ -185,7 +189,7 @@ python skills/narak-detector/scripts/generate_report.py work/report.json -o work
 
 ## 테스트
 
-PR 전에 로컬에서 전체 시험을 돌린다. CI(GitHub Actions)는 자동으로 돌지 않고 수동 실행만 된다.
+PR 전에 로컬에서 전체 시험을 돌린다. CI(GitHub Actions)는 PR과 main push에서 같은 시험을 돌린다. 수동 실행도 된다.
 
 ```sh
 pip install "jsonschema>=4.18" rfc3339-validator
@@ -209,12 +213,14 @@ python -m unittest discover -s tests -v
 | `VERSION` | 스킬 버전(매니페스트의 `version`과 같아야 한다) |
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
 | `docs/` | 명세, 로드맵, ADR |
+| `CONTRIBUTING.md` | 기여 안내(평가 사례와 시험 자료 규칙) |
 
 ## 개발 문서
 
 - 원본 요구사항: [`docs/PROJECT.md`](docs/PROJECT.md)
 - 단계와 남은 일: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - 명세에 없던 결정: [`docs/adr/`](docs/adr/)의 ADR(번호순)
+- 기여 안내: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ## 라이선스
 

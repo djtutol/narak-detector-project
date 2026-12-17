@@ -57,7 +57,7 @@
 - 자막 파일의 초안 뼈대는 `input.kind: subtitle`을 적는다. 텍스트 입력의 뼈대에는 이 키가 없다(이전과 같다).
 - 기준 문서가 자막 파일(`input.path`가 `.srt`, `.vtt`)이면 계산 단계는 다음을 초안 오류(종료 코드 1)로 본다: `input.kind`가 `subtitle`이 아님(없음, `transcript`, `text`, `image`), `input.derived_from`이 있음, 줄 위치(`kind`가 없거나 `lines`)의 지적.
 - 이유: 소유자 결정(ADR 0009 결정 3 보충)은 사람이 쓴 자막을 텍스트 원고와 같이, 기계 인식 결과의 식별자는 수동 검토로 보내게 한다. 기계 인식 결과의 규칙(#46·#47)은 아직 없다. 기계가 만든 전사를 이 경로로 받으면 지금의 규칙대로 확정 식별자가 자동 공개 보류(`hold_recommended`)를 만들어 소유자 결정과 어긋난다. 그래서 그 규칙이 생길 때까지 자막 파일 경로에서는 받지 않는다. 줄 위치를 받지 않는 이유는 자막 파일의 줄 번호가 시청자에게 뜻이 없고, 시간 줄이나 번호 줄을 가리킬 수 있기 때문이다.
-- 확인한 main(252a7f7)의 동작: `extract_content.py`는 `.srt`를 종료 코드 2로 거절한다. 다른 방법으로 만든 추출본을 주면 `calculate_status.py`는 SRT를 텍스트로 읽어, `input.kind: transcript`와 `derived_from`이 있는 초안에서 시간 위치의 `content_property` 지적은 보류하고(`review_required`), 줄 위치의 `personal_information` 지적은 인용 범위의 전화번호로 `hold_recommended`를 냈다. 이 변경 뒤에는 둘 다 위 규칙으로 종료 코드 1이다.
+- 확인한 main(5a215e4)의 동작: `extract_content.py`는 `.srt`를 종료 코드 2로 거절한다. 다른 방법으로 만든 추출본을 주면 `calculate_status.py`는 SRT를 텍스트로 읽어, `input.kind: transcript`와 `derived_from`이 있는 초안에서 시간 위치의 `content_property` 지적은 보류하고(`review_required`), 줄 위치의 `personal_information` 지적은 인용 범위의 전화번호로 `hold_recommended`를 냈다. 이 변경 뒤에는 둘 다 위 규칙으로 종료 코드 1이다.
 - 텍스트 확장자의 기준 문서는 바뀌지 않는다: `input.kind`가 `transcript`인 `.md` 전사(예: `examples/media-format.*`)는 이전처럼 입력 종류를 보지 않고 판정하고, 시간 위치의 `content_property` 인용은 대조하지 못해 보류한다(ADR 0010 "정하지 않은 것").
 
 ### 5. 시간 위치와 인용 대조
@@ -109,7 +109,7 @@
 - 보고서의 인용은 추출본의 글(태그와 문자 참조를 풀고 가린 글)로 적는다. 초안에 태그나 문자 참조를 그대로 둔 원래 표기를 넣으면 그 인용의 가림은 보장하지 않는다(`current_event`, `textual_ambiguity`처럼 인용을 대조하지 않는 지적에서 원래 표기가 보고서에 남을 수 있다).
 - 한 칸 안에서 줄바꿈을 넘는 식별자(`010-` 다음 줄에 `1234-5678`, 이메일·주민등록번호·호칭 붙은 이름도 같다)는 개인정보 후보로 잡지 않는다. 텍스트 입력의 줄 단위 감지와 같은 한계다.
 - 앞 숫자가 붙은 번호를 태그 없이 쓴 경우(`1010-1234-5678`)는 후보가 아니다(텍스트 입력과 같은 경계 규칙). 또 앞자리 숫자가 붙은 번호 모양의 검색어(`1010-1234-5678`)는 자막에 태그로 나뉜 같은 번호가 있어도 검색 전·사후 검사가 거절하지 않는다(main부터의 검색어 번호 규칙, 후속).
-- 원문에 처음부터 있던 통일 표기 글자(`표기 [전화번호] 예약 010-1234-5678 주세요`의 첫 `[전화번호]`)와, 호칭 없이 되풀이되어 `known_names`로 가린 이름(`김가상 씨 … 이름 김가상`의 마지막 `[이름]`)은 인용 대조의 구간이 없다. 그 표기를 포함한 추출본 글을 그대로 인용하면 `content_property` 지적이 빠진다(900ab6f부터 같다, 후속). ADR 0012의 변경 뒤에도 같다(텍스트와 자막 모두 `review_required`, `tests/test_masking.py`의 `test_known_quote_limits_unchanged`). 가림이 넣은 통일 표기 안의 글자가 이름과 겹쳐 깨지던 경우(`이메일씨 010 1234 5678a@example.invalid`)는 ADR 0012에서 고쳤다. 원문에 사용자가 직접 쓴 통일 표기 글자 안의 이름은 여전히 바뀐다.
+- 원문에 처음부터 있던 통일 표기 글자(`표기 [전화번호] 예약 010-1234-5678 주세요`의 첫 `[전화번호]`)와, 호칭 없이 되풀이되어 `known_names`로 가린 이름(`김가상 씨 … 이름 김가상`의 마지막 `[이름]`)은 인용 대조의 구간이 없다. 그 표기를 포함한 추출본 글을 그대로 인용하면 `content_property` 지적이 빠진다(c9c1dbc부터 같다, 후속). ADR 0012의 변경 뒤에도 같다(텍스트와 자막 모두 `review_required`, `tests/test_masking.py`의 `test_known_quote_limits_unchanged`). 가림이 넣은 통일 표기 안의 글자가 이름과 겹쳐 깨지던 경우(`이메일씨 010 1234 5678a@example.invalid`)는 ADR 0012에서 고쳤다. 원문에 사용자가 직접 쓴 통일 표기 글자 안의 이름은 여전히 바뀐다.
 - 이 ADR의 변경은 텍스트 입력의 가림(`mask_pii`)을 바꾸지 않았다. 텍스트 원고에서 서식 없이 맞닿은 식별자(`010 1234 5678sample.long.subtitle@example.invalid`)는 겹친 이메일이 버려져 주소가 남았다(이슈 #60). ADR 0012가 텍스트 입력의 출력 본문(`mask_pii`)에도 (다)를 써서 이 경우를 가린다. 검색어 기록(`mask_query`)은 ADR 0012 뒤에도 main과 같다.
 - 탐지 정규식의 경계 규칙 때문에 (다)로도 남는 것: 숫자로 바로 붙은 두 번호(`010 1234 5678010 1234 5678`)는 양쪽 경계에 걸려 후보가 없고 그대로 남는다. 이어 붙인 두 이메일(`sample…@example.invalid<i>sample…@example.invalid</i>`)은 앞 주소의 도메인이 뒤 주소의 아이디까지 가져가 `[이메일]@example.invalid`가 된다. 텍스트 입력도 같다. 원래 위치와 가린 위치를 비교한 조합과 남는 경우는 ADR 0012와 `MaskedPositionTests`에 있다.
 - SRT는 문자 참조를 풀지 않는다(2절). 그래서 SRT 본문·화자 이름에 문자 참조로 쓴 식별자(`1&#48;10-1234-5678`)는 원래 글자 그대로 남고 후보로 잡지 않는다.
@@ -128,4 +128,4 @@
 - 새 모듈 `scripts/narak_subtitle.py`(파서). `extract_content.py`(자막 추출, 뼈대의 `input.kind`, 지원 안내 문구), `calculate_status.py`(자막 규칙, 칸 대조, 한계 문장, 깨진 원문), `search_support.py`(자막의 검색 전 검사를 사후 검사와 같은 글로), `narak_text.match_quote`(개인정보 후보 구간을 넘길 수 있는 선택 인자. 넘기지 않으면 이전과 같다)를 바꿨다. 보고서 스키마와 `schema_version`은 바꾸지 않았다(새 보고서 필드가 없다). `generate_report.py`는 바꾸지 않았다(시간 위치와 입력 종류 표시는 ADR 0010에 이미 있다).
 - 지원하지 않는 확장자의 오류 문구가 "텍스트, Markdown, 자막(SRT, VTT)만 다룬다 (이미지·영상·음성은 M2의 다음 단계)"로 바뀌었다. 종료 코드는 같다(2).
 - 합성 예시 `examples/subtitle.*`(SRT, 두 칸에 걸친 인용)와 `examples/subtitle-live.*`(VTT, 머리말·NOTE·STYLE·칸 이름·화자·한 시간 넘는 시각·가린 전화번호). 스킬 폴더의 허용 확장자에 예시 입력용 `.srt`, `.vtt`를 더했다(`tests/test_skill_folder.py`).
-- 텍스트·Markdown 입력의 출력(추출본, 초안 뼈대, 보고서, Markdown, 결과 요약, 표준 출력, 표준 오류, 종료 코드)은 main 252a7f7과 같다(`tests/test_text_regression.py`, 비교한 명령은 그 파일의 `CASES`). ADR 0012가 맞닿은 식별자와 이름 치환 뒤의 후보가 있는 텍스트의 출력을 바꿨다(같은 파일의 `CHANGED_CASES`). `CASES`의 출력은 그 뒤에도 252a7f7과 같다.
+- 텍스트·Markdown 입력의 출력(추출본, 초안 뼈대, 보고서, Markdown, 결과 요약, 표준 출력, 표준 오류, 종료 코드)은 main 5a215e4와 같다(`tests/test_text_regression.py`, 비교한 명령은 그 파일의 `CASES`). ADR 0012가 맞닿은 식별자와 이름 치환 뒤의 후보가 있는 텍스트의 출력을 바꿨다(같은 파일의 `CHANGED_CASES`). `CASES`의 출력은 그 뒤에도 5a215e4와 같다.

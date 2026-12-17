@@ -958,7 +958,7 @@ class StarOverPlaceholderTests(unittest.TestCase):
 
 
 class LegacyImageReportTests(unittest.TestCase):
-    """검증 1회차 발견 2: main d42287d가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
+    """검증 1회차 발견 2: main 0b39834가 만든 input.kind image인 0.7 보고서(영상이 섞인 것, 이미지 한 장)를 새 생성기가
     main과 같은 Markdown과 요약으로 연다(추출 기록이 없는 미디어 항목은 종전 표시다)."""
 
     FIXTURES = ROOT / "tests" / "fixtures" / "report-v0.7-image"

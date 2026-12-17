@@ -253,7 +253,7 @@ def _tool_pattern(template: str, fields: dict) -> re.Pattern:
     return re.compile("".join(re.escape(x) if i % 2 == 0 else fields[x] for i, x in enumerate(parts)))
 
 
-# 이 PR의 이전 판(e35c8a6, 3988ab7)이 쓴 대체 검사 문장. 그 보고서를 초안으로 다시 넣으면 새 문장과 겹치지 않게 지운다.
+# 이 PR의 이전 판(ae1fd2e, dcb016d)이 쓴 대체 검사 문장. 그 보고서를 초안으로 다시 넣으면 새 문장과 겹치지 않게 지운다.
 _LEGACY_MACHINE_ID_FALLBACK = (
     "지적({ids})은 인용이 지정한 줄에서 확정 식별자를 포함해 맞지 않아, 인용 자체의 글자나 위치한 줄 전체(원문을 읽지 못했으면"
     " 추출본의 후보와 줄 글자, 그것으로도 확인할 수 없으면 식별자가 있는 것으로)로 확정 식별자가 있다고 보았다(대체 검사)."

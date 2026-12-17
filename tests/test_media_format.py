@@ -32,7 +32,7 @@ MEDIA_DRAFT = EXAMPLES / "media-format.draft.json"
 MEDIA_EXTRACT = EXAMPLES / "media-format.extract.json"
 MEDIA_CONTENT = EXAMPLES / "media-format.transcript.md"
 MEDIA_REPORT = EXAMPLES / "media-format.report.json"
-# main 641f398·7596e89(schema_version 0.6)에서 만든 텍스트 입력의 보고서. 두 커밋의 출력은 같다.
+# main 046f852·f977050(schema_version 0.6)에서 만든 텍스트 입력의 보고서. 두 커밋의 출력은 같다.
 FIXTURES = ROOT / "tests" / "fixtures" / "report-v0.6"
 
 

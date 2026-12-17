@@ -679,7 +679,7 @@ class GluedIdentifierTests(unittest.TestCase):
                         self.assertNotIn("01012345678", out, where)
 
 
-# 독립 검증 2회차 1번의 재현: 이전 커밋(e8e4e94)이 한 구간으로 가리던 식별자. 같은 결과(본문, 후보 1개, 공개 보류)여야 한다.
+# 독립 검증 2회차 1번의 재현: 이전 커밋(968bfa9)이 한 구간으로 가리던 식별자. 같은 결과(본문, 후보 1개, 공개 보류)여야 한다.
 WHOLE_IDENTIFIERS = {
     "phone": ("예약 0101234567<i>8</i> 주세요", "예약 [전화번호] 주세요", "kr_phone"),
     "email": ("메일 sam<i>ple@example.invalid</i> 문의", "메일 [이메일] 문의", "email"),
