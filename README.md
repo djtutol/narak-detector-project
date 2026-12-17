@@ -1,17 +1,47 @@
 # 나락 감지기 (Narak Detector)
 
 **In English.** Narak Detector is an Agent Skill for Claude Code and Codex that reviews your own content before you publish it (text and Markdown, SRT/VTT subtitles, PNG/JPEG images) for reputation risk, and writes a JSON + Markdown report with evidence, possible readings, counter-arguments and minimal edits.
+Use it before posting blog posts, community posts, SNS captions, screenshots, video subtitles, ad copy, official notices, or AI-written drafts.
 It is Korean-language and Korea-focused: the instructions and reports are in Korean, and personal-data detection and news context assume Korean content published in Korea (KST).
 Install as a Claude Code personal skill (Python 3.10+, no dependencies): `git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project && mkdir -p ~/.claude/skills/narak-detector && cp -R ~/narak-detector-project/skills/narak-detector/. ~/.claude/skills/narak-detector/`
 It does not guarantee safety (the grade is not a probability of backlash, and you decide whether to publish), does not read video or audio files yet (audio and video input are planned), and is not for finding attack points in other people's content.
 
 본인이 공개할 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
 
+## 이럴 때 쓰세요
+
+본인이 공개할 글, 자막, 이미지를 올리기 전에 쓴다. 플랫폼 이름은 예시다.
+
+- **블로그 글을 발행하기 전** (네이버 블로그, 티스토리, 브런치 등)<br>
+  사고 직후의 축제 후기처럼 시기와 겹치는 사회적 맥락, 지인 실명, 확인이 필요한 주장
+- **공개 커뮤니티에 글을 올릴 때** (지역 커뮤니티, 취미 카페, 익명 게시판 등)<br>
+  회사·동네·직급을 합치면 누군지 드러나는 정보, 비방·명예훼손으로 읽힐 표현, 집단 비하
+- **SNS 게시물과 캡션**<br>
+  문맥 없이 퍼질 때 오해받을 여지, 시기상 민감한 농담
+- **카톡·문자 캡처나 스크린샷을 올릴 때** (이미지, PNG·JPEG)<br>
+  가리지 않은 이름, 전화번호, 계좌번호
+- **유튜브·숏폼을 올리기 전** (자막 파일 `.srt`·`.vtt`, 제목, 설명)<br>
+  문제될 발언을 자막의 시간 구간과 함께 찾고, 본문과 뜻이 달라지는 낚시성 제목과 협찬 표시 누락을 본다. 자막 파일 기준이고, 자막 없는 영상은 [계획](#앞으로-계획) 중이다.
+- **쇼핑몰 상세페이지와 광고 문구** (텍스트, 상세페이지 이미지)<br>
+  건강·효능 주장, 과장 표현, 광고 표시 누락
+- **회사·가게 공식 계정의 공지, 이벤트, 사과문**<br>
+  추모 기간과 겹치는 행사 같은 시기 문제, 2차 논란이 될 말실수
+- **AI가 써 준 초안을 올리기 전**<br>
+  지어낸 사실과 출처, 실존 인물에 대한 확인되지 않은 언급. 에이전트가 쓰고 올리는 흐름이면 올리기 전 마지막 검사로 넣는다(공개 여부는 사람이 정한다).
+
 ## 무엇을 잡아내나
 
 에이전트(Claude Code, Codex)가 원문을 읽고 위험 후보를 찾는다. 스크립트는 각 지적이 근거 세 가지(검색으로 찾은 실제 사건, 원문의 구체적 중의성, 원문만으로 확인되는 문제) 중 하나에 연결됐는지와 인용이 원문에 있는지를 검사하고, 가장 심각한 지적으로 상태와 등급을 계산한다. 근거에 연결하지 못한 지적은 판정에서 빠진다.
 
-아래 입력은 모두 가상의 문장이다(평가 사례와 예시 파일의 가상 사례를 다시 썼다). 결과는 그 지적을 담은 초안을 `calculate_status.py`로 실제로 계산한 값이다. 등급 앞의 신호등(🟢 평온, 🟡 댓글창 주의, 🟠 나락 주의보, 🔴 나락 경보)은 README에서 알아보기 쉽게 붙인 표시이고 보고서에는 나오지 않는다.
+아래 입력은 모두 가상의 문장이다(평가 사례와 예시 파일의 가상 사례를 다시 썼다). 결과는 그 지적을 담은 초안을 `calculate_status.py`로 실제로 계산한 값이다.
+
+**결과 읽는 법.** 보고서는 등급과 상태를 함께 낸다. 상태 뒤의 설명은 보고서에 나오는 문구 그대로다. 앞의 신호등은 README에서 알아보기 쉽게 붙인 표시이고 보고서에는 나오지 않는다.
+
+- 🟢 **평온**, **눈치 보기**: `no_material_risk_found` 현재 검토 범위에서 중대한 위험을 찾지 못함. 안전 보증은 아니다.
+- 🟡 **댓글창 주의**: `review_required` 공개 전 해당 표현 검토. 합리적 독자 다수가 같은 해석을 할 수 있다.
+- 🟠 **나락 주의보**: `review_required` 공개 전 해당 표현 검토. 공개 시점이나 형태 때문에 비판이 몰릴 근거가 있다.
+- 🔴 **나락 경보**: `hold_recommended` 공개 보류 및 집중 검증 권장. 원문에 그대로 드러난 전화번호처럼 공개 전에 반드시 사람이 봐야 하는 문제가 있다.
+- ⚪ **등급 없음**: `insufficient_evidence` 근거 부족, 판단 보류(최신 맥락 확인 후 재검사). 최신 맥락 검색이 빠졌거나 검토 범위가 모자랄 때다.
 
 #### 📰 공개 시점과 겹치는 사회적 맥락
 
@@ -96,7 +126,7 @@ It does not guarantee safety (the grade is not a probability of backlash, and yo
 
 ## 결과 예
 
-입력은 공개할 글 파일이다. 아래는 저장소의 가상 예시 [`spend-10m.md`](skills/narak-detector/examples/spend-10m.md)의 1행(제목)이다.
+입력은 공개할 글 파일이다. 아래는 저장소의 가상 예시 [`spend-10m.md`](skills/narak-detector/examples/spend-10m.md)의 1행(제목)이고, 결과는 🟠 나락 주의보(`review_required`)다.
 
 <!-- excerpt: skills/narak-detector/examples/spend-10m.md#L1-L1 -->
 ```markdown
