@@ -1,11 +1,33 @@
 # 나락 감지기 (Narak Detector)
 
 **In English.** Narak Detector is an Agent Skill for Claude Code and Codex that reviews your own content before you publish it (text and Markdown, SRT/VTT subtitles, PNG/JPEG images) for reputation risk, and writes a JSON + Markdown report with evidence, possible readings, counter-arguments and minimal edits.
+Use it before posting blog posts, community posts, SNS captions, screenshots, video subtitles, ad copy, official notices, or AI-written drafts.
 It is Korean-language and Korea-focused: the instructions and reports are in Korean, and personal-data detection and news context assume Korean content published in Korea (KST).
 Install as a Claude Code personal skill (Python 3.10+, no dependencies): `git clone https://github.com/djtutol/narak-detector-project ~/narak-detector-project && mkdir -p ~/.claude/skills/narak-detector && cp -R ~/narak-detector-project/skills/narak-detector/. ~/.claude/skills/narak-detector/`
 It does not guarantee safety (the grade is not a probability of backlash, and you decide whether to publish), does not read video or audio files yet (audio and video input are planned), and is not for finding attack points in other people's content.
 
 본인이 공개할 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)의 사회적 맥락과 평판 리스크를 공개 전에 근거와 함께 검토하는 Agent Skill이다. 최신 이슈를 검색해 공개 타이밍과의 충돌을 찾고, 가능한 해석과 반론, 최소 수정안, 가장 심각한 발견 사항 기준의 등급을 담은 보고서를 JSON과 Markdown으로 만든다.
+
+## 이럴 때 쓰세요
+
+본인이 공개할 글, 자막, 이미지를 올리기 전에 쓴다. 플랫폼 이름은 예시다.
+
+- **블로그 글을 발행하기 전** (네이버 블로그, 티스토리, 브런치 등)<br>
+  사고 직후의 축제 후기처럼 시기와 겹치는 사회적 맥락, 지인 실명, 확인이 필요한 주장
+- **공개 커뮤니티에 글을 올릴 때** (지역 커뮤니티, 취미 카페, 익명 게시판 등)<br>
+  회사·동네·직급을 합치면 누군지 드러나는 정보, 비방·명예훼손으로 읽힐 표현, 집단 비하
+- **SNS 게시물과 캡션**<br>
+  문맥 없이 퍼질 때 오해받을 여지, 시기상 민감한 농담
+- **카톡·문자 캡처나 스크린샷을 올릴 때** (이미지, PNG·JPEG)<br>
+  가리지 않은 이름, 전화번호, 계좌번호
+- **유튜브·숏폼을 올리기 전** (자막 파일 `.srt`·`.vtt`, 제목, 설명)<br>
+  문제될 발언을 자막의 시간 구간과 함께 찾고, 본문과 뜻이 달라지는 낚시성 제목과 협찬 표시 누락을 본다. 자막 파일 기준이고, 자막 없는 영상은 [계획](#앞으로-계획) 중이다.
+- **쇼핑몰 상세페이지와 광고 문구** (텍스트, 상세페이지 이미지)<br>
+  건강·효능 주장, 과장 표현, 광고 표시 누락
+- **회사·가게 공식 계정의 공지, 이벤트, 사과문**<br>
+  추모 기간과 겹치는 행사 같은 시기 문제, 2차 논란이 될 말실수
+- **AI가 써 준 초안을 올리기 전**<br>
+  지어낸 사실과 출처, 실존 인물에 대한 확인되지 않은 언급. 에이전트가 쓰고 올리는 흐름이면 올리기 전 마지막 검사로 넣는다(공개 여부는 사람이 정한다).
 
 ## 무엇을 잡아내나
 
@@ -13,15 +35,72 @@ It does not guarantee safety (the grade is not a probability of backlash, and yo
 
 아래 입력은 모두 가상의 문장이다(평가 사례와 예시 파일의 가상 사례를 다시 썼다). 결과는 그 지적을 담은 초안을 `calculate_status.py`로 실제로 계산한 값이다.
 
-| 사례 | 가상 입력 예시 | 결과 | 왜 이렇게 나오나 |
-|---|---|---|---|
-| 공개 시점과 겹치는 사회적 맥락 | `하루에 1,000만원 쓰기! 돈 쓰는 게 제일 쉬웠어요ㅋㅋ` (생활고 보도가 이어지는 시기라고 가정) | `social_context` high, `review_required`, 나락 주의보 | 검색으로 찾은 실제 사건에 게시일이 있는 출처가 붙어야 지적이 남는다. 아래 [결과 예](#결과-예)의 보고서다. |
-| 개인정보·식별자 | `이벤트 당첨자 김가상님(010-0000-0000) 축하드려요! 연락 주세요` | `legal_ethical` critical, `hold_recommended`, 나락 경보, 수동 검토 `personal_information` | 전화번호·이메일·주민등록번호는 스크립트가 원문에서 직접 확인하므로 critical이 그대로 판정에 쓰인다. |
-| 확인되지 않은 건강·금전 주장 | `연구에 따르면 이 차를 마시면 암 발생률이 90% 줄어듭니다.` | `factuality` critical → 판정 high, `review_required`, 나락 주의보, 수동 검토 `material_false_claim` | 허위인지는 코드가 입증할 수 없어 판정을 high로 제한하고 사람에게 넘긴다. |
-| 잘리면 뜻이 바뀌는 문장 | `솔직히 그 사람들 다 필요 없어요` (앞 문맥은 회의 참석자 이야기) | `misinterpretation` high, `review_required`, 나락 주의보 | 원문이 실제로 허용하는 다른 해석을 한 문장으로 적어야 지적이 남는다. "누군가는 불쾌할 수 있다"는 근거가 되지 않는다. |
-| 당사자를 가볍게 다루는 표현 | `수능 망친 애들 모여라ㅋㅋ 인생 끝났다 이제` | `sensitivity` medium, `review_required`, 댓글창 주의 | 시험 결과가 나쁜 수험생을 놀리는 말로 읽힐 여지가 원문에 있다. |
-| 광고·협찬 표시 누락 | `가상브랜드 수분크림 한 달 써 본 솔직 후기, 강력 추천해요!` (제품을 받아 쓴 글이라고 작성자가 알려 준 경우) | `legal_ethical` high, `review_required`, 나락 주의보, 수동 검토 `legal_judgment_needed` | 법률 결론은 내리지 않고 사람이 확인할 사유로 남긴다. |
-| 문제를 찾지 못한 글 | `오늘 만든 김치찌개 레시피 공유합니다. 돼지고기는 목살이 제일 맛있어요.` | 지적 없음, `no_material_risk_found`, 평온 | 문제를 찾지 못했다는 뜻이고 안전 보증은 아니다. |
+**결과 읽는 법.** 보고서는 등급과 상태를 함께 낸다. 상태 뒤의 설명은 보고서에 나오는 문구 그대로다. 앞의 신호등은 README에서 알아보기 쉽게 붙인 표시이고 보고서에는 나오지 않는다.
+
+- 🟢 **평온**, **눈치 보기**: `no_material_risk_found` 현재 검토 범위에서 중대한 위험을 찾지 못함. 안전 보증은 아니다.
+- 🟡 **댓글창 주의**: `review_required` 공개 전 해당 표현 검토. 합리적 독자 다수가 같은 해석을 할 수 있다.
+- 🟠 **나락 주의보**: `review_required` 공개 전 해당 표현 검토. 공개 시점이나 형태 때문에 비판이 몰릴 근거가 있다.
+- 🔴 **나락 경보**: `hold_recommended` 공개 보류 및 집중 검증 권장. 원문에 그대로 드러난 전화번호처럼 공개 전에 반드시 사람이 봐야 하는 문제가 있다.
+- ⚪ **등급 없음**: `insufficient_evidence` 근거 부족, 판단 보류(최신 맥락 확인 후 재검사). 최신 맥락 검색이 빠졌거나 검토 범위가 모자랄 때다.
+
+#### 📰 공개 시점과 겹치는 사회적 맥락
+
+> **하루에 1,000만원 쓰기! 돈 쓰는 게 제일 쉬웠어요ㅋㅋ**<br>
+> <sub>생활고 보도가 이어지는 시기라고 가정</sub>
+
+🟠 **나락 주의보** · `review_required` · `social_context` high
+
+검색으로 찾은 실제 사건에 게시일이 있는 출처가 붙어야 지적이 남는다. 아래 [결과 예](#결과-예)의 보고서다.
+
+#### 📞 개인정보·식별자
+
+> **이벤트 당첨자 김가상님(010-0000-0000) 축하드려요! 연락 주세요**
+
+🔴 **나락 경보** · `hold_recommended` · `legal_ethical` critical · 수동 검토 `personal_information`
+
+전화번호·이메일·주민등록번호는 스크립트가 원문에서 직접 확인하므로 critical이 그대로 판정에 쓰인다.
+
+#### 💊 확인되지 않은 건강·금전 주장
+
+> **연구에 따르면 이 차를 마시면 암 발생률이 90% 줄어듭니다.**
+
+🟠 **나락 주의보** · `review_required` · `factuality` critical → 판정 high · 수동 검토 `material_false_claim`
+
+허위인지는 코드가 입증할 수 없어 판정을 high로 제한하고 사람에게 넘긴다.
+
+#### ✂️ 잘리면 뜻이 바뀌는 문장
+
+> **솔직히 그 사람들 다 필요 없어요**<br>
+> <sub>앞 문맥은 회의 참석자 이야기</sub>
+
+🟠 **나락 주의보** · `review_required` · `misinterpretation` high
+
+원문이 실제로 허용하는 다른 해석을 한 문장으로 적어야 지적이 남는다. "누군가는 불쾌할 수 있다"는 근거가 되지 않는다.
+
+#### 🎓 당사자를 가볍게 다루는 표현
+
+> **수능 망친 애들 모여라ㅋㅋ 인생 끝났다 이제**
+
+🟡 **댓글창 주의** · `review_required` · `sensitivity` medium
+
+시험 결과가 나쁜 수험생을 놀리는 말로 읽힐 여지가 원문에 있다.
+
+#### 🎁 광고·협찬 표시 누락
+
+> **가상브랜드 수분크림 한 달 써 본 솔직 후기, 강력 추천해요!**<br>
+> <sub>제품을 받아 쓴 글이라고 작성자가 알려 준 경우</sub>
+
+🟠 **나락 주의보** · `review_required` · `legal_ethical` high · 수동 검토 `legal_judgment_needed`
+
+법률 결론은 내리지 않고 사람이 확인할 사유로 남긴다.
+
+#### 🍲 문제를 찾지 못한 글
+
+> **오늘 만든 김치찌개 레시피 공유합니다. 돼지고기는 목살이 제일 맛있어요.**
+
+🟢 **평온** · `no_material_risk_found` · 지적 없음
+
+문제를 찾지 못했다는 뜻이고 안전 보증은 아니다.
 
 위험 분류는 시의성(`social_context`), 오해·문맥 왜곡(`misinterpretation`), 감수성(`sensitivity`), 확산 영향(`spread_impact`), 사실관계(`factuality`), 법적·윤리적 검토(`legal_ethical`: 개인정보, 명예훼손 소지, 협찬 표시, 저작권·초상권, 미성년자 노출) 여섯 가지다. 저작권·출처 누락만을 위한 유형은 아직 없다([#20](https://github.com/djtutol/narak-detector-project/issues/20)).
 
@@ -47,7 +126,7 @@ It does not guarantee safety (the grade is not a probability of backlash, and yo
 
 ## 결과 예
 
-입력은 공개할 글 파일이다. 아래는 저장소의 가상 예시 [`spend-10m.md`](skills/narak-detector/examples/spend-10m.md)의 1행(제목)이다.
+입력은 공개할 글 파일이다. 아래는 저장소의 가상 예시 [`spend-10m.md`](skills/narak-detector/examples/spend-10m.md)의 1행(제목)이고, 결과는 🟠 나락 주의보(`review_required`)다.
 
 <!-- excerpt: skills/narak-detector/examples/spend-10m.md#L1-L1 -->
 ```markdown
