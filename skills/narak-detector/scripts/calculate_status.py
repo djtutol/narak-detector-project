@@ -127,7 +127,7 @@ LIMIT_NO_SOCIAL = ToolText("시의성 및 사회적 맥락 항목을 검토하�
 LIMIT_RECHECK = ToolText("검색 시점이 공개 예정 시각보다 24시간 넘게 이르다. 공개 직전에 다시 검사해야 한다.")
 LIMIT_PUBLISH_ASSUMED = ToolText("공개 예정 시각이 주어지지 않아 분석 시점을 공개 시각으로 가정했다.")
 LIMIT_TZ_ASSUMED = ToolText("시간대가 없는 공개 시각을 한국 시간(KST, +09:00)으로 가정했다.")
-# 지원 범위는 README와 SKILL.md의 "한국어 콘텐츠를 한국에 공개하는 경우" 문구와 같은 뜻으로 적는다(이슈 #21).
+# 지원 범위는 docs/LIMITS.md와 SKILL.md의 "한국어 콘텐츠를 한국에 공개하는 경우" 문구와 같은 뜻으로 적는다(이슈 #21).
 LIMIT_MARKET_NOT_KR = ToolText(
     "대상 지역(market)이 KR이 아니다. 개인정보 후보 감지(이메일 말고는 한국 형식만)와 맥락 조사 기준은 한국 기준이고,"
     " 지정한 지역의 기준으로 바뀌지 않았다."

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="372" viewBox="0 0 520 372" role="img" aria-labelledby="title" font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif">
+  <title id="title">글에서 나락 주의보를 찾고 수정안을 보여 주는 예</title>
+  <g id="original">
+    <rect x="1" y="1" width="518" height="108" rx="12" fill="#151b23" stroke="#3d444d" stroke-width="1.5"/>
+    <text x="24" y="32" font-size="18" fill="#a5b0bc">올리려던 글</text>
+    <text x="24" y="64" font-size="22" font-weight="700" fill="#f0f6fc">하루에 1,000만원 쓰기!</text>
+    <text x="24" y="94" font-size="22" font-weight="700" fill="#f0f6fc">돈 쓰는 게 제일 쉬웠어요ㅋㅋ</text>
+  </g>
+  <path d="M260 116v18m-8-8 8 8 8-8" fill="none" stroke="#a5b0bc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="grade">
+    <rect x="1" y="142" width="518" height="88" rx="12" fill="#3a2110" stroke="#db6d28" stroke-width="2"/>
+    <circle cx="36" cy="172" r="11" fill="#ff8a2a"/>
+    <text x="58" y="181" font-size="26" font-weight="700" fill="#f0f6fc">나락 주의보</text>
+    <text x="24" y="214" font-size="18" fill="#f0f6fc">공개 전 해당 표현 검토</text>
+  </g>
+  <path d="M260 237v18m-8-8 8 8 8-8" fill="none" stroke="#a5b0bc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="edit">
+    <rect x="1" y="263" width="518" height="108" rx="12" fill="#12261b" stroke="#2ea043" stroke-width="1.5"/>
+    <text x="24" y="294" font-size="18" fill="#a5b0bc">수정안</text>
+    <text x="24" y="326" font-size="22" font-weight="700" fill="#f0f6fc">하루 1,000만원 소비 체험,</text>
+    <text x="24" y="356" font-size="22" font-weight="700" fill="#f0f6fc">실제로 그만한 가치가 있었을까?</text>
+  </g>
+</svg>

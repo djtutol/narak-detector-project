@@ -4,7 +4,7 @@
 - ① SRT와 VTT 예시로 다섯 단계가 끝까지 돌고 위치가 시간으로 나온다: ExamplePipelineTests
 - ② 자막 본문에 없는 인용은 계산 단계에서 근거 부족으로 빠진다: CueQuoteTests
 - ③ 텍스트·Markdown 입력의 출력은 전과 같다: tests/test_text_regression.py
-- ④ 문서: DocumentTests(지원 입력과 한계 문장이 SKILL.md, README.md에 있는지)
+- ④ 문서: DocumentTests(지원 입력과 한계 문장이 SKILL.md, README.md, docs/LIMITS.md에 있는지)
 독립 검증 1회차(PR #59)의 수정: QueryPrecheckTests(검색 전 검사를 사후 검사와 같은 글로), GluedIdentifierTests(태그를 지우면
 앞 숫자와 붙는 식별자), BrokenFileTests의 STYLE·REGION·WEBVTT 줄 화살표와 범위를 넘는 숫자 참조, CueQuoteTests의 일부만
 걸친 칸(지금 동작 고정)과 자막의 장면 위치 보류 사유.
@@ -946,10 +946,10 @@ class ExamplePipelineTests(unittest.TestCase):
 
 
 class DocumentTests(unittest.TestCase):
-    """완료 기준 ④: SKILL.md와 README.md가 자막 입력과 그 한계를 말한다."""
+    """완료 기준 ④: SKILL.md, README.md, docs/LIMITS.md가 자막 입력과 그 한계를 말한다."""
 
-    def test_skill_and_readme_mention_subtitles_and_limit(self):
-        for path in (SKILL_DIR / "SKILL.md", ROOT / "README.md"):
+    def test_documents_mention_subtitles_and_limit(self):
+        for path in (SKILL_DIR / "SKILL.md", ROOT / "README.md", ROOT / "docs" / "LIMITS.md"):
             text = path.read_text(encoding="utf-8")
             with self.subTest(path=path.name):
                 self.assertIn(".srt", text)
