@@ -1062,7 +1062,7 @@ class SkillFileTests(unittest.TestCase):
         self.assertIn("본인 또는 검사 권한이 있는 콘텐츠만", self.text())
 
     def test_no_m2_media_examples(self):
-        for path in [SKILL_DIR / "SKILL.md", ROOT / "README.md", ROOT / "docs" / "PROJECT.md"]:
+        for path in [SKILL_DIR / "SKILL.md", *ROOT.glob("README*.md"), *(ROOT / "docs").glob("*.md")]:
             with self.subTest(path=path.relative_to(ROOT).as_posix()):
                 text = path.read_text(encoding="utf-8")
                 m = re.search(r"/narak-detector \S+\.(png|jpg|mp4|mp3|wav)", text)

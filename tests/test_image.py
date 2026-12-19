@@ -1404,14 +1404,21 @@ class ExampleTests(unittest.TestCase):
 class DocumentTests(unittest.TestCase):
     """완료 기준 ④와 소유자 결정 1: 문서가 이미지 입력의 절차와 한계를 말한다."""
 
-    def test_skill_and_readme(self):
-        for path in (SKILL_DIR / "SKILL.md", ROOT / "README.md"):
+    def test_skill_and_limits_doc(self):
+        for path in (SKILL_DIR / "SKILL.md", ROOT / "docs" / "LIMITS.md"):
             text = path.read_text(encoding="utf-8")
             with self.subTest(path=path.name):
                 self.assertIn("--image", text)
                 self.assertIn("에이전트가 본 결과이며 사람이 그 장면을 확인해야 한다", text)
                 self.assertIn("가린 사본", text)
                 self.assertNotIn("기기 밖으로 나가지 않는다", text)
+
+    def test_readme_asks_for_masked_copy(self):
+        # 첫 화면(ADR 0015)에도 가린 사본 안내를 남기고, 어느 사용자 문서도 자료가 기기에 남는다고 말하지 않는다.
+        self.assertIn("가린 사본", (ROOT / "README.md").read_text(encoding="utf-8"))
+        for path in [*ROOT.glob("README*.md"), *(ROOT / "docs").glob("*.md")]:
+            with self.subTest(path=path.name):
+                self.assertNotIn("기기 밖으로 나가지 않는다", path.read_text(encoding="utf-8"))
 
     def test_skill_forbids_agent_self_check(self):
         text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")

@@ -166,7 +166,7 @@ MVP는 숫자 점수(0~100)와 가중 평균을 쓰지 않는다. LLM이 매긴 
 
 ```text
 narak-detector/            (저장소 루트, 스킬 폴더는 skills/narak-detector/. ADR 0008)
-├── README.md
+├── README.md, README.en.md   (첫 화면. 자세한 사용자 문서는 docs/에 둔다. ADR 0015)
 ├── AGENTS.md
 ├── .claude-plugin/, .codex-plugin/, .agents/plugins/   (플러그인 매니페스트)
 ├── skills/narak-detector/

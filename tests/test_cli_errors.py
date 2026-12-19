@@ -679,7 +679,7 @@ class GuardTests(unittest.TestCase):
 
 
 class ExitCodeDocsTests(unittest.TestCase):
-    """README와 SKILL.md가 네 스크립트의 종료 코드 규칙을 한 곳에 적는다."""
+    """docs/USAGE.md와 SKILL.md가 네 스크립트의 종료 코드 규칙을 한 곳에 적는다."""
 
     def section(self, path: Path, start: str) -> str:
         text = path.read_text(encoding="utf-8")
@@ -687,8 +687,8 @@ class ExitCodeDocsTests(unittest.TestCase):
         end = text.find("\n\n", i)
         return text[i:] if end < 0 else text[i:end]
 
-    def test_readme_rule_covers_every_script(self):
-        rule = self.section(ROOT / "README.md", "스크립트의 종료 코드")
+    def test_usage_doc_rule_covers_every_script(self):
+        rule = self.section(ROOT / "docs" / "USAGE.md", "스크립트의 종료 코드는")
         for word in ("extract_content.py", "search_support.py", "calculate_status.py", "generate_report.py",
                      "`draft: `", "`schema: `", f"`{READ_ERROR}`", f"`{WRITE_ERROR}`", "`usage:`", "ADR 0007"):
             self.assertIn(word, rule)
@@ -708,10 +708,10 @@ class ExitCodeDocsTests(unittest.TestCase):
 
     def test_unreadable_content_cases_are_separated(self):
         # 이슈 #35: 원문 파일을 열지 못한 경우(경고)와 UTF-8이 아닌 경우(1)를 나눠 적는다.
-        readme = self.section(ROOT / "README.md", "스크립트의 종료 코드")
+        usage = self.section(ROOT / "docs" / "USAGE.md", "스크립트의 종료 코드는")
         adr = (ROOT / "docs" / "adr" / "0007-cli-exit-codes-all-scripts.md").read_text(encoding="utf-8")
         doc = (SKILL_DIR / "scripts" / "calculate_status.py").read_text(encoding="utf-8").split('"""')[1]
-        for text in (readme, adr, doc):
+        for text in (usage, adr, doc):
             self.assertRegex(text, "열(지 못| 수 없)")
             self.assertIn("UTF-8이 아니", text)
 
