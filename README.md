@@ -1,11 +1,14 @@
 # 나락 감지기 (Narak Detector)
 
-**올리기 전에, 논란이 될 문장을 먼저 찾아 드려요.** · [English](README.en.md)
+**올리기 전에, 논란이 될 문장을 먼저 찾아 드려요.**<br>
+[English](README.en.md)
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-example-dark.svg">
   <img src="docs/images/readme-example-light.svg" width="520" alt="가상 사례 그림. 올리려던 글 '하루에 1,000만원 쓰기! 돈 쓰는 게 제일 쉬웠어요ㅋㅋ'가 나락 주의보를 받고, 수정안 '하루 1,000만원 소비 체험, 실제로 그만한 가치가 있었을까?'로 바뀐다.">
 </picture>
+</p>
 
 Claude Code와 Codex에 설치해 쓰는 스킬이에요. 내가 올릴 글을 읽고, 논란이 될 수 있는 부분과 이유, 고친 문장을 보고서로 만들어요.
 

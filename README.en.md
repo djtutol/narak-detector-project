@@ -1,11 +1,14 @@
 # Narak Detector (나락 감지기)
 
-**Find the line that could backfire before you post it.** · [한국어](README.md)
+**Find the line that could backfire before you post it.**<br>
+[한국어](README.md)
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-example-dark.svg">
   <img src="docs/images/readme-example-light.svg" width="520" alt="Fictional example in Korean. The draft title 'Spending 10 million won in a day! Spending money was the easiest thing ever lol' gets the grade 'Narak advisory', and the suggested edit is 'A day of spending 10 million won: was it really worth that much?'">
 </picture>
+</p>
 
 Narak Detector is an Agent Skill for Claude Code and Codex that reviews your own content before you publish it (text and Markdown, SRT/VTT subtitles, PNG/JPEG images) for reputation risk, and writes a JSON + Markdown report with evidence, possible readings, counter-arguments and minimal edits. ("Narak" is Korean slang for a public downfall.)
 
