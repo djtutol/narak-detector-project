@@ -55,12 +55,12 @@ Codex도 두 줄이면 돼요: [Codex 설치](docs/INSTALL.md#codex-github) · [
 
 ## 꼭 알아 두세요
 
-- 글과 이미지는 Claude Code나 Codex가 쓰는 AI 회사(Anthropic, OpenAI 등)로 전달될 수 있어요. 공개 전 비밀 자료라면 그 회사의 데이터 처리 조건을 먼저 확인하세요.
+- 글과 자막은 내용 전체가 Claude Code나 Codex가 쓰는 AI 회사(Anthropic, OpenAI 등)로 전달돼요. 이미지는 Claude Code나 Codex가 AI 모델을 어디서 돌리느냐에 따라 전달될 수 있어요. 공개 전 비밀 자료라면 그 회사의 데이터 처리 조건을 먼저 확인하세요.
 - 사진은 다른 사람의 얼굴, 문서, 차량 번호판을 가린 사본으로 넘겨 주세요. 자막은 글자만 읽고, 영상의 화면과 소리는 보지 않아요.
 - 한국어로 한국에 공개하는 콘텐츠가 기준이에요. 웹 검색으로 최신 이슈를 확인하지 못하면 판단을 보류해요.
 - 내가 올릴 콘텐츠를 고치는 데 쓰세요. 남의 글에서 공격할 거리를 찾는 도구가 아니에요.
 
-모든 보고서의 맨 위에는 이 안내가 붙어요. `no_material_risk_found`는 중대한 위험을 찾지 못했다는 뜻이에요.
+Markdown 보고서의 제목 바로 아래에는 이 안내가 붙어요. `no_material_risk_found`는 중대한 위험을 찾지 못했다는 뜻이에요.
 
 <!-- excerpt-lines: skills/narak-detector/examples/spend-10m.report.md#L3 -->
 > 등급은 가장 심각한 발견 사항을 기준으로 한 표시이며 실제 논란 확률이 아닙니다. `no_material_risk_found`도 안전을 보증하지 않으며, 공개 여부는 사람이 결정합니다.
