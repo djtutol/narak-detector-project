@@ -1,15 +1,60 @@
 {
   "name": "narak-detector",
   "version": "0.2.0",
-  "description": "본인이 한국에 공개할 한국어 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)를 공개 전에 검토해, 공개 시점의 사회적 맥락과 오해 가능성에서 오는 평판 리스크를 근거와 함께 보고서(JSON+Markdown)로 만드는 Agent Skill. 영상·음성 파일은 다루지 않는다.",
-  "author": { "name": "djtutol" },
+  "description": "Reviews your own Korean-language posts, subtitle files (SRT, VTT) and images (PNG, JPEG) before you publish them in Korea, and reports reputation risks with evidence and suggested edits. It does not guarantee safety, and you decide whether to publish.",
+  "author": {
+    "name": "djtutol",
+    "url": "https://github.com/djtutol"
+  },
+  "homepage": "https://github.com/djtutol/narak-detector-project",
   "repository": "https://github.com/djtutol/narak-detector-project",
   "license": "MIT",
+  "keywords": [
+    "korean",
+    "korea",
+    "content-review",
+    "pre-publish",
+    "reputation-risk",
+    "blog",
+    "subtitles",
+    "social-media",
+    "나락 감지기"
+  ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "나락 감지기",
-    "shortDescription": "공개 전 한국어 텍스트·자막·이미지의 평판 리스크 검토",
+    "displayName": "Narak Detector",
+    "shortDescription": "Check Korean drafts for risks",
+    "longDescription": "Narak Detector reviews content you are about to publish and points out what could draw reasonable criticism, before you post it. (\"Narak\" is Korean slang for a public downfall.)\n\nWho it is for: people who publish Korean-language content in Korea, such as blog posts, video scripts, captions, ad copy and notices. The skill's instructions and reports are in Korean.\n\nWhat it does:\n- Reads text or Markdown, subtitle files written by a person (SRT, VTT) and images (PNG, JPEG).\n- Uses the web search of the app you run it in to look for recent news that overlaps with your publishing time.\n- Writes a report (JSON and Markdown) that quotes each passage and gives a possible reading, a counter-argument, the evidence and a small suggested edit.\n\nLimits:\n- It does not guarantee safety. The grade is not a probability of backlash, and finding no material risk is not an approval. You decide whether to publish.\n- Without web search it ends with \"insufficient evidence\" instead of a verdict.\n- It does not read video or audio files.\n- It is for your own content, or content you are authorized to review. It is not for finding attack points in other people's content.\n- It needs an environment that can run Python 3.10 or later.\n\nData: the AI provider behind the app you use processes your text. The plugin has no server and does not send your content to its maker. See the privacy notice for details.",
     "developerName": "djtutol",
-    "category": "Productivity"
+    "category": "Productivity",
+    "capabilities": [
+      "Review your own Korean drafts before publishing",
+      "Check recent news context with web search",
+      "Write a report with suggested edits"
+    ],
+    "websiteURL": "https://github.com/djtutol/narak-detector-project",
+    "supportURL": "https://github.com/djtutol/narak-detector-project/issues",
+    "privacyPolicyURL": "https://github.com/djtutol/narak-detector-project/blob/main/docs/PRIVACY.en.md",
+    "defaultPrompt": [
+      "Check whether my Korean blog post is OK to publish in Korea.",
+      "Review my Korean subtitle file for reputation risks before I upload the video.",
+      "Check this Korean thumbnail image before I post it."
+    ],
+    "brandColor": "#3B5BDB",
+    "brandColorDark": "#8CA2FF",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "publication": {
+        "translations": {
+          "ko-KR": {
+            "subtitle": "올리기 전에 논란될 문장을 찾아요",
+            "description": "나락 감지기(Narak Detector)는 내가 올릴 글, 자막, 이미지를 공개하기 전에 읽고, 논란이 될 수 있는 부분과 이유, 고친 문장을 보고서로 만듭니다. 한국어 콘텐츠를 한국에 공개할 때를 기준으로 합니다.\n\n하는 일:\n- 글(텍스트, Markdown), 사람이 쓴 자막 파일(SRT, VTT), 이미지(PNG, JPEG)를 읽습니다.\n- 쓰는 앱의 웹 검색으로 공개 시점과 겹치는 최근 이슈를 찾습니다.\n- 원문 인용, 가능한 해석, 반론, 근거, 최소 수정안을 담은 보고서(JSON, Markdown)를 씁니다.\n\n한계:\n- 안전을 보증하지 않습니다. 등급은 실제 논란 확률이 아니며, 올릴지 말지는 직접 정합니다.\n- 웹 검색을 쓸 수 없으면 판단을 보류합니다.\n- 영상과 음성 파일은 읽지 않습니다.\n- 내 콘텐츠나 검사할 권한이 있는 콘텐츠에만 씁니다. 남의 글에서 공격할 거리를 찾는 도구가 아닙니다.\n- Python 3.10 이상을 실행할 수 있는 환경이 필요합니다.\n\n데이터: 글은 쓰는 앱의 AI 제공자가 처리합니다. 이 플러그인은 서버가 없고 콘텐츠를 제작자에게 보내지 않습니다. 자세한 내용은 개인정보 안내에 있습니다."
+          }
+        }
+      }
+    }
   }
 }

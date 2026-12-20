@@ -29,8 +29,34 @@ python -m unittest discover -s tests -v
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
 | `README.md`, `README.en.md` | 첫 화면(한국어, 영어). 자세한 내용은 `docs/`에 둔다([ADR 0015](adr/0015-readme-first-screen.md)) |
 | `docs/` | 사용자 문서(사례, 설치, 사용법, 한계), 개발 안내, 명세, 로드맵, ADR |
+| `assets/` | 플러그인 아이콘(원본 SVG와 디렉터리 제출용 PNG) |
+| `docs/PRIVACY.md`, `docs/PRIVACY.en.md`, `docs/USAGE.en.md` | 디렉터리 소개에서 연결하는 개인정보 안내와 영어 사용 예([ADR 0016](adr/0016-directory-listing.md)) |
 | `docs/images/` | README 그림(밝은 화면용, 어두운 화면용 SVG) |
 | `CONTRIBUTING.md` | 기여 안내(평가 사례와 시험 자료 규칙) |
+
+## 공식 디렉터리 제출 준비
+
+근거 문서와 결정은 [ADR 0016](adr/0016-directory-listing.md)에 있다. 로그인과 제출은 저장소 소유자가 포털에서 직접 한다.
+
+Anthropic은 GitHub 저장소를 읽는다. 플러그인 폴더는 저장소 루트라서 추적하는 파일 전부(테스트와 문서 포함)가 검사 대상이다. 제출 전에 빈 설정 폴더로 검증한다. Claude Code 2.1.351의 `--profile directory`는 디렉터리 검사의 일부를 함께 돌린다.
+
+```sh
+CLAUDE_CONFIG_DIR="$(mktemp -d)" claude plugin validate . --strict --profile directory
+```
+
+OpenAI에는 ZIP을 올린다. 커밋한 내용으로 아래처럼 만들고, ZIP은 커밋하지 않는다. 훅, 앱, MCP 서버는 넣지 않는다.
+
+```sh
+git archive --format=zip -o ../narak-detector-openai.zip HEAD .codex-plugin assets/icon.png skills LICENSE
+```
+
+아이콘을 바꾸면 원본 SVG를 고친 뒤 Chrome으로 PNG를 다시 만든다(Chrome 실행 파일 이름은 환경마다 다르다).
+
+```sh
+chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1024,1024 --screenshot="$PWD/assets/icon.png" "file://$PWD/assets/icon.svg"
+```
+
+`tests/test_directory_listing.py`가 소개 글의 길이, 아이콘 규격, 파일 한도, ZIP의 내용, 사용 예의 결과를 확인한다. 포털은 그 밖의 검사와 보안 검사를 더 한다.
 
 ## 개발 문서
 

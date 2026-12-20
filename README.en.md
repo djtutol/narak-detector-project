@@ -59,6 +59,6 @@ Ask in Korean and give the file path. This one means "Check whether this post is
 
 ## More (in Korean)
 
-[Cases and grades](docs/CASES.md) · [Install](docs/INSTALL.md) · [Usage and inputs](docs/USAGE.md) · [Limits and data flow](docs/LIMITS.md) · [Development](docs/DEVELOPMENT.md)
+[Cases and grades](docs/CASES.md) · [Install](docs/INSTALL.md) · [Usage and inputs](docs/USAGE.md) · [Limits and data flow](docs/LIMITS.md) · [Development](docs/DEVELOPMENT.md) · [Privacy notice (English)](docs/PRIVACY.en.md)
 
 MIT License. See [`LICENSE`](LICENSE).

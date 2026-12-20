@@ -71,6 +71,7 @@ Markdown 보고서의 제목 바로 아래에는 이 안내가 붙어요. `no_ma
 - [설치](docs/INSTALL.md)
 - [사용법과 지원하는 입력](docs/USAGE.md)
 - [한계와 데이터 흐름](docs/LIMITS.md)
+- [개인정보 안내](docs/PRIVACY.md): 파이썬 스크립트를 실행하고 `narak-reports/`에 파일을 남겨요. 내 글을 제작자에게 보내지 않아요.
 - [개발 안내](docs/DEVELOPMENT.md) · [기여 안내](CONTRIBUTING.md) · [변경 기록](CHANGELOG.md)
 
 ## 라이선스
