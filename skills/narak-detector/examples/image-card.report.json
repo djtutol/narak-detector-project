@@ -3,7 +3,7 @@
   "grade": "나락 주의보",
   "max_severity": "high",
   "confidence": "medium",
-  "schema_version": "0.8",
+  "schema_version": "0.9",
   "analyzed_at": "2026-12-10T09:30:00+09:00",
   "timing": {
     "publish_at": "2026-12-10T12:00:00+09:00",
@@ -44,6 +44,10 @@
         "format": "png",
         "size_bytes": 65162,
         "metadata_kinds": [],
+        "qr_check": {
+          "result": "none_seen",
+          "finding_ids": []
+        },
         "file_verified": true
       }
     ]
@@ -212,7 +216,8 @@
     "인용 대조의 기준 문서는 다른 도구가 미디어에서 만든 파생 문서다(input.derived_from). 계산 단계는 원문 파일(--content)을 읽어 그 해시가 초안에 적힌 파생 문서 해시(document_sha256)와 같은 것을 확인했다. 도구, 모델, 버전, 만든 시각은 초안에 적힌 기록이라 확인하지 못했고, 문서가 원본 미디어와 맞는지(오인식, 빠진 말)도 대조하지 않았다.",
     "이미지 입력은 에이전트(호스트의 모델)가 이미지를 보고 옮겨 적은 글자 문서와 화면 지적을 기준으로 검토했다. 에이전트가 본 결과이며, 사람이 그 장면을 확인해야 한다. 계산 단계는 이미지의 화소를 해석하지 않아, 옮겨 적은 글자가 이미지와 맞는지, 빠진 글자가 없는지, 화면 지적이 그 영역에 실제로 있는지 확인하지 못했다.",
     "이미지 파일(M001)은 계산 단계가 --image로 다시 읽어 SHA-256, 크기, 형식, 메타데이터 종류가 추출본(images)과 같은 것을 확인했다.",
-    "이미지 메타데이터는 PNG의 eXIf·글자 덩어리(tEXt, zTXt, iTXt)·tIME·그 밖의 보조 덩어리와 JPEG의 화상 자료 앞 자리(EXIF, XMP, IPTC, 주석, 그 밖의 APP 자리)가 있는지와 EXIF의 일부 태그 번호만 확인했다. XMP, IPTC, 제조사 고유 자료의 내용, EXIF 값 자체의 유효성, 색 프로필(PNG iCCP, JPEG ICC_PROFILE)과 JFXX 안쪽, JPEG 화상 자료 뒤의 자료는 해석하지 않았다."
+    "이미지 메타데이터는 PNG의 eXIf·글자 덩어리(tEXt, zTXt, iTXt)·tIME·그 밖의 보조 덩어리와 JPEG의 화상 자료 앞 자리(EXIF, XMP, IPTC, 주석, 그 밖의 APP 자리)가 있는지와 EXIF의 일부 태그 번호만 확인했다. XMP, IPTC, 제조사 고유 자료의 내용, EXIF 값 자체의 유효성, 색 프로필(PNG iCCP, JPEG ICC_PROFILE)과 JFXX 안쪽, JPEG 화상 자료 뒤의 자료는 해석하지 않았다.",
+    "QR 코드가 있는지와 그 위치, 쓰임은 에이전트가 이미지를 눈으로 보고 적은 것이고 계산 단계는 확인하지 못했다. 작거나 흐리거나 가려진 QR은 놓칠 수 있어, 찾지 못했다는 것이 없다는 보장은 아니다. 이 스킬은 QR을 해독하지 않는다."
   ],
   "withheld_findings": []
 }

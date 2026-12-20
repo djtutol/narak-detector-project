@@ -3,7 +3,7 @@
   "grade": "나락 주의보",
   "max_severity": "high",
   "confidence": "medium",
-  "schema_version": "0.8",
+  "schema_version": "0.9",
   "analyzed_at": "2026-12-09T10:00:00+09:00",
   "market": "KR",
   "platform": "youtube",

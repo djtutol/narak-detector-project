@@ -322,7 +322,10 @@ def image_input(extracted: dict, meta: dict) -> dict:
             "model_version": None,
             "created_at": meta["analyzed_at"],
         },
-        "media": [dict(m, metadata_kinds=list(m["metadata_kinds"])) for m in images],
+        # qr_check는 추출 단계의 기록이 아니라 에이전트가 이미지를 보고 채우는 칸이다. 채우지 않으면 not_checked로 남아
+        # 계산 단계가 빠뜨린 것을 알아챈다(ADR 0017).
+        "media": [dict(m, metadata_kinds=list(m["metadata_kinds"]), qr_check={"result": "not_checked", "finding_ids": []})
+                  for m in images],
     }
 
 

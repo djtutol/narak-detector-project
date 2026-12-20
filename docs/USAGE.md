@@ -18,7 +18,7 @@
 
 결과는 현재 디렉터리의 `narak-reports/<확장자를 뺀 파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
 
-예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](../skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](../skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](../skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](../skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](../skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림)다.
+예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](../skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](../skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](../skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](../skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](../skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림), [`image-qr.report.md`](../skills/narak-detector/examples/image-qr.report.md)(QR 코드가 보이는 그림)다.
 
 ## 지원하는 입력
 
@@ -26,7 +26,7 @@
 |---|---|---|
 | 텍스트·Markdown | `.md`, `.markdown`, `.txt`, 확장자 없는 파일 | 스크립트가 줄 단위로 읽고, 지적의 인용을 원문 줄과 대조한다. |
 | 자막 | `.srt`, `.vtt` (사람이 쓴 자막) | 칸마다 본문과 시간 구간을 뽑아 지적의 위치를 `00:08-00:15`처럼 적는다. 영상의 화면과 소리는 보지 않는다. |
-| 이미지 | PNG, JPEG (한 장 20MiB까지) | 에이전트의 모델이 이미지를 직접 보고, 글자는 문서로 옮겨 적고 화면의 문제는 이미지 영역 위치로 적는다. 스크립트는 OCR이나 얼굴 인식을 하지 않고 파일 형식, 해시, 메타데이터 종류만 확인한다. 화면 지적과 옮겨 적은 글자 속 식별자 지적은 판정을 high로 제한하고 사람 확인으로 넘긴다(예시 카드뉴스의 전화번호 지적은 `review_required`). |
+| 이미지 | PNG, JPEG (한 장 20MiB까지) | 에이전트의 모델이 이미지를 직접 보고, 글자는 문서로 옮겨 적고 화면의 문제는 이미지 영역 위치로 적는다. 스크립트는 OCR이나 얼굴 인식을 하지 않고 파일 형식, 해시, 메타데이터 종류만 확인한다. 화면 지적과 옮겨 적은 글자 속 식별자 지적은 판정을 high로 제한하고 사람 확인으로 넘긴다(예시 카드뉴스의 전화번호 지적은 `review_required`). 이미지마다 QR 코드가 보이는지도 확인한다. 내용은 해독하지 않으므로 사람이 직접 스캔해 봐야 한다. |
 
 ## 스크립트만 쓰기
 

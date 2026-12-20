@@ -1,4 +1,4 @@
-"""이미지 입력의 합성 예시 두 장을 만든다(이슈 #46, ADR 0013). 표준 라이브러리만 쓴다.
+"""이미지 입력의 합성 예시 세 장을 만든다(이슈 #46, ADR 0013, 0017). 표준 라이브러리만 쓴다.
 
 사용:
     python tools/make_image_examples.py skills/narak-detector/examples
@@ -7,6 +7,10 @@
 - image-photo.jpg: 사진 역할의 그림(320x240, JPEG). 사람 모양(머리와 몸통), 자동차와 글자 없는 번호판 자리, 해를 도형으로
   그린다. 실제 사람, 실제 번호판, 실제 사진이 아니다. EXIF에 꾸며낸 기기 이름, 촬영 시각, 0에 가까운 꾸며낸 촬영 위치를 넣는다
   (메타데이터 감지의 예시).
+- image-qr.png: QR 코드가 든 가게 사진 역할의 그림(480x340, 16색 팔레트 PNG). 왼쪽은 가게가 만든 포스터의 홈페이지 QR 코드,
+  오른쪽 위는 탁자에 놓인 입장권의 QR 코드, 오른쪽 아래는 QR 코드가 아닌 체크무늬다. 두 QR 코드는 실제로 스캔되고 담긴 값은
+  문서용 예시 주소(https://example.com/, https://example.com/ticket/demo)다. QR 코드의 점 배열은 저장소 밖의 도구로 만들어
+  아래 상수로 옮겼다(이 파일은 QR 코드를 만들지 않는다).
 
 같은 명령은 어느 환경에서나 같은 바이트를 만든다: PNG는 압축하지 않은 deflate 블록(zlib 판에 따라 압축 결과가 달라지지
 않게), JPEG는 8x8 블록마다 평균 색 하나(DC 계수)만 담는 최소 부호화기다(tests/test_image.py가 다시 만들어 비교한다).
@@ -23,6 +27,9 @@ GLYPHS = {
     "A": ".###.|#...#|#...#|#####|#...#|#...#|#...#", "B": "####.|#...#|#...#|####.|#...#|#...#|####.",
     "C": ".###.|#...#|#....|#....|#....|#...#|.###.", "D": "####.|#...#|#...#|#...#|#...#|#...#|####.",
     "E": "#####|#....|#....|####.|#....|#....|#####", "F": "#####|#....|#....|####.|#....|#....|#....",
+    "G": ".###.|#...#|#....|#.###|#...#|#...#|.####", "H": "#...#|#...#|#...#|#####|#...#|#...#|#...#",
+    "I": ".###.|..#..|..#..|..#..|..#..|..#..|.###.", "M": "#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#",
+    "P": "####.|#...#|#...#|####.|#....|#....|#....", "T": "#####|..#..|..#..|..#..|..#..|..#..|..#..",
     "K": "#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#", "L": "#....|#....|#....|#....|#....|#....|#####",
     "N": "#...#|##..#|#.#.#|#..##|#...#|#...#|#...#", "O": ".###.|#...#|#...#|#...#|#...#|#...#|.###.",
     "R": "####.|#...#|#...#|####.|#.#..|#..#.|#...#", "V": "#...#|#...#|#...#|#...#|#...#|.#.#.|..#..",
@@ -33,6 +40,12 @@ GLYPHS = {
     "7": "#####|....#|...#.|..#..|.#...|.#...|.#...", "8": ".###.|#...#|#...#|.###.|#...#|#...#|.###.",
     "-": ".....|.....|.....|#####|.....|.....|.....", " ": ".....|.....|.....|.....|.....|.....|.....",
 }
+# QR 코드(버전 2, 25x25, 오류 정정 L)의 점 배열. 한 행이 16진수 하나이고 위 비트가 왼쪽 점이다(1이 검은 점).
+QR_SIZE = 25
+QR_HOME = ("1fd897f 1040941 1753f5d 175ae5d 175ef5d 1049d41 1fd557f 000a300 1e5039d 15a88a2 1ec09f0 1b13c0c 14da2d7"
+           " 0f96ff1 0c59516 1509bf1 064e3ff 001d915 1fcf157 104d312 17479fa 1751edf 175b8d6 10582d4 1fd14ff")
+QR_TICKET = ("1fd447f 1044141 1748d5d 174995d 1740d5d 104b541 1fd557f 0014b00 1b4d141 01aefbe 1e66bb9 033c4ef 06f9361"
+             " 1503b12 1cedf5f 15184ed 13de9f6 001c916 1fc2d51 104cb12 17557f2 17565c3 1746e9f 1051637 1fdd149")
 CARD_LINES = ["NEW BREAD", "0 KCAL FOREVER", "CALL 010-1234-5678"]
 
 
@@ -73,6 +86,56 @@ def card_png() -> bytes:
                                 pixels[top + gy * scale + dy][left + gx * scale + dx] = 1
             left += 6 * scale
         top += 7 * scale + 24
+    raw = bytearray()
+    for row in pixels:
+        raw.append(0)  # 필터 없음
+        for x in range(0, width, 2):
+            raw.append(row[x] << 4 | row[x + 1])
+    ihdr = struct.pack(">IIBBBBB", width, height, 4, 3, 0, 0, 0)
+    plte = b"".join(bytes(c) for c in palette)
+    return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"PLTE", plte)
+            + _chunk(b"IDAT", _stored_zlib(bytes(raw))) + _chunk(b"IEND", b""))
+
+
+def qr_png() -> bytes:
+    width, height, module = 480, 340, 4
+    palette = [(170, 125, 85), (45, 35, 30), (255, 244, 214), (255, 255, 255), (200, 70, 60), (150, 108, 72)]
+    pixels = [[0] * width for _ in range(height)]
+
+    def rect(x: int, y: int, w: int, h: int, color: int) -> None:
+        for yy in range(y, y + h):
+            pixels[yy][x:x + w] = [color] * w
+
+    def text(line: str, left: int, top: int, scale: int, color: int) -> None:
+        for ch in line:
+            for gy, row in enumerate(GLYPHS[ch].split("|")):
+                for gx, on in enumerate(row):
+                    if on == "#":
+                        rect(left + gx * scale, top + gy * scale, scale, scale, color)
+            left += 6 * scale
+
+    def qr(rows: str, left: int, top: int) -> None:
+        """조용한 여백 4칸을 포함한 QR 코드. 한 변은 (25 + 8) * 4 = 132픽셀이다."""
+        rect(left, top, (QR_SIZE + 8) * module, (QR_SIZE + 8) * module, 3)
+        for y, row in enumerate(int(r, 16) for r in rows.split()):
+            for x in range(QR_SIZE):
+                if row >> (QR_SIZE - 1 - x) & 1:
+                    rect(left + (x + 4) * module, top + (y + 4) * module, module, module, 1)
+
+    for y in range(0, height, 40):
+        rect(0, y, width, 2, 5)  # 나무 탁자의 결
+    rect(20, 20, 210, 300, 2)  # 가게가 만든 포스터
+    rect(20, 20, 210, 14, 4)
+    text("NEW BREAD", 36, 56, 3, 1)
+    text("HOME PAGE", 36, 96, 3, 1)
+    qr(QR_HOME, 59, 150)
+    rect(256, 30, 204, 190, 3)  # 탁자에 놓인 입장권
+    rect(256, 30, 204, 34, 4)
+    text("TICKET", 304, 37, 3, 3)
+    qr(QR_TICKET, 292, 76)
+    for j in range(5):  # QR 코드가 아닌 체크무늬(깔개)
+        for i in range(12):
+            rect(262 + i * 16, 240 + j * 16, 16, 16, 1 if (i + j) % 2 else 3)
     raw = bytearray()
     for row in pixels:
         raw.append(0)  # 필터 없음
@@ -211,6 +274,7 @@ def main(argv: list[str]) -> int:
     out = Path(argv[0])
     (out / "image-card.png").write_bytes(card_png())
     (out / "image-photo.jpg").write_bytes(photo_jpeg())
+    (out / "image-qr.png").write_bytes(qr_png())
     return 0
 
 

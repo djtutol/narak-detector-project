@@ -1,0 +1,76 @@
+{
+  "path": "examples/image-qr.text.md",
+  "sha256": "5612ed288a1b14e5b13ec5f9c4757ad794e4272d4f985429d9b02fb30acff5ed",
+  "line_count": 7,
+  "char_count": 75,
+  "title": {
+    "line": 1,
+    "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+  },
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "text": "M001 image-qr.png"
+    }
+  ],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "# 이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "n": 2,
+      "text": ""
+    },
+    {
+      "n": 3,
+      "text": "## M001 image-qr.png"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "NEW BREAD"
+    },
+    {
+      "n": 6,
+      "text": "HOME PAGE"
+    },
+    {
+      "n": 7,
+      "text": "TICKET"
+    }
+  ],
+  "images": [
+    {
+      "id": "M001",
+      "kind": "image",
+      "path": "image-qr.png",
+      "sha256": "c945887c503eee3273ef4b95e405e1685d1bd1aeb9bae18a7bca2a98f352811e",
+      "width": 480,
+      "height": 340,
+      "format": "png",
+      "size_bytes": 82043,
+      "metadata_kinds": []
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-13T17:49:51+00:00",
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "instagram",
+    "audience": "동네 구독자"
+  }
+}

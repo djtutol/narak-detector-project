@@ -113,6 +113,9 @@ def complete(draft: dict, *findings: dict) -> dict:
                           "windows_checked": ["24h", "72h", "7d"], "queries": ["동네 빵집 소식"]}
     for d in draft["dimensions"].values():
         d.update(level=0, confidence="medium", rationale="해당 없음")
+    if draft["input"].get("kind") == "image":  # QR 코드 확인(ADR 0017)도 마친 것으로 둔다. 빠뜨린 경우는 gap "qr"이 본다
+        for m in draft["input"]["media"]:
+            m["qr_check"] = {"result": "none_seen", "finding_ids": []}
     draft["findings"] = list(findings)
     for f in findings:
         dim = draft["dimensions"][f["category"]]
@@ -277,20 +280,22 @@ class InvariantTests(unittest.TestCase):
     """추출본에 확정 식별자가 있으면 초안을 어떻게 바꿔도 no_material_risk_found와 required=false가 나오지 않는다.
 
     사람 확인 기록(human_check)이 있어도 예외가 없다(소유자 결정, 이슈 #65). 허용 상태를 직접 비교한다: 조사와 검토 범위가
-    갖춰졌으면 review_required나 hold_recommended만, 조사가 끝나지 않았거나 검토 범위에 공백이 있으면 insufficient_evidence도
-    받는다(상태 우선순위는 그대로다, ADR 0014 3절). 계산된 사유와 출처도 순서까지 기대값과 비교한다.
+    갖춰졌으면 review_required나 hold_recommended만, 조사가 끝나지 않았거나 검토 범위나 QR 코드 확인에 공백이 있으면
+    insufficient_evidence도 받는다(상태 우선순위는 그대로다, ADR 0014 3절). 계산된 사유와 출처도 순서까지 기대값과 비교한다.
     """
 
     VALUES = {**IDENTIFIERS, "kr_name+email": NAME_THEN_EMAIL}
 
     def gaps(self, kind: str) -> tuple[str, ...]:
-        return ("none", "no_web", "coverage") if kind == "transcript" else ("none", "no_web")
+        return ("none", "no_web", *{"transcript": ("coverage",), "image": ("qr",)}.get(kind, ()))
 
     def apply_gap(self, draft: dict, gap: str) -> None:
         if gap == "no_web":
             draft["freshness"]["web_verified"] = False
         elif gap == "coverage":
             draft["coverage"]["reviewed_ranges"] = [{"start_ms": 0, "end_ms": DURATION_MS // 2}]
+        elif gap == "qr":
+            draft["input"]["media"][0]["qr_check"] = {"result": "not_checked", "finding_ids": []}
 
     def variants(self, kind: str, draft: dict):
         """초안이 바꿀 수 있는 자리(사유, required, sources, 지적)와 조사·검토 범위의 조합. (이름표, 초안, 공백, 사람 확인)."""

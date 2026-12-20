@@ -3,8 +3,8 @@
 사용:
     python scripts/generate_report.py report.json -o report.md
 
-입력은 calculate_status.py의 출력이다. schema_version 0.6·0.7 보고서도 현재 버전(0.8)으로 보고 그대로 검증해 표시한다
-(0.7은 0.6에, 0.8은 0.7에 선택 필드만 더했다, ADR 0010, 0013). 이 스크립트는 계산 규칙을 다시 돌리지 않는다. 계산 단계가 채우는 값이 없으면
+입력은 calculate_status.py의 출력이다. schema_version 0.6~0.8 보고서도 현재 버전(0.9)으로 보고 그대로 검증해 표시한다
+(버전마다 선택 필드만 더했다, ADR 0010, 0013, 0017). 이 스크립트는 계산 규칙을 다시 돌리지 않는다. 계산 단계가 채우는 값이 없으면
 "계산되지 않음"으로 쓴다. 파생 문서의 대조 결과는 계산 단계가 채운 값(input.derived_from.document_verified)으로만 알린다.
 
 종료 코드(ADR 0007, narak_cli):
@@ -68,6 +68,8 @@ STATUS_TEXT = {
 }
 # 검토 범위 부족이 판단 보류의 유일한 원인일 때(미디어 입력 형식, ADR 0010).
 STATUS_TEXT_COVERAGE = "근거 부족, 판단 보류(빠진 구간·장면을 검토한 뒤 재검사)"
+# 이미지의 QR 코드 확인을 빠뜨린 것이 판단 보류의 원인일 때(ADR 0017).
+STATUS_TEXT_QR = "근거 부족, 판단 보류(이미지에 QR 코드가 있는지 확인한 뒤 재검사)"
 NOT_COMPUTED = "계산되지 않음(calculate_status.py가 만든 보고서가 아니다)"
 DOCUMENT_VERIFIED_TEXT = {
     True: "**확인함.** 원문 파일(--content)을 읽어 그 해시가 위 파생 문서 해시와 같다.",
@@ -115,6 +117,13 @@ MEDIA_KIND_TEXT = {"audio": "음성", "video": "영상", "image": "이미지"}
 # 이미지 입력(ADR 0013)의 파일 대조 표시. 계산 단계가 채운 media[].file_verified로 쓴다.
 FILE_VERIFIED_TEXT = {True: "계산 단계가 --image로 읽어 대조함", False: "계산 단계가 읽지 못해 대조하지 못함"}
 IMAGE_RECORD_KEYS = ("format", "size_bytes", "metadata_kinds")
+# 이미지마다의 QR 코드 확인(media[].qr_check, ADR 0017). None은 이 칸이 없던 0.8까지의 초안이다.
+QR_RESULT_TEXT = {
+    "found": "있음",
+    "none_seen": "찾지 못함",
+    "not_checked": "확인하지 못함",
+    None: "기록 없음",
+}
 
 
 def cell(text) -> str:
@@ -176,10 +185,56 @@ def context_short(report: dict) -> bool:
 
 
 def status_text(report: dict) -> str:
-    """상태 설명. 검토 범위 부족만으로 판단을 보류했으면 빠진 범위를 검토하라고 쓴다. 텍스트 입력의 문구는 그대로다."""
-    if report["status"] == "insufficient_evidence" and coverage_short(report) and not context_short(report):
-        return STATUS_TEXT_COVERAGE
+    """상태 설명. 검토 범위 부족이나 QR 코드 미확인만으로 판단을 보류했으면 그것을 하라고 쓴다. 텍스트 입력의 문구는 그대로다."""
+    if report["status"] == "insufficient_evidence" and not context_short(report):
+        if coverage_short(report):
+            return STATUS_TEXT_COVERAGE
+        if any(qr_result(m) == "not_checked" for m in recorded_images(report)):
+            return STATUS_TEXT_QR
     return STATUS_TEXT[report["status"]]
+
+
+def recorded_images(report: dict) -> list[dict]:
+    """이미지 입력에서 추출 단계의 이미지 기록(IMAGE_RECORD_KEYS, ADR 0013)이 있는 미디어 항목."""
+    inp = report["input"]
+    if inp.get("kind") != "image":
+        return []
+    return [m for m in inp.get("media", []) if m["kind"] == "image" and all(k in m for k in IMAGE_RECORD_KEYS)]
+
+
+def qr_result(m: dict) -> str | None:
+    return m["qr_check"]["result"] if "qr_check" in m else None
+
+
+def qr_finding_ids(report: dict) -> list[str]:
+    return [i for m in recorded_images(report) if "qr_check" in m for i in m["qr_check"]["finding_ids"]]
+
+
+def qr_summary(report: dict) -> str | None:
+    """결과 요약의 QR 코드 확인 값. 이미지 입력이 아니면 None(줄을 쓰지 않는다)."""
+    results = [qr_result(m) for m in recorded_images(report)]
+    if not results:
+        return None
+    parts = [f"{text} {results.count(key)}장" for key, text in QR_RESULT_TEXT.items() if key in results]
+    return ", ".join(parts)
+
+
+def qr_lines(images: list[dict]) -> list[str]:
+    lines = ["- QR 코드 확인(에이전트가 이미지를 보고 적은 결과다. 계산 단계는 확인하지 못한다):"]
+    for m in images:
+        result = qr_result(m)
+        item = f"  - {m['id']}: {QR_RESULT_TEXT[result]}"
+        if result == "found":
+            ids = m["qr_check"]["finding_ids"]
+            item += f" {len(ids)}개({', '.join(ids)})"
+        elif result == "none_seen":
+            item += "(없다는 보장은 아니다)"
+        elif result == "not_checked":
+            item = f"  - {m['id']}: **{QR_RESULT_TEXT[result]}.** 사람이 이 이미지에 QR 코드가 있는지 봐야 한다."
+        else:
+            item += "(이 확인이 생기기 전 형식의 초안이다)"
+        lines.append(item)
+    return lines
 
 
 def coverage_summary(report: dict) -> str | None:
@@ -225,7 +280,7 @@ def render_input(report: dict) -> str:
     media = inp.get("media", [])
     # 추출 단계의 이미지 기록(format, size_bytes, metadata_kinds, ADR 0013)이 있는 항목만 새 표시를 쓴다. 0.7까지의 선언형
     # 미디어 항목(영상·음성, 기록 필드가 없는 이미지)은 종전 표시 그대로다(파일을 읽지 않은 기록을 확인했다고 말하지 않는다).
-    recorded = [m for m in media if kind == "image" and m["kind"] == "image" and all(k in m for k in IMAGE_RECORD_KEYS)]
+    recorded = recorded_images(report)
     declared = [m for m in media if m not in recorded]
     if recorded:
         lines.append("- 이미지 파일(형식, 크기, 해시, 메타데이터 종류는 extract_content.py가 파일에서 기록했다. 메타데이터의 값은 적지"
@@ -235,6 +290,7 @@ def render_input(report: dict) -> str:
             verified = FILE_VERIFIED_TEXT.get(m.get("file_verified"), NOT_COMPUTED)
             lines.append(f"  - {m['id']} {code(m['path'])} ({IMAGE_FORMAT_LABELS.get(m['format'], '-')}, {m['width']}x{m['height']}px,"
                          f" {m['size_bytes']}바이트, sha256 `{m['sha256'][:12]}…`, {verified}) 메타데이터: {metadata}")
+        lines += qr_lines(recorded)
     if declared:
         lines.append("- 미디어 파일(해시와 크기는 초안에 적힌 기록이다. 계산 단계는 미디어 파일을 읽지 않는다):")
         for m in declared:
@@ -375,6 +431,9 @@ def summary(report: dict) -> str:
     coverage = coverage_summary(report)
     if coverage is not None:  # 미디어 입력 형식에만 있다(ADR 0010). 텍스트 입력의 요약은 그대로다
         lines.append(f"- 검토 범위: {coverage}")
+    qr = qr_summary(report)
+    if qr is not None:  # 이미지 입력에만 있다(ADR 0017)
+        lines.append(f"- QR 코드 확인: {qr}")
     lines += ["", DISCLAIMER]
     return "\n".join(lines) + "\n"
 
@@ -393,6 +452,10 @@ def render(report: dict) -> str:
     mr = report["manual_review"]
     if mr["required"]:
         reasons = "\n".join(f"- {MANUAL_REASON_TEXT[r]}" for r in mr["reasons"])
+        qr_ids = qr_finding_ids(report)
+        if qr_ids:
+            reasons += (f"\n- QR 코드({', '.join(qr_ids)}): 사람이 직접 스캔해 담긴 내용을 확인합니다."
+                        " 이 스킬은 QR 코드를 해독하지 않습니다.")
         manual_section = f"## ⚠ 수동 검토 필요\n\n등급과 별개로 사람이 확인해야 합니다.\n\n{reasons}\n"
     else:
         manual_section = ""
@@ -455,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args) -> int:
     report = read_json_file(args.report)
     if isinstance(report, dict) and report.get("schema_version") in LEGACY_SCHEMA_VERSIONS:
-        report = {**report, "schema_version": SCHEMA_VERSION}  # 0.6·0.7 보고서는 그대로 현재 버전의 보고서다(ADR 0010, 0013)
+        report = {**report, "schema_version": SCHEMA_VERSION}  # 0.6~0.8 보고서는 그대로 현재 버전의 보고서다(ADR 0010, 0013, 0017)
     errors = validate(report)
     if errors:
         for e in errors:

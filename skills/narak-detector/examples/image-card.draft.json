@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.8",
+  "schema_version": "0.9",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -42,7 +42,11 @@
         "height": 270,
         "format": "png",
         "size_bytes": 65162,
-        "metadata_kinds": []
+        "metadata_kinds": [],
+        "qr_check": {
+          "result": "none_seen",
+          "finding_ids": []
+        }
       }
     ]
   },

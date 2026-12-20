@@ -15,7 +15,7 @@ Last updated: 2026-12-21. This page describes how the current version of Narak D
 | Data | Why | Who receives it |
 |---|---|---|
 | The full text of your post or subtitle file, including any personal data in it | To find passages that could cause trouble | The AI provider behind your app |
-| Images you hand over, including anyone or anything visible in them | The app's AI model looks at the image and copies out the text | Depends on where your app runs its model. If it runs on the provider's servers, the provider receives the image |
+| Images you hand over, including anyone or anything visible in them | The app's AI model looks at the image, copies out the text and checks whether a QR code is visible. It does not decode QR codes or open their links | Depends on where your app runs its model. If it runs on the provider's servers, the provider receives the image |
 | Image metadata such as shooting location, device and time | The scripts record only which kinds of metadata are present, not the values | The values stay in the original file. If your app sends that file to its provider, the metadata can go with it |
 | Publishing time, region, platform and audience, if you give them | To judge timing and context | The AI provider behind your app |
 | Web search queries (the skill asks for topic words only) | To find recent news that overlaps with your publishing time | The web search service your app uses |
@@ -45,6 +45,7 @@ The scripts write files only to the output paths they are given. When the agent 
 Also recorded:
 
 - A hash of your text, and each image's file name, hash, size, format and kinds of metadata: to check that the files did not change during the review.
+- Whether a QR code was seen in each image, where it is and what it seems to be for: to point out what a person should check. If you scan a code yourself and describe it, leave out passwords, tokens, account numbers and links, and give only the kind, such as "Wi-Fi login". The agent is told not to copy such values, but the scripts do not guarantee it.
 - The person you say checked an image: recorded to show who checked it, so a name or role can remain in the draft and the report. You can give a role such as "editor" instead of a real name.
 - Paths in the conversation: the agent writes the path with the original file name to tell you where the results are.
 
@@ -59,7 +60,7 @@ The AI provider and the search service keep data under their own terms (for exam
 
 ## Your choices
 
-- Hand over a copy with faces, documents, license plates, phone numbers and metadata removed.
+- Hand over a copy with faces, documents, license plates, phone numbers, QR codes and metadata removed.
 - Always remove resident registration numbers and personal data of children under 13 before you hand anything over.
 - Delete the `narak-reports/` folder when you are done.
 - Turn off web search in your app. The skill then ends with "insufficient evidence" instead of a verdict.

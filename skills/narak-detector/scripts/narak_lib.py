@@ -21,12 +21,13 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
-SCHEMA_VERSION = "0.8"
-# 고치지 않고 받는 이전 schema_version. 0.7은 0.6에, 0.8은 0.7에 선택 필드만 더했으므로 이전 문서는 0.8 문서로 그대로 유효하다
-# (다만 input.kind가 image인 초안은 0.8부터 --image로 만든 추출본이 있어야 계산한다. ADR 0013).
+SCHEMA_VERSION = "0.9"
+# 고치지 않고 받는 이전 schema_version. 버전마다 선택 필드만 더했으므로 이전 문서는 현재 버전의 문서로 그대로 유효하다
+# (다만 input.kind가 image인 초안은 0.8부터 --image로 만든 추출본이 있어야 계산한다. ADR 0013. 0.9는 이미지마다의 QR 코드
+# 확인 칸 qr_check를 더했고, 이 칸이 없는 0.8까지의 이미지 초안은 판정을 바꾸지 않고 기록이 없다고만 적는다. ADR 0017).
 # calculate_status.py는 이 버전의 초안을, generate_report.py는 이 버전의 보고서를 현재 버전으로 보고 검증한다.
-# 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010, ADR 0013).
-LEGACY_SCHEMA_VERSIONS = ("0.6", "0.7")
+# 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010).
+LEGACY_SCHEMA_VERSIONS = ("0.6", "0.7", "0.8")
 
 KST = timezone(timedelta(hours=9))
 
