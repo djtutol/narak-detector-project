@@ -1,8 +1,28 @@
 {
   "name": "narak-detector",
+  "displayName": "Narak Detector",
   "version": "0.2.0",
-  "description": "본인이 한국에 공개할 한국어 텍스트·Markdown 콘텐츠, 자막 파일(SRT, VTT), 이미지(썸네일·카드뉴스·사진, PNG·JPEG)를 공개 전에 검토해, 공개 시점의 사회적 맥락과 오해 가능성에서 오는 평판 리스크를 근거와 함께 보고서(JSON+Markdown)로 만드는 Agent Skill. 영상·음성 파일은 다루지 않는다.",
-  "author": { "name": "djtutol" },
+  "description": "Reviews your own Korean-language posts, subtitle files (SRT, VTT) and images (PNG, JPEG) before you publish them in Korea, and reports reputation risks with evidence and suggested edits. It does not guarantee safety, and you decide whether to publish.",
+  "author": {
+    "name": "djtutol",
+    "url": "https://github.com/djtutol"
+  },
+  "homepage": "https://github.com/djtutol/narak-detector-project",
   "repository": "https://github.com/djtutol/narak-detector-project",
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "korean",
+    "korea",
+    "content-review",
+    "pre-publish",
+    "reputation-risk",
+    "blog",
+    "subtitles",
+    "social-media",
+    "나락 감지기"
+  ],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/djtutol/narak-detector-project/blob/main/docs/USAGE.en.md",
+  "supportUrl": "https://github.com/djtutol/narak-detector-project/issues",
+  "privacyPolicyUrl": "https://github.com/djtutol/narak-detector-project/blob/main/docs/PRIVACY.en.md"
 }

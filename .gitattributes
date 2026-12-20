@@ -1,4 +1,6 @@
-* text=auto eol=lf
-# 이미지 예시(#46): 줄 끝 변환을 하지 않는다
+# 파일 내용을 바꾸는 속성(text, eol, filter 등)은 두지 않는다. Anthropic 점검표가 이런 속성이 있으면 검증을 멈춘다고 적는다(ADR 0016).
+# -text는 줄 끝 변환을 끈다. 저장소의 글 파일은 LF다(tests/test_directory_listing.py가 확인한다).
+* -text
+# 이미지 예시(#46)와 아이콘: 비교와 병합도 바이너리로 다룬다
 *.png binary
 *.jpg binary

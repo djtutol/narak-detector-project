@@ -1,6 +1,6 @@
 # 사용법
 
-[README로 돌아가기](../README.md)
+[README로 돌아가기](../README.md) · [English](USAGE.en.md)
 
 ## 사용
 

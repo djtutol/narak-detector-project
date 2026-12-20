@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Narak Detector</title>
+  <rect width="1024" height="1024" fill="#3b5bdb"/>
+  <path d="M272 168h480a112 112 0 0 1 112 112v336a112 112 0 0 1-112 112H520L316 888V728h-44a112 112 0 0 1-112-112V280a112 112 0 0 1 112-112z" fill="#ffffff"/>
+  <rect x="264" y="280" width="496" height="92" rx="46" fill="#1f2a5c"/>
+  <rect x="264" y="440" width="440" height="104" rx="52" fill="#f2600c" transform="rotate(20 316 492)"/>
+</svg>

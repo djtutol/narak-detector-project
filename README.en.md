@@ -55,10 +55,10 @@ Ask in Korean and give the file path. This one means "Check whether this post is
 - It does not guarantee safety. The grade is not a probability of backlash, and you decide whether to publish.
 - It does not read video or audio files yet (audio and video input are planned). For subtitle files it reads only the text.
 - It is not for finding attack points in other people's content.
-- The full text of your post or subtitles is sent to the AI provider behind Claude Code or Codex (for example, Anthropic or OpenAI). Images may be sent too, depending on where Claude Code or Codex runs its model. Check the provider's data terms first if the content is under embargo.
+- The full text of your post or subtitles is sent to the AI provider behind Claude Code or Codex (for example, Anthropic or OpenAI), and topic words go to web search to find recent news. Images may be sent too, depending on where Claude Code or Codex runs its model. Check the provider's data terms first if the content is under embargo.
 
 ## More (in Korean)
 
-[Cases and grades](docs/CASES.md) · [Install](docs/INSTALL.md) · [Usage and inputs](docs/USAGE.md) · [Limits and data flow](docs/LIMITS.md) · [Development](docs/DEVELOPMENT.md)
+[Cases and grades](docs/CASES.md) · [Install](docs/INSTALL.md) · [Usage and inputs](docs/USAGE.md) · [Limits and data flow](docs/LIMITS.md) · [Development](docs/DEVELOPMENT.md) · [Privacy notice (English)](docs/PRIVACY.en.md)
 
 MIT License. See [`LICENSE`](LICENSE).
