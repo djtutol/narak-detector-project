@@ -661,11 +661,6 @@ def human_check_rules(draft: dict) -> list[str]:
     return errors
 
 
-def qr_missed(media: list[dict]) -> list[str]:
-    """QR 코드 확인을 하지 않았거나 빠뜨린 이미지의 id(qr_check.result가 not_checked)."""
-    return [m["id"] for m in media if m.get("qr_check", {}).get("result") == "not_checked"]
-
-
 def qr_rules(draft: dict) -> list[str]:
     """이미지마다의 QR 코드 확인(input.media[].qr_check)의 규칙(ADR 0017). 실제로 봤는지, QR이 맞는지는 확인하지 못한다.
 
@@ -690,11 +685,11 @@ def qr_rules(draft: dict) -> list[str]:
         if not ids:
             errors.append(f"{where}: result가 found이면 찾은 QR 코드마다 화면 지적을 쓰고 그 ID를 finding_ids에 적는다")
         if duplicates(ids):
-            errors.append(f"{where}: finding_ids가 중복된다: {duplicates(ids)}")
-        for fid in dict.fromkeys(ids):
+            errors.append(f"{where}: finding_ids가 중복된다")
+        for i, fid in enumerate(ids):
             f = by_id.get(fid)
-            if f is None:
-                errors.append(f"{where}: 없는 finding {fid}를 가리킨다")
+            if f is None:  # 넣은 값은 적지 않는다. 스캔한 내용일 수 있다
+                errors.append(f"{where}: finding_ids[{i}]가 없는 finding을 가리킨다")
             elif location_kind(f["location"]) != "image_region" or f["location"]["image_id"] != m["id"]:
                 errors.append(f"{where}: {fid}의 위치가 이 이미지의 영역(image_region)이 아니다")
             elif f["basis"]["type"] != "content_property" or not f["basis"].get("property"):
@@ -1113,12 +1108,14 @@ def judged_severity(f: dict, proven: bool = False) -> str:
 
 
 def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] = (), *,
-            source_verified: bool = False, images_verified: set | None = None, machine: dict | None = None) -> dict:
+            source_verified: bool = False, images_verified: set | None = None, machine: dict | None = None,
+            legacy: bool = False) -> dict:
     """초안을 받아 계산 필드를 채운 보고서를 돌려준다. 입력은 바꾸지 않는다.
 
     check_text가 있으면 실제로 보낸 검색어를 그 원문 기준으로 다시 검사한다. source_verified는 원문 파일을 읽어
     input.sha256을 다시 만든 값과 대조했는지다(파생 문서 한계의 문장을 고른다). images_verified는 --image로 읽어 추출본과
-    대조한 이미지 id, machine은 withhold가 적은 기계 인식 식별자 지적의 ID다(이미지 입력, ADR 0013).
+    대조한 이미지 id, machine은 withhold가 적은 기계 인식 식별자 지적의 ID다(이미지 입력, ADR 0013). legacy는 QR 코드 확인 칸(qr_check)이 없던 0.8까지의
+    초안인지다. run이 초안의 버전으로 정해 넘기고, 넘기지 않으면 빠진 칸은 확인하지 않은 것이다(ADR 0017).
     """
     machine = machine or {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []}
     report = copy.deepcopy(draft)
@@ -1240,15 +1237,17 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
             if m["metadata_kinds"]:
                 limitations.append(LIMIT_IMAGE_METADATA.format(id=m["id"], kinds=metadata_text(m["metadata_kinds"])))
         limitations.append(LIMIT_IMAGE_METADATA_SCOPE)
-        missed_qr = qr_missed(media)
-        qr_checked = not missed_qr
-        unrecorded = [m["id"] for m in media if "qr_check" not in m]
-        if len(unrecorded) < len(media):
+        if legacy and not any("qr_check" in m for m in media):
+            # 이 칸이 없던 때의 초안: 판정을 바꾸지 않고 기록이 없다고만 적는다(ADR 0017).
+            limitations.append(LIMIT_QR_UNRECORDED.format(ids=", ".join(m["id"] for m in media)))
+        else:  # 빠진 칸은 확인하지 않은 것이다. 칸이 하나라도 있으면 초안의 버전 번호가 옛것이어도 같다
+            for m in media:
+                m.setdefault("qr_check", {"result": "not_checked", "finding_ids": []})
             limitations.append(LIMIT_QR_SCOPE)
-        if missed_qr:
-            limitations.append(LIMIT_QR_NOT_CHECKED.format(ids=", ".join(missed_qr)))
-        if unrecorded:
-            limitations.append(LIMIT_QR_UNRECORDED.format(ids=", ".join(unrecorded)))
+            missed_qr = [m["id"] for m in media if m["qr_check"]["result"] == "not_checked"]
+            qr_checked = not missed_qr
+            if missed_qr:
+                limitations.append(LIMIT_QR_NOT_CHECKED.format(ids=", ".join(missed_qr)))
     elif report["input"].get("media"):
         limitations.append(LIMIT_MEDIA_UNVERIFIED)
     if subtitle_format(report["input"]["path"]) is not None:
@@ -1404,10 +1403,6 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
                 redo = " 옮겨 적은 문서와 이미지로 1단계를 다시 한다" if image_input else " 원문으로 1단계(extract_content.py)를 다시 한다"
                 return None, [f"추출본(--extract)의 {key}가 extract_content.py의 출력 형식이 아니다({problem})." + redo]
     if is_image_input(staged):
-        if not legacy:
-            # 지운 칸도 확인하지 않은 것이다. 이 칸이 없던 0.8까지의 초안은 판정을 바꾸지 않고 기록이 없다고만 적는다(ADR 0017).
-            for m in staged["input"]["media"]:
-                m.setdefault("qr_check", {"result": "not_checked", "finding_ids": []})
         # 이미지 대조·기계 인식 판정의 문장도 계산 단계만 쓴다. ID만 다르고 글자가 같은 초안 한계(이전 보고서를 초안으로 다시
         # 넣은 경우)는 받지 않고 이번 실행의 문장만 compute가 넣는다.
         staged["limitations"] = [x for x in staged["limitations"]
@@ -1459,7 +1454,7 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
         if confirmed_identifiers(extracted, raw if source_text is not None else None, staged["input"]["path"]):
             add_identifier_source(staged["manual_review"])
         report = compute(staged, check_text, names, source_verified=source_text is not None,
-                         images_verified=images_verified, machine=machine)
+                         images_verified=images_verified, machine=machine, legacy=legacy)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
         return None, [str(e)]
     report["withheld_findings"] = withheld

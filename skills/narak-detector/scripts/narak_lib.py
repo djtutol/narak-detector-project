@@ -520,6 +520,11 @@ def _resolve(ref: str, root: dict) -> dict:
     return node
 
 
+def _shown(value, path: str) -> str:
+    """오류에 적을 값. QR 코드 확인 칸에는 스캔한 내용(비밀번호, 토큰, 주소)을 잘못 넣을 수 있어 값을 적지 않는다(ADR 0017)."""
+    return "(값 숨김)" if ".qr_check" in path else repr(value)
+
+
 def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> None:
     if "$ref" in schema:
         _validate(value, _resolve(schema["$ref"], root), root, path, errors)
@@ -546,7 +551,7 @@ def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> 
             return
 
     if "enum" in schema and value not in schema["enum"]:
-        errors.append(f"{path}: {value!r}는 허용값 {schema['enum']}에 없다")
+        errors.append(f"{path}: {_shown(value, path)}는 허용값 {schema['enum']}에 없다")
     if "const" in schema and value != schema["const"]:
         errors.append(f"{path}: {value!r}는 {schema['const']!r}여야 한다")
 
@@ -562,7 +567,7 @@ def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> 
         if "maxLength" in schema and len(value) > schema["maxLength"]:
             errors.append(f"{path}: 길이가 {schema['maxLength']}보다 길다")
         if "pattern" in schema and not re.search(schema["pattern"], value):
-            errors.append(f"{path}: {value!r}가 패턴 {schema['pattern']}와 맞지 않다")
+            errors.append(f"{path}: {_shown(value, path)}가 패턴 {schema['pattern']}와 맞지 않다")
         if schema.get("format") == "date-time" and not is_strict_datetime(value):
             errors.append(f"{path}: 시간대가 있는 ISO-8601 시각이 아니다 ({value!r})")
 
@@ -575,7 +580,7 @@ def _validate(value, schema: dict, root: dict, path: str, errors: list[str]) -> 
             if key in props:
                 _validate(sub, props[key], root, f"{path}.{key}", errors)
             elif schema.get("additionalProperties") is False:
-                errors.append(f"{path}: 허용되지 않은 키 {key!r}")
+                errors.append(f"{path}: 허용되지 않은 키 {_shown(key, path)}")
 
     if isinstance(value, list):
         if "minItems" in schema and len(value) < schema["minItems"]:
