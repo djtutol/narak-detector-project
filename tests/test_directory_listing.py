@@ -277,34 +277,62 @@ class PrivacyNoticeTests(unittest.TestCase):
         self.assertIn("not a legal guarantee", english)
         self.assertIn("법적 보증이 아니다", korean)
 
+    @staticmethod
+    def masking_problem(name: str, cell: str) -> str | None:
+        """가림 칸의 설명이 실제 범위와 어긋나면 이유를 돌려준다. 문구는 고정하지 않고 파일마다 핵심 낱말만 본다."""
+        parts = [p for p in re.split(r"[.,;]\s*", cell.lower()) if p]
+        denied = [p for p in parts if re.search(r"\b(not|never|no|isn't|aren't)\b|않|없", p)]
+        claimed = " ".join(p for p in parts if p not in denied)
+        if name in ("image-text.md", "draft.json", "sources.json", "evidence.json"):
+            if not any(re.search(r"mask|가리|가림", p) for p in denied):
+                return "스크립트가 가리지 않는다는 말이 없다"
+            return None
+        if not re.search(r"recogni[sz]ed|알아본", claimed):
+            return "알아본 것만 가린다는 말이 없다"
+        if name == "extract.json":
+            if not re.search(r"\btext\b|본문", claimed) or not re.search(r"\btitle\b|제목", claimed):
+                return "본문과 제목이라는 범위가 없다"
+            if re.search(r"platform|audience|path|플랫폼|독자|경로", claimed):
+                return "가리지 않는 칸까지 가린다고 적었다"
+        return None
+
     def test_masking_is_stated_for_each_file(self):
-        none = {"image-text.md", "draft.json", "sources.json", "evidence.json"}
-        partly = {"extract.json", "report.json", "report.md"}
-        for rel, no, some in (("docs/PRIVACY.md", "가리지 않음", "알아본 것만"),
-                              ("docs/PRIVACY.en.md", "Not masked", "Only what is recognized")):
+        files = {"extract.json", "image-text.md", "draft.json", "sources.json", "evidence.json", "report.json",
+                 "report.md"}
+        for rel in ("docs/PRIVACY.md", "docs/PRIVACY.en.md"):
             cells = {}
             for line in read(rel).splitlines():
                 if line.startswith("| `"):
                     first, *_, last = [c.strip() for c in line.strip("|").split("|")]
                     cells |= dict.fromkeys(re.findall(r"`([^`]+)`", first), last)
-            with self.subTest(file=rel):
-                self.assertEqual(set(cells), none | partly)
-                self.assertEqual({cells[n] for n in none}, {no})
-                for name in partly:
-                    self.assertIn(some.split()[0], cells[name])
-                    self.assertNotEqual(cells[name], no)
+            self.assertEqual(set(cells), files, rel)
+            for name, cell in cells.items():
+                with self.subTest(file=rel, name=name, cell=cell):
+                    self.assertIsNone(self.masking_problem(name, cell))
+
+    def test_masking_check_accepts_rewording_and_rejects_wrong_scope(self):
+        good = (("image-text.md", "Not masked automatically"), ("image-text.md", "자동으로 가리지 않음"),
+                ("extract.json", "Recognized items in the title and text. The platform and audience are not masked"),
+                ("extract.json", "제목과 본문에서 알아본 것. 플랫폼과 독자는 가리지 않음"))
+        bad = (("image-text.md", "Fully masked"), ("draft.json", "모두 가림"), ("report.md", "Everything is masked"),
+               ("extract.json", "Only what is recognized in the text, title, platform and audience"),
+               ("extract.json", "본문, 제목, 플랫폼, 독자에서 알아본 것만"), ("extract.json", "알아본 것만"))
+        for cases, check in ((good, self.assertIsNone), (bad, self.assertIsNotNone)):
+            for name, cell in cases:
+                with self.subTest(name=name, cell=cell):
+                    check(self.masking_problem(name, cell))
 
     def test_query_check_limits_and_who_keeps_data_are_stated(self):
         # 숫자는 스크립트의 값에서 가져온다. 뜻이 맞는지는 사람이 읽고 확인한다.
         phrases = {
-            "docs/PRIVACY.md": (f"연속 {MAX_COPIED_CHARS}자(공백 제외) 이상", f"{MAX_QUERY_CHARS}자를 넘는",
-                                f"{MAX_COPIED_CHARS}자보다 짧은 원문 문장", "호칭 없는 이름", "다른 나라 전화번호",
+            "docs/PRIVACY.md": ("스크립트가 알아보는 형식의", f"연속 {MAX_COPIED_CHARS}자 이상", f"{MAX_QUERY_CHARS}자를 넘는",
+                                f"{MAX_COPIED_CHARS}자보다 짧은 원문 문장", "070 번호", "호칭 없는 이름",
                                 "자동으로 지우는 기능은 없어 직접 지울 때까지 남는다", "각자의 조건에 따라 데이터를 보관한다",
                                 "그대로 공유하지 않는다"),
-            "docs/PRIVACY.en.md": (f"{MAX_COPIED_CHARS} or more consecutive characters",
+            "docs/PRIVACY.en.md": ("in a format the script recognizes", f"{MAX_COPIED_CHARS} or more consecutive characters",
                                    f"longer than {MAX_QUERY_CHARS} characters",
                                    f"shorter than {MAX_COPIED_CHARS} characters", "a name without a Korean honorific",
-                                   "a phone number from another country",
+                                   "070 number",
                                    "Nothing deletes the files automatically, so they stay until you delete them",
                                    "keep data under their own terms", "Do not share the working files"),
             "docs/LIMITS.md": (f"연속 {MAX_COPIED_CHARS}자(공백 제외)보다 짧은 원문 문장",),

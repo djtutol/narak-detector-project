@@ -22,8 +22,8 @@ Last updated: 2026-12-21. This page describes how the current version of Narak D
 
 The skill tells the agent to use topic words only and to run a query check before searching. The check blocks less than the instruction asks for, and nothing technically stops the agent from skipping it.
 
-- Queries the check rejects: those that match 30 or more consecutive characters of your text (not counting spaces), are longer than 80 characters, or contain Korean-format phone numbers, email addresses, resident registration numbers or names the script recognizes.
-- Queries that can pass: those with a sentence from your text shorter than 30 characters, a name without a Korean honorific, or a phone number from another country.
+- Queries the check rejects: those with a phone number, email address, resident registration number or name in a format the script recognizes; those that match 30 or more consecutive characters of your text after both are normalized and spaces are removed; and those longer than 80 characters as entered.
+- Queries that can pass: those with a number or name the script does not recognize (for example, a Korean 070 number, a phone number from another country, or a name without a Korean honorific), or a sentence from your text shorter than 30 characters.
 - What your app does: it may rewrite the query or send other information with it, such as an approximate location ([ChatGPT example](https://help.openai.com/en/articles/9237897-searching-the-web-with-chatgpt)). The app's own terms cover this.
 
 The plugin does not ask for passwords, API keys, payment details or an account.
@@ -36,7 +36,7 @@ The scripts write files only to the output paths they are given. When the agent 
 |---|---|---|
 | `extract.json` | A copy of your text, the platform and audience you gave, the file path | Only what is recognized in the text and title |
 | `image-text.md` (images only) | The text copied from the image | Not masked |
-| `draft.json` | The agent's notes, quotes, search queries, platform and audience, the file path | Not masked |
+| `draft.json` | The agent's notes, quotes, search queries, platform and audience, the file path | Not masked automatically. The agent is told to mask quotes, but the scripts do not guarantee it |
 | `sources.json`, `evidence.json` | Titles, URLs and descriptions of sources | Not masked |
 | `report.json`, `report.md` | The report, quotes, sources, the file path | Only what is recognized |
 
@@ -45,7 +45,7 @@ The scripts write files only to the output paths they are given. When the agent 
 Also recorded:
 
 - A hash of your text, and each image's file name, hash, size, format and kinds of metadata: to check that the files did not change during the review.
-- The name of a person you say checked an image: written in the draft and the report to show who checked it. You can give a role such as "editor" instead of a real name.
+- The person you say checked an image: recorded to show who checked it, so a name or role can remain in the draft and the report. You can give a role such as "editor" instead of a real name.
 - Paths in the conversation: the agent writes the path with the original file name to tell you where the results are.
 
 The scripts run wherever your app runs commands. With Claude Code or the Codex CLI on your computer, that is your computer. If an app runs them in a cloud environment, the files are created there and follow that service's storage rules. Your app may also keep its own conversation history.
