@@ -12,7 +12,7 @@ Narak Detector is a skill that reviews your own Korean-language content before y
 ## What happens when you ask
 
 1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first.
-2. The agent searches the web for recent news, using topic words only.
+2. The agent searches the web for recent news. The skill tells it to use topic words only ([what the query check can miss](PRIVACY.en.md#what-is-processed-why-and-who-receives-it)).
 3. The agent reviews the content from five points of view.
 4. The agent writes each finding with a quote, a counter-argument and a small suggested edit.
 5. Scripts calculate the status and grade and write `report.json` and `report.md` under `narak-reports/`.

@@ -7,7 +7,7 @@ Last updated: 2026-12-21. This page describes how the current version of Narak D
 ## In short
 
 - The maker (GitHub user `djtutol`) runs no server for this plugin and does not receive your content, your reports or your search queries from it. The scripts contain no analytics, tracking or network code.
-- Your content is processed by the AI provider behind the app you run the plugin in, such as Anthropic for Claude or OpenAI for Codex and ChatGPT.
+- Your content is processed by the AI provider behind the app you run the plugin in, such as Anthropic for Claude or OpenAI for Codex and ChatGPT. Your app's settings can change which company that is.
 - Working files and reports stay in a `narak-reports/` folder until you delete them.
 
 ## What is processed, why, and who receives it
@@ -18,26 +18,39 @@ Last updated: 2026-12-21. This page describes how the current version of Narak D
 | Images you hand over, including anyone or anything visible in them | The app's AI model looks at the image and copies out the text | Depends on where your app runs its model. If it runs on the provider's servers, the provider receives the image |
 | Image metadata such as shooting location, device and time | The scripts record only which kinds of metadata are present, not the values | The values stay in the original file. If your app sends that file to its provider, the metadata can go with it |
 | Publishing time, region, platform and audience, if you give them | To judge timing and context | The AI provider behind your app |
-| Search queries made of topic words | To find recent news that overlaps with your publishing time | The web search service your app uses |
+| Web search queries (the skill asks for topic words only) | To find recent news that overlaps with your publishing time | The web search service your app uses |
 
-Search queries are meant to hold topic words only. The skill tells the agent to run a check that rejects queries copied from your text or containing phone numbers, email addresses, Korean resident registration numbers or names the script recognizes. The agent carries this out, so the check cannot technically block every query, and it can miss names it does not recognize, such as names in English letters.
+The skill tells the agent to use topic words only and to run a query check before searching. The check blocks less than the instruction asks for, and nothing technically stops the agent from skipping it.
+
+- Queries the check rejects: those that match 30 or more consecutive characters of your text (not counting spaces), are longer than 80 characters, or contain Korean-format phone numbers, email addresses, resident registration numbers or names the script recognizes.
+- Queries that can pass: those with a sentence from your text shorter than 30 characters, a name without a Korean honorific, or a phone number from another country.
+- What your app does: it may rewrite the query or send other information with it, such as an approximate location ([ChatGPT example](https://help.openai.com/en/articles/9237897-searching-the-web-with-chatgpt)). The app's own terms cover this.
 
 The plugin does not ask for passwords, API keys, payment details or an account.
 
 ## What is stored, and for how long
 
-The scripts write files only to the output paths they are given. When the agent runs the skill, that is `narak-reports/<file name>/` under your current folder:
+The scripts write files only to the output paths they are given. When the agent runs the skill, that is `narak-reports/<file name without extension>/` under your current folder. Nothing deletes the files automatically, so they stay until you delete them. Checking a file with the same name again can overwrite the earlier results.
 
-- `extract.json`: a copy of your text, with recognized phone numbers, email addresses, resident registration numbers and names masked. The file path is kept as you gave it.
-- `image-text.md` (images only): the text the agent copied from the image, not masked.
-- `draft.json`, `sources.json`, `evidence.json`: the agent's notes, quotes, search queries and sources. `draft.json` also keeps the file path as you gave it.
-- `report.json`, `report.md`: the report, with quotes from your content.
+| File | What it holds | Masking |
+|---|---|---|
+| `extract.json` | A copy of your text, the platform and audience you gave, the file path | Only what is recognized in the text and title |
+| `image-text.md` (images only) | The text copied from the image | Not masked |
+| `draft.json` | The agent's notes, quotes, search queries, platform and audience, the file path | Not masked |
+| `sources.json`, `evidence.json` | Titles, URLs and descriptions of sources | Not masked |
+| `report.json`, `report.md` | The report, quotes, sources, the file path | Only what is recognized |
 
-Masking covers the formats the scripts recognize, so some personal data can remain in these files. Nothing deletes them automatically. They stay until you delete them.
+"Recognized" means phone numbers, email addresses, resident registration numbers and names in formats the scripts know. Anything else can remain, even in the report. **Do not share the working files or the folder name as they are.** Read the report too before you pass it on.
+
+Also recorded:
+
+- A hash of your text, and each image's file name, hash, size, format and kinds of metadata: to check that the files did not change during the review.
+- The name of a person you say checked an image: written in the draft and the report to show who checked it. You can give a role such as "editor" instead of a real name.
+- Paths in the conversation: the agent writes the path with the original file name to tell you where the results are.
 
 The scripts run wherever your app runs commands. With Claude Code or the Codex CLI on your computer, that is your computer. If an app runs them in a cloud environment, the files are created there and follow that service's storage rules. Your app may also keep its own conversation history.
 
-The AI provider and the search service keep data under their own terms. Check those terms before you use unpublished or embargoed material.
+The AI provider and the search service keep data under their own terms (for example, [Anthropic](https://www.anthropic.com/legal/privacy) and [OpenAI](https://openai.com/policies/privacy-policy/)). The terms can differ by plan and contract. Check them before you use unpublished or embargoed material.
 
 ## What the maker can see
 
@@ -47,6 +60,7 @@ The AI provider and the search service keep data under their own terms. Check th
 ## Your choices
 
 - Hand over a copy with faces, documents, license plates, phone numbers and metadata removed.
+- Always remove resident registration numbers and personal data of children under 13 before you hand anything over.
 - Delete the `narak-reports/` folder when you are done.
 - Turn off web search in your app. The skill then ends with "insufficient evidence" instead of a verdict.
 - Uninstall the plugin. Reports you already made stay until you delete them.

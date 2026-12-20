@@ -22,6 +22,10 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL_DIR = ROOT / "skills" / "narak-detector"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
+
+from narak_text import MAX_COPIED_CHARS, MAX_QUERY_CHARS  # noqa: E402
+
 REPO = "https://github.com/djtutol/narak-detector-project"
 BLOB = f"{REPO}/blob/main/"
 CATEGORIES = {"Productivity", "Creativity", "Developer Tools", "Business & Operations", "Data & Analytics",
@@ -111,6 +115,8 @@ class ManifestListingTests(unittest.TestCase):
         for text in i["defaultPrompt"]:
             self.assertOneLine(text, 128)
             self.assertNotIn("@", text)
+        for key in ("brandColor", "brandColorDark"):
+            self.assertRegex(i[key], r"\A#[0-9A-Fa-f]{6}\Z")
         self.assertGreaterEqual(contrast(i["brandColor"], "#ffffff"), 2)
         self.assertGreaterEqual(contrast(i["brandColorDark"], "#212121"), 2)
         self.assertOneLine(self.korean["subtitle"], 30)
@@ -197,6 +203,10 @@ class RepositoryFileTests(unittest.TestCase):
     def test_gitattributes_do_not_rewrite_contents(self):
         rules = [line.split()[1:] for line in read(".gitattributes").splitlines() if line.strip() and line[0] != "#"]
         self.assertEqual({a for rule in rules for a in rule}, {"-text", "binary"})
+        # 규칙이 일부 확장자가 아니라 모든 파일에 적용되는지 Git에 묻는다(새로 생길 확장자도 본다).
+        files = [*tracked(), "new-file", "docs/new.unknown"]
+        fields = git("check-attr", "-z", "text", "--", *files).decode("utf-8").split("\0")[:-1]
+        self.assertEqual(dict(zip(fields[::3], fields[2::3])), dict.fromkeys(files, "unset"))
 
     def test_readme_length_and_license(self):
         prose = re.sub(r"^```.*?^```$", "", read("README.md"), flags=re.MULTILINE | re.DOTALL)
@@ -266,6 +276,45 @@ class PrivacyNoticeTests(unittest.TestCase):
                                  len(re.findall(pattern, korean, re.MULTILINE)))
         self.assertIn("not a legal guarantee", english)
         self.assertIn("법적 보증이 아니다", korean)
+
+    def test_masking_is_stated_for_each_file(self):
+        none = {"image-text.md", "draft.json", "sources.json", "evidence.json"}
+        partly = {"extract.json", "report.json", "report.md"}
+        for rel, no, some in (("docs/PRIVACY.md", "가리지 않음", "알아본 것만"),
+                              ("docs/PRIVACY.en.md", "Not masked", "Only what is recognized")):
+            cells = {}
+            for line in read(rel).splitlines():
+                if line.startswith("| `"):
+                    first, *_, last = [c.strip() for c in line.strip("|").split("|")]
+                    cells |= dict.fromkeys(re.findall(r"`([^`]+)`", first), last)
+            with self.subTest(file=rel):
+                self.assertEqual(set(cells), none | partly)
+                self.assertEqual({cells[n] for n in none}, {no})
+                for name in partly:
+                    self.assertIn(some.split()[0], cells[name])
+                    self.assertNotEqual(cells[name], no)
+
+    def test_query_check_limits_and_who_keeps_data_are_stated(self):
+        # 숫자는 스크립트의 값에서 가져온다. 뜻이 맞는지는 사람이 읽고 확인한다.
+        phrases = {
+            "docs/PRIVACY.md": (f"연속 {MAX_COPIED_CHARS}자(공백 제외) 이상", f"{MAX_QUERY_CHARS}자를 넘는",
+                                f"{MAX_COPIED_CHARS}자보다 짧은 원문 문장", "호칭 없는 이름", "다른 나라 전화번호",
+                                "자동으로 지우는 기능은 없어 직접 지울 때까지 남는다", "각자의 조건에 따라 데이터를 보관한다",
+                                "그대로 공유하지 않는다"),
+            "docs/PRIVACY.en.md": (f"{MAX_COPIED_CHARS} or more consecutive characters",
+                                   f"longer than {MAX_QUERY_CHARS} characters",
+                                   f"shorter than {MAX_COPIED_CHARS} characters", "a name without a Korean honorific",
+                                   "a phone number from another country",
+                                   "Nothing deletes the files automatically, so they stay until you delete them",
+                                   "keep data under their own terms", "Do not share the working files"),
+            "docs/LIMITS.md": (f"연속 {MAX_COPIED_CHARS}자(공백 제외)보다 짧은 원문 문장",),
+            "skills/narak-detector/references/source-policy.md":
+                (f"연속 {MAX_COPIED_CHARS}자(공백 제외)보다 짧은 원문 문장",),
+        }
+        for rel, texts in phrases.items():
+            for text in texts:
+                with self.subTest(file=rel, text=text):
+                    self.assertIn(text, read(rel))
 
     def test_notice_is_linked(self):
         self.assertIn("(docs/PRIVACY.md)", read("README.md"))
