@@ -11,7 +11,7 @@ Narak Detector is a skill that reviews your own Korean-language content before y
 
 ## What happens when you ask
 
-1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first.
+1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first and checks each image for visible QR codes. It does not decode them.
 2. The agent searches the web for recent news. The skill tells it to use topic words only ([what the query check can miss](PRIVACY.en.md#what-is-processed-why-and-who-receives-it)).
 3. The agent reviews the content from five points of view.
 4. The agent writes each finding with a quote, a counter-argument and a small suggested edit.
@@ -29,6 +29,7 @@ All inputs are fictional and are in the [examples folder](../skills/narak-detect
 | 2 | `이 자막으로 영상 올려도 될까? ./subtitle.srt` | Is it OK to upload the video with these subtitles? | [subtitle.srt](../skills/narak-detector/examples/subtitle.srt) | `review_required`, `high`, 2 findings ([report](../skills/narak-detector/examples/subtitle.report.md)) |
 | 3 | `이 카드 이미지 올려도 될까? ./image-card.png` | Is it OK to post this card image? | [image-card.png](../skills/narak-detector/examples/image-card.png) | `review_required`, `high`, 2 findings ([report](../skills/narak-detector/examples/image-card.report.md)) |
 | 4 | `이 라이브 자막 공개 전 검사 좀 해 줘: ./subtitle-live.vtt` | Check these live-stream subtitles before they go public | [subtitle-live.vtt](../skills/narak-detector/examples/subtitle-live.vtt) | `hold_recommended`, `critical`, 1 finding ([report](../skills/narak-detector/examples/subtitle-live.report.md)) |
+| 5 | `이 사진 올려도 될까? ./image-qr.png` | Is it OK to post this picture? | [image-qr.png](../skills/narak-detector/examples/image-qr.png) | `review_required`, `high`, 2 findings ([report](../skills/narak-detector/examples/image-qr.report.md)) |
 
 What to look for:
 
@@ -36,6 +37,7 @@ What to look for:
 2. The claim that a bread "won't make you gain weight" is reported at 00:08-00:15, and a person is asked to check it.
 3. The phone number on the card is masked as `[전화번호]` in the report, and a person is asked to check it.
 4. A phone number read out in the subtitles leads to the advice to hold publication.
+5. The QR code on the ticket and the one on the poster are reported separately with their positions and a guess at their purpose, and a person is asked to scan them.
 
 The sample results were calculated by the scripts from prepared drafts, and the news context in them is made up. In a real run the agent writes the draft and searches current news, so the findings and the grade can differ.
 
@@ -51,7 +53,7 @@ python scripts/calculate_status.py examples/spend-10m.draft.json --extract examp
 python scripts/generate_report.py ../../work/report.json -o ../../work/report.md
 ```
 
-`work/report.md` should match the sample report for example 1. The repository's tests run the same steps for all four examples.
+`work/report.md` should match the sample report for example 1. The repository's tests run the same steps for all five examples.
 
 ## If something goes wrong
 

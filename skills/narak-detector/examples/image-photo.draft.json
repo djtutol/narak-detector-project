@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.8",
+  "schema_version": "0.9",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -46,7 +46,11 @@
           "gps",
           "device",
           "datetime"
-        ]
+        ],
+        "qr_check": {
+          "result": "none_seen",
+          "finding_ids": []
+        }
       }
     ]
   },

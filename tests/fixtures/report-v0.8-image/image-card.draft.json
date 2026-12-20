@@ -1,0 +1,191 @@
+{
+  "schema_version": "0.8",
+  "status": "insufficient_evidence",
+  "grade": null,
+  "max_severity": "none",
+  "confidence": "low",
+  "analyzed_at": "2026-12-10T09:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T12:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "instagram",
+  "audience": "동네 구독자",
+  "input": {
+    "path": "examples/image-card.text.md",
+    "line_count": 7,
+    "sha256": "6446ff56bf81762e66991c58a58477bf777078cddd89a24c81df36990d7f5358",
+    "kind": "image",
+    "derived_from": {
+      "media_ids": [
+        "M001"
+      ],
+      "document_sha256": "6446ff56bf81762e66991c58a58477bf777078cddd89a24c81df36990d7f5358",
+      "tool": "호스트 에이전트",
+      "tool_version": null,
+      "model": null,
+      "model_version": null,
+      "created_at": "2026-12-10T09:10:00+09:00"
+    },
+    "media": [
+      {
+        "id": "M001",
+        "kind": "image",
+        "path": "image-card.png",
+        "sha256": "8e51174cbd50e031df468e09296d8cac1a55c85d8d9d76fc89c8ead5514f24fc",
+        "width": 480,
+        "height": 270,
+        "format": "png",
+        "size_bytes": 65162,
+        "metadata_kinds": []
+      }
+    ]
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T09:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "다이어트 빵 광고 논란",
+      "동네 빵집 소식"
+    ]
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 열량이 없다는 효능 주장(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    "legal_ethical": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 카드에 휴대전화 번호로 보이는 글자가 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "CALL [전화번호]",
+      "location": {
+        "line_start": 7,
+        "line_end": 7
+      },
+      "category": "legal_ethical",
+      "severity": "critical",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "kind": "verified_issue",
+      "interpretation": "[합성 예시] 카드 아래쪽에 개인 휴대전화로 보이는 번호가 그대로 보인다. 에이전트가 옮겨 적은 글자라 사람이 원본 카드에서 번호를 확인해야 한다.",
+      "evidence": [],
+      "counterargument": "가게 대표 번호라면 공개해도 되는 번호일 수 있다.",
+      "suggested_edit": "CALL 가게 예약 링크",
+      "edit_reason": "개인 번호 대신 공개용 연락 수단을 쓴다."
+    },
+    {
+      "id": "F002",
+      "excerpt": "0 KCAL FOREVER",
+      "location": {
+        "line_start": 6,
+        "line_end": 6
+      },
+      "category": "factuality",
+      "severity": "high",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "false_or_exaggerated_claim"
+      },
+      "kind": "verified_issue",
+      "interpretation": "[합성 예시] 빵의 열량이 0이라는 효능 주장으로 읽힌다.",
+      "evidence": [],
+      "counterargument": "가벼운 말장난으로 받아들이는 독자도 있다.",
+      "suggested_edit": "LESS BUTTER, LIGHTER BREAD",
+      "edit_reason": "근거 없는 열량 주장 대신 실제 차이를 말한다."
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 열량 0이라는 문구가 눈에 띈다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 과장 광고로 읽힐 수 있다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 번호의 주인이 원하지 않는 연락을 받을 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 열량이 0인 빵은 없다(F002).",
+      "finding_ids": [
+        "F002"
+      ]
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 카드 한 장이라 잘라서 뜻이 바뀌는 부분은 없다."
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "personal_information"
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 카드 이미지와 가게, 번호는 지어낸 것이다(tools/make_image_examples.py로 만든 그림)."
+  ]
+}

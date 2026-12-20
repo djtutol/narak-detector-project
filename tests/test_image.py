@@ -40,7 +40,7 @@ from calculate_status import (  # noqa: E402
 )
 from extract_content import draft_skeleton, extract  # noqa: E402
 from generate_report import render, summary  # noqa: E402
-from make_image_examples import card_png, photo_jpeg  # noqa: E402
+from make_image_examples import card_png, photo_jpeg, qr_png  # noqa: E402
 from narak_image import MAX_IMAGE_BYTES, ImageError, exif_kinds, image_record  # noqa: E402
 from narak_lib import load_json, load_schema  # noqa: E402
 
@@ -115,6 +115,8 @@ def complete(draft: dict, *findings: dict) -> dict:
                           "windows_checked": ["24h", "72h", "7d"], "queries": ["동네 빵집 소식"]}
     for d in draft["dimensions"].values():
         d.update(level=0, confidence="medium", rationale="해당 없음")
+    for m in draft["input"].get("media", []):  # QR 코드 확인은 tests/test_qr_check.py가 본다. 여기서는 찾지 못한 것으로 둔다
+        m["qr_check"] = {"result": "none_seen", "finding_ids": []}
     draft["findings"] = list(findings)
     for f in findings:
         draft["dimensions"][f["category"]].update(level=2, finding_ids=[f["id"]])
@@ -1286,7 +1288,7 @@ class DistinctionTests(unittest.TestCase):
         draft["schema_version"] = "0.7"
         report, errors = run(draft, ex, raw, images)
         self.assertEqual(errors, [])
-        self.assertEqual(report["schema_version"], "0.8")
+        self.assertEqual(report["schema_version"], "0.9")
 
     def test_metadata_reason_cannot_be_dropped(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1328,21 +1330,24 @@ class OutputPathTests(unittest.TestCase):
 
 
 class ExampleTests(unittest.TestCase):
-    """완료 기준 ①: 합성 이미지 예시 두 가지로 다섯 단계가 끝까지 돈다."""
+    """완료 기준 ①: 합성 이미지 예시(QR 코드 예시는 ADR 0017)로 다섯 단계가 끝까지 돈다."""
 
     CASES = {
         "image-card": ("image-card.png", "image-card.text.md", "2026-12-10T12:00:00+09:00", ["- 위치: line 7"]),
         "image-photo": ("image-photo.jpg", "image-photo.text.md", "2026-12-10T18:00:00+09:00",
                         ["- 위치: 이미지 M001 `image-photo.jpg` 영역 x 48, y 80, 48x40px"]),
+        "image-qr": ("image-qr.png", "image-qr.text.md", "2026-12-10T18:00:00+09:00",
+                     ["- 위치: 이미지 M001 `image-qr.png` 영역 x 292, y 76, 132x132px", "  - M001: 있음 2개(F001, F002)"]),
     }
 
     def test_example_images_are_reproducible(self):
         self.assertEqual((EXAMPLES / "image-card.png").read_bytes(), card_png())
         self.assertEqual((EXAMPLES / "image-photo.jpg").read_bytes(), photo_jpeg())
+        self.assertEqual((EXAMPLES / "image-qr.png").read_bytes(), qr_png())
         with tempfile.TemporaryDirectory() as d:
             res = cli(str(ROOT / "tools" / "make_image_examples.py"), d)
             self.assertEqual(res.returncode, 0, res.stderr)
-            for name in ("image-card.png", "image-photo.jpg"):
+            for name in ("image-card.png", "image-photo.jpg", "image-qr.png"):
                 self.assertEqual((Path(d) / name).read_bytes(), (EXAMPLES / name).read_bytes())
 
     def test_examples_are_small_and_synthetic(self):

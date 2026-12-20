@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
   "title": "Narak Detector report",
-  "description": "나락 감지기 분석 결과(schema_version 0.8). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
+  "description": "나락 감지기 분석 결과(schema_version 0.9). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.8"
+      "const": "0.9"
     },
     "status": {
       "type": "string",
@@ -717,7 +717,7 @@
         "path",
         "sha256"
       ],
-      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다. format, size_bytes, metadata_kinds, file_verified는 이미지 입력(input.kind image)의 이미지에 쓴다(schema_version 0.8): extract_content.py --image가 기록한 값을 그대로 두고, file_verified는 calculate_status.py가 채운다.",
+      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다. format, size_bytes, metadata_kinds, file_verified는 이미지 입력(input.kind image)의 이미지에 쓴다(schema_version 0.8): extract_content.py --image가 기록한 값을 그대로 두고, file_verified는 calculate_status.py가 채운다. qr_check는 에이전트가 이미지를 보고 채운다(schema_version 0.9).",
       "properties": {
         "id": {
           "type": "string",
@@ -798,6 +798,9 @@
         "file_verified": {
           "type": "boolean",
           "description": "calculate_status.py가 채운다(초안 값은 덮어쓴다). 이번 계산에서 --image로 그 파일을 읽어 추출본의 기록과 같은 것을 확인했으면 true."
+        },
+        "qr_check": {
+          "$ref": "#/$defs/qr_check"
         }
       },
       "allOf": [
@@ -883,6 +886,14 @@
                   ]
                 },
                 "description": "file_verified는 이미지에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "qr_check"
+                  ]
+                },
+                "description": "qr_check는 이미지에만 쓴다"
               }
             ]
           }
@@ -912,6 +923,34 @@
           }
         }
       ]
+    },
+    "qr_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "finding_ids"
+      ],
+      "description": "에이전트가 이 이미지에 QR 코드가 있는지 본 결과(ADR 0017). 이미지 입력에만 쓴다. extract_content.py가 not_checked로 만들고 에이전트가 이미지를 본 뒤 고친다. 빠뜨린 칸은 계산 단계가 not_checked로 본다. 실제로 봤는지와 QR 코드가 맞는지는 계산 단계가 확인하지 못한다.",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "found",
+            "none_seen",
+            "not_checked"
+          ],
+          "description": "found(QR 코드로 보이는 것이 있다), none_seen(이미지 전체를 봤고 찾지 못했다), not_checked(확인하지 않았거나 확인할 수 없었다)."
+        },
+        "finding_ids": {
+          "type": "array",
+          "description": "found이면 찾은 QR 코드마다 쓴 화면 지적(image_region)의 ID. 다른 결과이면 빈 목록이다.",
+          "items": {
+            "type": "string",
+            "pattern": "^F[0-9]{3}$"
+          }
+        }
+      }
     },
     "derived_from": {
       "type": "object",
