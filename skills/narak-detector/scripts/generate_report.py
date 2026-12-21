@@ -256,7 +256,7 @@ def video_qr_text(video: dict) -> str:
     if result == "none_seen":
         return f"영상 찾지 못함({where}에서. 없다는 보장은 아니다)"
     if result == "not_checked":
-        return f"영상 확인하지 못함({where} 중 QR 코드를 확인하지 못한 장면이 있다)"
+        return f"영상 확인하지 못함({where} 중 확인하지 못한 장면이나 장면을 뽑지 않은 빈 구간이 있다. 한계를 본다)"
     return "영상 계산되지 않음"
 
 

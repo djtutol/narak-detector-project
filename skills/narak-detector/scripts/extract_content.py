@@ -72,7 +72,7 @@ from narak_lib import (
     utf8_stdio,
 )
 from narak_image import IMAGE_SUFFIXES, read_images
-from narak_video import is_sheet_name, read_video_sheets
+from narak_video import ONE_VIDEO, is_sheet_name, read_video_sheets, single_video_args
 from narak_subtitle import SubtitleError, marked_spans, mask_marked, parse_subtitle, subtitle_format
 from narak_text import known_names, mask_pii, pii_spans, settled_spans
 
@@ -410,9 +410,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("input", help="텍스트, Markdown 또는 자막(.srt, .vtt) 파일. --image가 있으면 그 이미지의 글자를 옮겨 적은 문서")
     parser.add_argument("--image", action="append", default=None, metavar="PATH",
                         help="이미지 파일(PNG, JPEG). 여러 장이면 여러 번 준다. 경로는 파일 이름만 기록한다")
-    parser.add_argument("--video", metavar="PATH",
-                        help="영상 속 QR 코드 확인: 영상 파일(SHA-256과 크기만 잰다). --video-sheets와 함께 준다")
-    parser.add_argument("--video-sheets", metavar="DIR",
+    parser.add_argument("--video", action="append", default=None, metavar="PATH",
+                        help="영상 속 QR 코드 확인: 영상 파일(SHA-256과 크기만 잰다). --video-sheets와 함께 한 번만 준다")
+    parser.add_argument("--video-sheets", action="append", default=None, metavar="DIR",
                         help="SKILL.md의 ffmpeg 명령으로 만든 폴더(qrsheet_001.jpg…, times.txt, duration.txt)")
     parser.add_argument("--publish-at", help="공개 예정 시각(ISO-8601). 없으면 분석 시점으로 가정")
     parser.add_argument("--market", default="KR", help="대상 지역(기본 KR). KR이 아니면 --publish-at에 시간대를 넣는다")
@@ -428,7 +428,9 @@ def _run(args) -> int:
     # 출력 경로가 폴더면 아무것도 쓰기 전에 끝낸다. 표준 출력은 파일 출력을 모두 쓴 뒤에 쓴다.
     check_output_path(args.output)
     check_output_path(args.draft_out)
-    extracted = extract(Path(args.input), args.image, args.video, args.video_sheets)
+    if not single_video_args(args.video, args.video_sheets):
+        raise UnsupportedInput(ONE_VIDEO)
+    extracted = extract(Path(args.input), args.image, (args.video or [None])[0], (args.video_sheets or [None])[0])
 
     analyzed_at = now_utc()
     market = norm_market(args.market)

@@ -92,7 +92,19 @@ from narak_cli import (
     write_json,
 )
 from narak_image import MAX_IMAGES, ImageError, image_record, metadata_text, read_image_file
-from narak_video import GRID, VideoSheetError, hash_video, sampling_record, scan_folder, sheet_record, stamp_text
+from narak_video import (
+    GAP_FACTOR,
+    GRID,
+    ONE_VIDEO,
+    VideoSheetError,
+    hash_video,
+    is_sheet_name,
+    sampling_record,
+    scan_folder,
+    sheet_record,
+    single_video_args,
+    stamp_text,
+)
 from narak_subtitle import FORMAT_LABELS, SubtitleError, cue_quote_text, cues_in_range, parse_subtitle, subtitle_format
 from narak_text import (
     IDENTIFIER_KINDS,
@@ -274,6 +286,12 @@ LIMIT_SHEETS_MISSING = ToolText(
     "모음 사진 {numbers}번째 장이 폴더에 없어 그 장면({spans})은 보지 않았다. 그래서 영상의 QR 코드 확인을 \"찾지 못함\"으로"
     " 적지 않는다. 같은 ffmpeg 명령으로 빈 폴더에 다시 만든다."
 )
+LIMIT_SAMPLING_GAPS = ToolText(
+    "뽑은 장면 기록에 간격({interval})의 두 배보다 긴 빈 구간이 있어 그 구간({spans})의 화면은 보지 않았다. 장면 기록이나 모음"
+    " 사진이 일부만 남았을 수 있어, 이 구간이 있으면 영상의 QR 코드 확인을 \"찾지 못함\"으로 적지 않는다(이미 찾은 QR 코드는"
+    " 그대로 둔다). 같은 ffmpeg 명령으로 빈 폴더에 다시 만든다. 화면이 멈춘 동안 장면을 만들지 않는 영상(가변 프레임률의 화면"
+    " 녹화 등)이나 소리가 영상보다 긴 파일에서도 이렇게 나올 수 있으니, 그 구간은 사람이 영상을 직접 본다."
+)
 LIMIT_SHEETS_NOT_CHECKED = ToolText(
     "모음 사진({ids})에서 QR 코드를 확인하지 못했다(장면 {spans}). 그래서 영상의 QR 코드 확인을 \"찾지 못함\"으로 적지 않는다."
     " 그 사진을 보거나, 사람이 그 시각의 영상을 보고 QR 코드가 있는지 확인한다."
@@ -337,7 +355,7 @@ IMAGE_COMPUTED_PATTERNS = (
     _tool_pattern(LIMIT_LOOSE_QUOTE, _FINDING_LIST),
     *(_video_pattern(t) for t in (LIMIT_VIDEO_SCOPE, LIMIT_VIDEO_MISSES, LIMIT_VIDEO_FILE_VERIFIED,
                                   LIMIT_VIDEO_FILE_UNVERIFIED, LIMIT_SHEETS_VERIFIED, LIMIT_SHEETS_UNVERIFIED,
-                                  LIMIT_SHEETS_MISSING, LIMIT_SHEETS_NOT_CHECKED)),
+                                  LIMIT_SHEETS_MISSING, LIMIT_SHEETS_NOT_CHECKED, LIMIT_SAMPLING_GAPS)),
     _video_pattern(LIMIT_VIDEO_LINK),
 )
 CRITICAL_NO_REASON = (
@@ -716,6 +734,12 @@ def image_rules(draft: dict, extracted: dict | None, images: dict | None,
     if problem:
         return set(), [f"추출본(--extract)의 images가 extract_content.py --image의 출력 형식이 아니다({problem}). 이미지 파일과"
                        " 옮겨 적은 문서로 1단계를 다시 한다"]
+    if video_rec is None:
+        sheets_as_images = [m["id"] for m in recorded if is_sheet_name(m["path"])]
+        if sheets_as_images:  # 0.9 이전 계산기로 만든 추출본도 여기서 거절한다. 파일 이름은 싣지 않는다
+            return set(), [f"이미지 {', '.join(sheets_as_images)}의 파일 이름이 영상 모음 사진(qrsheet_번호.jpg, 그 복사본) 형식이다."
+                           " 모음 사진은 일반 이미지로 검토하지 않는다. 영상과 모음 사진 폴더를 --video와 --video-sheets로 넘겨"
+                           " 1단계부터 다시 한다"]
     errors = []
     media = draft["input"].get("media", [])
     expected = ([video_rec] if video_rec is not None else []) + recorded
@@ -830,11 +854,12 @@ def qr_rules(draft: dict) -> list[str]:
                               + ("(다른 모음 사진의 지적이면 그 시각 구간이 이 사진의 장면과 겹쳐야 한다)" if m["id"] in sheets else ""))
             elif f["basis"]["type"] != "content_property" or not f["basis"].get("property"):
                 errors.append(f"{where}: QR 코드 지적 {fid}의 근거는 property를 적은 content_property다")
-    # 영상의 QR 코드 지적이 보인 시각 구간에 장면이 든 모음 사진은 모두 그 지적을 적는다(보고서의 장면별 결과가 서로 맞게).
-    qr_ids = {i for m in sheets.values() for i in (m.get("qr_check") or {}).get("finding_ids", [])}
-    for fid in sorted(qr_ids):
-        f = by_id.get(fid)
-        if f is None or location_kind(f["location"]) != "image_region" or f["location"]["image_id"] not in sheets:
+    # 영상은 QR 코드만 보는 입력이라 모음 사진을 가리키는 화면 지적은 모두 QR 코드 지적이다. 지적에서 출발해, 그 지적이 보인
+    # 시각 구간에 장면이 든 모음 사진은 모두 그 지적을 적게 한다(사진마다의 결과를 모두 none_seen으로 두고 지적만 남겨
+    # 영상 요약이 "찾지 못함"이 되지 않게, 보고서의 장면별 결과가 서로 맞게).
+    for f in draft["findings"]:
+        fid = f["id"]
+        if location_kind(f["location"]) != "image_region" or f["location"]["image_id"] not in sheets:
             continue
         for m in sheets.values():
             check = m.get("qr_check") or {"result": "not_checked", "finding_ids": []}
@@ -1472,12 +1497,37 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
     return report
 
 
+def sampling_gaps(video: dict, sheets: list[dict]) -> list[tuple[int, int]]:
+    """뽑은 장면 기록의 빈 구간 [(시작 ms, 끝 ms)]. 간격의 두 배(GAP_FACTOR)보다 긴 공백만 센다(ADR 0018 결정 4).
+
+    영상 처음(0)부터 첫 장면, 이웃한 장면 사이, 마지막 장면부터 영상 끝(duration_ms)까지를 본다. ffmpeg의 select는 간격보다
+    1ms 짧은 시간이 지난 첫 장면을 고르므로, 이어진 기록에서 장면 사이는 간격에 원본의 장면 하나 길이를 더한 것을 넘지 않는다.
+    장면 수가 길이/간격과 같은지는 보지 않는다(가변 프레임률이면 다를 수 있다). 빠진 모음 사진 앞뒤는 그 사진의 경고가 맡는다.
+    """
+    s = video["sampling"]
+    limit = s["interval_ms"] * GAP_FACTOR
+    spans = []
+    if s["first_ms"] > limit:
+        spans.append((0, s["first_ms"]))
+    prev = None  # (모음 사진 번호, 마지막 장면 시각)
+    for m in sorted(sheets, key=lambda m: m["video_sheet"]["number"]):
+        times, number = m["video_sheet"]["times_ms"], m["video_sheet"]["number"]
+        if prev is not None and prev[0] + 1 == number and times and times[0] - prev[1] > limit:
+            spans.append((prev[1], times[0]))
+        spans.extend((a, b) for a, b in zip(times, times[1:]) if b - a > limit)
+        if times:
+            prev = (number, times[-1])
+    if video["duration_ms"] - s["last_ms"] > limit:
+        spans.append((s["last_ms"], video["duration_ms"]))
+    return spans
+
+
 def video_qr(report: dict, verified: set, limitations: list[str]) -> bool:
     """영상 속 QR 코드 확인(ADR 0018)의 계산 필드와 한계. 영상의 QR 코드 확인이 not_checked가 아니면 True.
 
     영상 항목의 qr_check는 모음 사진마다의 결과로 정한다: 하나라도 찾았으면 found(지적 ID는 사진 순서로), 그렇지 않고 빠진
-    모음 사진이 있거나, 계산 단계가 대조하지 못한 사진이 있거나, 확인하지 못한 사진이 있으면 not_checked, 모두 찾지 못했으면
-    none_seen이다. none_seen도 뽑은 장면에서 찾지 못했다는 뜻일 뿐이다.
+    모음 사진이 있거나, 계산 단계가 대조하지 못한 사진이 있거나, 확인하지 못한 사진이 있거나, 장면 기록에 빈 구간
+    (sampling_gaps)이 있으면 not_checked, 모두 찾지 못했으면 none_seen이다. none_seen도 뽑은 장면에서 찾지 못했다는 뜻일 뿐이다.
     """
     media = report["input"]["media"]
     video = video_item(report)
@@ -1518,10 +1568,14 @@ def video_qr(report: dict, verified: set, limitations: list[str]) -> bool:
     if unchecked:
         limitations.append(LIMIT_SHEETS_NOT_CHECKED.format(ids=", ".join(m["id"] for m in unchecked),
                                                            spans=sheet_spans(unchecked)))
+    gaps = sampling_gaps(video, sheets)
+    if gaps:
+        limitations.append(LIMIT_SAMPLING_GAPS.format(interval=interval, spans=", ".join(
+            f"{stamp_text(a)}~{stamp_text(b)}" for a, b in gaps)))
     found = list(dict.fromkeys(i for m in sheets for i in m["qr_check"]["finding_ids"]))
     if found:
         result = "found"
-    elif s["missing_sheets"] or missed or unchecked:
+    elif s["missing_sheets"] or missed or unchecked or gaps:
         result = "not_checked"
     else:
         result = "none_seen"
@@ -1744,9 +1798,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--content", required=True, help="분석한 원문 파일 경로(무결성 확인과 인용 대조에 쓴다)")
     parser.add_argument("--image", action="append", default=None, metavar="PATH",
                         help="이미지 입력이면 1단계에 넘긴 이미지 파일(여러 장이면 여러 번). 추출본과 해시를 대조한다")
-    parser.add_argument("--video-sheets", metavar="DIR",
+    parser.add_argument("--video-sheets", action="append", default=None, metavar="DIR",
                         help="영상 속 QR 코드 확인이면 1단계에 넘긴 모음 사진 폴더. 모음 사진과 장면 기록을 추출본과 대조한다")
-    parser.add_argument("--video", metavar="PATH", help="영상 속 QR 코드 확인이면 1단계에 넘긴 영상 파일(해시를 대조한다)")
+    parser.add_argument("--video", action="append", default=None, metavar="PATH", help="영상 속 QR 코드 확인이면 1단계에 넘긴 영상 파일(해시를 대조한다)")
     parser.add_argument("-o", "--output", default="-", help="보고서 JSON 경로(기본: 표준 출력)")
     args = parser.parse_args(argv)
     return run_guarded(lambda: _run(args))
@@ -1771,6 +1825,11 @@ def _run(args) -> int:
             notes.append("경고: 원문(--content)을 읽지 못했다. content_property 지적은 판정에 쓰지 않는다")
 
     video_input = isinstance(extracted.get("video"), dict)
+    if not single_video_args(args.video, args.video_sheets):
+        print(f"draft: {ONE_VIDEO}", file=sys.stderr)
+        return EXIT_CHECK_FAILED
+    args.video = (args.video or [None])[0]
+    args.video_sheets = (args.video_sheets or [None])[0]
     if args.video_sheets is not None or args.video is not None:
         if args.image:
             print("draft: --video-sheets와 --image는 함께 쓰지 않는다", file=sys.stderr)

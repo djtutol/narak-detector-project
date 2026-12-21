@@ -73,7 +73,7 @@ def sheet_filter(font: str, interval: float) -> str:
     font = font.replace("\\", "/").replace(":", "\\:")
     return (f"select='isnan(prev_selected_t)+gte(t-prev_selected_t,{interval - 0.001:.3f})',"
             "pad=iw:ih+trunc(ih/8)*2:0:trunc(ih/8)*2,"
-            f"drawtext=fontfile='{font}':text='%{{pts\\:hms}}':fontsize=h/10:fontcolor=white:x=(w-tw)/2:y=h/40,"
+            f"drawtext=fontfile='{font}':text='%{{pts\\:hms}}':fontsize='min(w/8,h/10)':fontcolor=white:x=(w-tw)/2:y=h/40,"
             f"metadata=mode=add:key=qr_interval:value={interval:g},metadata=mode=print:key=qr_interval:file=times.txt,"
             "scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=4x4")
 

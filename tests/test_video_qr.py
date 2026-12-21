@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import test_image as base  # noqa: E402
 
 from calculate_status import (  # noqa: E402
+    LIMIT_SAMPLING_GAPS,
     LIMIT_SHEETS_MISSING,
     LIMIT_VIDEO_SCOPE,
     run,
@@ -33,7 +34,7 @@ from calculate_status import (  # noqa: E402
 from extract_content import UnsupportedInput, draft_skeleton, extract  # noqa: E402
 from generate_report import render, summary  # noqa: E402
 from narak_lib import load_json  # noqa: E402
-from narak_video import VideoSheetError, sampling_record, scan_folder, sheet_record  # noqa: E402
+from narak_video import VideoSheetError, is_sheet_name, sampling_record, scan_folder, sheet_record  # noqa: E402
 
 SKILL = base.SKILL_DIR
 EXAMPLES = SKILL / "examples"
@@ -203,7 +204,97 @@ class FolderTests(VideoCase):
         self.assertTrue(errors)
 
 
+def times_text(times: list[int], intervals: list[str] | None = None) -> str:
+    """ffmpeg metadata=mode=print 형식의 times.txt."""
+    intervals = intervals or ["0.2"] * len(times)
+    return "".join(f"frame:{i}    pts:{t}    pts_time:{t / 1000:.3f}\nqr_interval={v}\n"
+                   for i, (t, v) in enumerate(zip(times, intervals)))
+
+
+class IntervalRecordTests(VideoCase):
+    """간격 기록 검사를 망가뜨리면 실패하는 시험(검증 1회차 7)."""
+
+    rewrite_times = FolderTests.rewrite_times
+    assert_refused = FolderTests.assert_refused
+
+    def test_mixed_interval_values(self):
+        times = [i * 200 for i in range(30)]
+        self.rewrite_times(lambda t: times_text(times, ["0.2"] * 29 + ["0.5"]))
+        self.assert_refused("장면마다 간격 기록이 다르다")
+
+    def test_scene_closer_than_interval(self):
+        times = [0, 100] + [200 + i * 200 for i in range(28)]
+        self.rewrite_times(lambda t: times_text(times))
+        self.assert_refused("장면 사이가 간격 기록보다 짧다")
+
+
+class SamplingGapTests(VideoCase):
+    """장면 기록과 모음 사진이 함께 끊기면 빈 구간을 알리고 "찾지 못함"으로 적지 않는다(검증 1회차 2).
+
+    예시 폴더는 6초 영상의 0~5.8초 장면 30개(모음 사진 2장)다. 기록과 사진을 함께 줄여 처음부터 그렇게 만든 폴더처럼 둔다.
+    """
+
+    def cut(self, times: list[int], duration: str = "6.000000", keep_second_sheet: bool = False):
+        (self.sheets / "times.txt").write_text(times_text(times), encoding="utf-8", newline="\n")
+        (self.sheets / "duration.txt").write_text(duration + "\n", encoding="utf-8", newline="\n")
+        if not keep_second_sheet:
+            (self.sheets / "qrsheet_002.jpg").unlink()
+
+    def assert_gaps(self, report: dict, spans: str, result: str = "not_checked"):
+        video = self.video_item(report)
+        self.assertEqual(video["qr_check"]["result"], result)
+        self.assertEqual(video["sampling"]["missing_sheets"], [])
+        gap = [l for l in report["limitations"] if l.startswith(LIMIT_SAMPLING_GAPS.split("{")[0])]
+        self.assertEqual(len(gap), 1, report["limitations"])
+        self.assertIn(f"그 구간({spans})", gap[0])
+        if result == "not_checked":
+            self.assertIn("영상 확인하지 못함", render(report))
+            self.assertEqual(report["status"], "insufficient_evidence")
+
+    def test_only_the_front_is_left(self):
+        self.cut([i * 200 for i in range(16)])
+        self.assert_gaps(self.ok(checks=[NONE_SEEN]), "00:00:03.000~00:00:06.000")
+
+    def test_single_scene_at_zero(self):
+        self.cut([0])
+        self.assert_gaps(self.ok(checks=[NONE_SEEN]), "00:00:00.000~00:00:06.000")
+
+    def test_starts_late(self):
+        self.cut([3600 + i * 200 for i in range(12)])
+        self.assert_gaps(self.ok(checks=[NONE_SEEN]), "00:00:00.000~00:00:03.600")
+
+    def test_hole_in_the_middle(self):
+        self.cut([0, 200, 3600, 3800], duration="4.000000")
+        self.assert_gaps(self.ok(checks=[NONE_SEEN]), "00:00:00.200~00:00:03.600")
+
+    def test_found_is_kept(self):
+        self.cut([i * 200 for i in range(16)])
+        report = self.ok(video_finding(start=2000, end=3000), checks=[found("F001")])
+        self.assert_gaps(report, "00:00:03.000~00:00:06.000", result="found")
+        self.assertEqual(report["status"], "review_required")
+
+    def test_normal_folder_has_no_gap(self):
+        report = self.ok()
+        self.assertFalse([l for l in report["limitations"] if l.startswith(LIMIT_SAMPLING_GAPS.split("{")[0])])
+
+
 class RuleTests(VideoCase):
+    def test_unreferenced_sheet_finding_is_refused(self):
+        # 사진마다의 결과를 모두 none_seen으로 두고 지적만 남기면 영상 요약이 "찾지 못함"이 되던 경로(검증 1회차 1)
+        text = self.errors(video_finding(), checks=[NONE_SEEN, NONE_SEEN])
+        self.assertIn("M002", text)
+        self.assertIn("M003", text)
+
+    def test_unreferenced_finding_on_one_sheet(self):
+        text = self.errors(video_finding(start=2000, end=3000), checks=[NONE_SEEN, NONE_SEEN])
+        self.assertIn("M002", text)
+        self.assertNotIn("M003", text)
+
+    def test_all_referenced_gives_found_and_manual_line(self):
+        report = self.ok(video_finding(), checks=[found("F001"), found("F001")])
+        self.assertEqual(self.video_item(report)["qr_check"], found("F001"))
+        self.assertIn("QR 코드(F001 영상 00:00:02.000~00:00:03.200): 사람이 그 시각의 영상을 직접 보고 스캔해", render(report))
+
     def test_coverage_is_refused(self):
         def add(draft):
             draft["coverage"] = {"duration_ms": 6000, "reviewed_ranges": [{"start_ms": 0, "end_ms": 6000}]}
@@ -244,6 +335,21 @@ class CliTests(VideoCase):
         result = self.cli_extract("--image", str(self.sheets / "qrsheet_001.jpg"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--video-sheets", result.stderr)
+
+    def test_repeated_video_arguments_are_refused(self):
+        other = self.dir / "other.mp4"
+        other.write_bytes(b"another video")
+        result = self.cli_extract("--video", str(other), "--video-sheets", str(self.sheets),
+                                  "--video", str(self.video), "--video-sheets", str(self.sheets))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("한 번씩만", result.stderr)
+        self.assertFalse((self.dir / "ex.json").exists())
+        for extra in (("--video-sheets", str(self.sheets), "--video-sheets", str(self.sheets)),
+                      ("--video-sheets", str(self.sheets), "--video", str(self.video), "--video", str(other))):
+            with self.subTest(extra=extra):
+                result = self.end_to_end(*extra)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("한 번씩만", result.stderr)
 
     def test_video_and_sheets_go_together(self):
         for extra in (("--video", str(self.video)), ("--video-sheets", str(self.sheets))):
@@ -288,6 +394,48 @@ class CliTests(VideoCase):
                           "--video-sheets", str(self.sheets), "-o", str(self.dir / "r.json"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--video-sheets", result.stderr)
+
+
+class SheetAsImageTests(unittest.TestCase):
+    """이름만 바꾼 모음 사진을 일반 이미지로 넣는 경로(검증 1회차 4)."""
+
+    COPIES = ("qrsheet_001.jpg", "QRSHEET_001.JPG", "qrsheet_001.jpeg", "qrsheet_0001.jpe", "qrsheet_001 (1).jpg",
+              "qrsheet_001(2).jpg", "qrsheet_001 - 복사본.jpg", "qrsheet_001 - Copy (2).jpg", "qrsheet_001 copy.jpg",
+              "qrsheet_001 copy 2.jpg")
+    OTHERS = ("sheet_001.jpg", "qrsheet_1.jpg", "qrsheet_001.png", "my qrsheet_001.jpg", "qrsheet_001_edit.jpg")
+
+    def test_name_range(self):
+        for name in self.COPIES:
+            self.assertTrue(is_sheet_name(name), name)
+        for name in self.OTHERS:
+            self.assertFalse(is_sheet_name(name), name)
+
+    def test_extract_refuses_copies(self):
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "image-text.md"
+            doc.write_text(base.CARD_TEXT, encoding="utf-8", newline="\n")
+            for name in self.COPIES:
+                img = Path(d) / name
+                shutil.copyfile(SHEETS / "qrsheet_001.jpg", img)
+                with self.subTest(name=name), self.assertRaises(UnsupportedInput):
+                    extract(doc, [str(img)])
+
+    def test_calc_refuses_an_old_extract_of_a_sheet(self):
+        # 이전 계산기로 만든(또는 이름을 바꿔 추출한 뒤 되돌린) 일반 이미지 추출본에 모음 사진 이름이 있으면 거절한다
+        with tempfile.TemporaryDirectory() as d:
+            ex, draft, raw, img, _, _ = base.make_case(Path(d), image=(SHEETS / "qrsheet_001.jpg").read_bytes(),
+                                                       image_name="photo.jpg")
+            base.complete(draft)
+            for name in ("qrsheet_001.jpg", "qrsheet_001 (1).jpg", "qrsheet_001.jpeg"):
+                e, dr = copy.deepcopy(ex), copy.deepcopy(draft)
+                e["images"][0]["path"] = dr["input"]["media"][0]["path"] = name
+                with self.subTest(name=name):
+                    report, errors = run(dr, e, raw, {name: img})
+                    self.assertIsNone(report)
+                    self.assertIn("영상 모음 사진", "\n".join(errors))
+                    self.assertNotIn(name, "\n".join(errors))
+            report, errors = run(draft, ex, raw, {"photo.jpg": img})
+            self.assertEqual(errors, [])  # 이름을 마음대로 바꾼 것은 알아보지 못한다(지침과 한계 문장이 맡는다)
 
 
 class CompatibilityTests(unittest.TestCase):

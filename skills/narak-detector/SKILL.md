@@ -113,7 +113,7 @@ Windows PowerShell:
 ```powershell
 $font = "C\:/Windows/Fonts/arial.ttf"
 $step = "0.199"; $mark = "0.2"
-$vf = "select='isnan(prev_selected_t)+gte(t-prev_selected_t,$step)',pad=iw:ih+trunc(ih/8)*2:0:trunc(ih/8)*2,drawtext=fontfile='$font':text='%{pts\:hms}':fontsize=h/10:fontcolor=white:x=(w-tw)/2:y=h/40"
+$vf = "select='isnan(prev_selected_t)+gte(t-prev_selected_t,$step)',pad=iw:ih+trunc(ih/8)*2:0:trunc(ih/8)*2,drawtext=fontfile='$font':text='%{pts\:hms}':fontsize='min(w/8,h/10)':fontcolor=white:x=(w-tw)/2:y=h/40"
 $vf += ",metadata=mode=add:key=qr_interval:value=$mark,metadata=mode=print:key=qr_interval:file=times.txt,scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=4x4"
 ffmpeg -i "<영상>" -vf $vf -fps_mode passthrough -flags:v +bitexact -q:v 3 qrsheet_%03d.jpg
 ffprobe -v error -show_entries format=duration -of csv=p=0 -o duration.txt "<영상>"
@@ -124,15 +124,19 @@ macOS·Linux(bash, zsh):
 ```sh
 font=/System/Library/Fonts/Supplemental/Arial.ttf   # Linux: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 step=0.199; mark=0.2
-vf="select='isnan(prev_selected_t)+gte(t-prev_selected_t,$step)',pad=iw:ih+trunc(ih/8)*2:0:trunc(ih/8)*2,drawtext=fontfile='$font':text='%{pts\:hms}':fontsize=h/10:fontcolor=white:x=(w-tw)/2:y=h/40"
+vf="select='isnan(prev_selected_t)+gte(t-prev_selected_t,$step)',pad=iw:ih+trunc(ih/8)*2:0:trunc(ih/8)*2,drawtext=fontfile='$font':text='%{pts\:hms}':fontsize='min(w/8,h/10)':fontcolor=white:x=(w-tw)/2:y=h/40"
 vf="$vf,metadata=mode=add:key=qr_interval:value=$mark,metadata=mode=print:key=qr_interval:file=times.txt,scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=4x4"
 ffmpeg -i "<영상>" -vf "$vf" -fps_mode passthrough -flags:v +bitexact -q:v 3 qrsheet_%03d.jpg
 ffprobe -v error -show_entries format=duration -of csv=p=0 -o duration.txt "<영상>"
 ```
 
-`font`는 그 컴퓨터에 있는 글꼴 파일이어야 한다. macOS의 Homebrew 기본 `ffmpeg`에는 글자를 찍는 drawtext가 없을 수 있어 `brew install ffmpeg-full`을 권한다. `No such filter: 'drawtext'`가 나오면 `$(brew --prefix ffmpeg-full)/bin/ffmpeg`로 부른다. `-flags:v +bitexact`는 모음 사진에 ffmpeg 버전 같은 메타데이터를 넣지 않게 한다.
+`font`는 그 컴퓨터에 있는 글꼴 파일이어야 한다. 글자 크기 `min(w/8,h/10)`은 세로 영상에서도 칸 위의 시각이 이웃 칸과 겹치거나 잘리지 않게 한다. `-flags:v +bitexact`는 모음 사진에 ffmpeg 버전 같은 메타데이터를 넣지 않게 한다.
 
-폴더에는 모음 사진 `qrsheet_001.jpg`…, 장면 시각과 간격(`qr_interval`)을 적은 `times.txt`, 영상 길이 `duration.txt`가 생긴다. 이름과 내용을 바꾸지 않는다. 모음 사진을 `--image`로 넘기면 일반 사진 몇 장을 검토한 것처럼 되므로 받지 않는다(`오류: `로 끝난다).
+macOS의 Homebrew 기본 `ffmpeg`에는 글자를 찍는 drawtext가 없을 수 있어 `brew install ffmpeg-full`을 권한다. `ffmpeg-full`은 다른 ffmpeg와 겹치지 않게 설치 경로에만 들어가므로(keg-only), 위 명령의 `ffmpeg`와 `ffprobe`를 `"$(brew --prefix ffmpeg-full)/bin/ffmpeg"`와 `"$(brew --prefix ffmpeg-full)/bin/ffprobe"`로 바꿔 부른다.
+
+폴더에는 모음 사진 `qrsheet_001.jpg`…, 장면 시각과 간격(`qr_interval`)을 적은 `times.txt`, 영상 길이 `duration.txt`가 생긴다. 이름과 내용을 바꾸지 않는다. 모음 사진을 `--image`로 넘기면 일반 사진 몇 장을 검토한 것처럼 되므로 받지 않는다(`오류: `로 끝난다). 한 번에 영상 하나만 받으므로 여러 영상은 영상마다 폴더를 따로 만들어 나눠 실행한다(`--video`와 `--video-sheets`를 두 번 주면 `오류: `로 끝난다).
+
+이름을 바꾼 모음 사진은 스크립트가 알아보지 못한다(복사본 꼬리 ` (1)`이나 확장자 `.jpeg`까지만 알아본다). 칸마다 위쪽 띠에 시각이 찍힌 4x4 사진을 이미지로 받으면 일반 사진으로 검토하지 말고, 영상에서 뽑은 모음 사진인지 사용자에게 묻고 이 절대로 영상과 폴더를 넘기게 한다.
 
 `OUT/image-text.md`에는 첫 줄 `# 이미지 속 글자`, 제목 `## M001 <영상 파일 이름> (영상)`, 그 아래 `(영상 속 QR 코드만 확인했다. 영상의 글자와 장면은 옮겨 적지 않았다)`만 적는다. 1단계 명령은 `--image` 대신 영상과 폴더를 넘긴다. 영상 파일은 해시와 크기만 잰다.
 
@@ -148,7 +152,9 @@ python3 SKILL_DIR/scripts/extract_content.py OUT/image-text.md --video <영상> 
 
 QR 코드인지 확실하지 않은 무늬는 "QR 코드로 보이는 무늬가 있다"는 신뢰도 low 지적으로 남기고 그 모음 사진을 `found`로 적는다. QR 코드처럼 생긴 다른 무늬(네모 눈만 흉내 낸 무늬, 다른 2차원 코드)를 QR 코드로 볼 수도 있으니, 수정안은 사람이 그 시각의 영상을 보고 스캔해 확인하는 것부터 적는다.
 
-모음 사진을 다 보지 못했거나 폴더에서 한 장이라도 빠졌으면 영상의 결과는 "찾지 못함"이 되지 않는다. 계산 단계가 빠진 번호를 알아채 보고서에 적는다. 빠진 장이 있으면 빈 폴더에 같은 명령으로 다시 만들어 달라고 알린다.
+모음 사진을 다 보지 못했거나 폴더에서 한 장이라도 빠졌으면 영상의 결과는 "찾지 못함"이 되지 않는다. 계산 단계가 빠진 번호를 알아채 보고서에 적는다. 장면 기록에 간격의 두 배보다 긴 빈 구간(영상 처음, 장면 사이, 영상 끝)이 있어도 같다. 그러면 빈 폴더에 같은 명령으로 다시 만들어 달라고 알린다.
+
+영상의 결과는 하나라도 QR 코드 지적이 있으면 "있음"이고, "확인하지 못함"은 찾은 지적이 없을 때만 나온다. 모음 사진을 가리키는 지적은 모두 QR 코드 지적이므로, 그 시각이 든 모든 모음 사진의 `qr_check`에 넣지 않으면 초안 오류다.
 
 완료 기준: `OUT/extract.json`과 `OUT/draft.json`이 생겼다. 이미지 입력이면 모든 이미지에서 QR 코드를 확인했고 `qr_check`에 결과를 적었다(`finding_ids`는 3단계에서 채운다). `pii_candidates`가 있으면 초안의 `manual_review.reasons`에 `personal_information`이 들어 있다. `injection_suspects`의 줄은 분석 대상으로만 다룬다.
 
@@ -236,7 +242,9 @@ QR 코드 지적의 `property`와 심각도는 [`SKILL_DIR/references/risk-taxon
 
 완성 예는 [`examples/image-card.draft.json`](examples/image-card.draft.json)(글자 카드), [`examples/image-photo.draft.json`](examples/image-photo.draft.json)(사진), [`examples/image-qr.draft.json`](examples/image-qr.draft.json)(QR 코드)이다.
 
-영상 속 QR 코드의 초안은 `input.media`의 첫 항목이 영상(`kind: video`, 장면 기록 `sampling`)이고 그 뒤가 모음 사진(`video_sheet`)이다. 모음 사진의 `qr_check`만 고치고 `coverage`는 쓰지 않는다(띄엄띄엄 뽑은 장면을 본 구간으로 적지 않는다). 심각도는 이미지의 QR 코드와 같다. 완성 예는 [`examples/video-qr.draft.json`](examples/video-qr.draft.json)이다.
+영상 속 QR 코드의 초안은 `input.media`의 첫 항목이 영상(`kind: video`, 장면 기록 `sampling`)이고 그 뒤가 모음 사진(`video_sheet`)이다. 모음 사진의 `qr_check`만 고치고 `coverage`는 쓰지 않는다(띄엄띄엄 뽑은 장면을 본 구간으로 적지 않는다).
+
+영상 속 QR 코드의 심각도는 이미지의 QR 코드와 같다. 상태는 이미지와 다르다: 영상은 소리와 다른 화면을 보지 않아, 조사와 모든 모음 사진의 확인을 마쳐도 지적이 low 하나뿐이면 `insufficient_evidence`이고 지적과 수동 검토는 남는다. medium 이상이면 `review_required` 이상이다. 완성 예는 [`examples/video-qr.draft.json`](examples/video-qr.draft.json)이다.
 
 이미지 입력에서 화면 지적은 critical이어도 판정에서 high로 제한되고 수동 검토 사유가 붙는다. 그것만으로 공개 보류(`hold_recommended`)가 되지 않는다. 옮겨 적은 문서의 줄 위치 지적에서 인용 범위에 전화번호·이메일·주민등록번호가 들어 있으면, 근거 유형(`content_property`, `current_event`, `textual_ambiguity`)과 관계없이 기계가 읽은 글자라 high로 제한되고 `personal_information` 수동 검토로 간다.
 

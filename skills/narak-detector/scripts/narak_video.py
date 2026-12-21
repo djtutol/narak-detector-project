@@ -20,6 +20,10 @@ from narak_cli import CliError, FileReadError, _os_reason
 from narak_image import MAX_IMAGES, image_id, image_record, read_image_file
 
 SHEET_PATTERN = re.compile(r"qrsheet_([0-9]{3,4})\.jpg")
+# 모음 사진으로 알아보는 이름의 범위(대소문자 무시): ffmpeg가 만든 이름, 확장자 .jpeg·.jpe, 운영체제가 복사본에 붙이는 꼬리
+# (Windows " (1)", " - 복사본", " - Copy", macOS " copy", " copy 2"). 이름을 마음대로 바꾼 것은 알아보지 못한다(ADR 0018 결정 2).
+SHEET_NAME_LIKE = re.compile(r"qrsheet_[0-9]{3,4}(?: ?\([0-9]+\)| - (?:copy|복사본)(?: \([0-9]+\))?| copy(?: [0-9]+)?)?"
+                             r"\.(?:jpg|jpeg|jpe)", re.IGNORECASE)
 TIMES_FILE = "times.txt"
 DURATION_FILE = "duration.txt"
 INTERVAL_KEY = "qr_interval"
@@ -30,6 +34,7 @@ MAX_TEXT_BYTES = 4 * 1024 * 1024
 # 간격 기록의 범위(초). ffmpeg 명령의 select 기준은 간격보다 1ms 작게 준다.
 MIN_INTERVAL, MAX_INTERVAL = 0.05, 60.0
 GAP_SLACK_MS = 2
+GAP_FACTOR = 2  # 장면 사이가 간격의 이 배수보다 길면 장면을 뽑지 않은 빈 구간이다(calculate_status.sampling_gaps)
 
 _FRAME_LINE = re.compile(r"frame:\s*([0-9]+)\s+pts:\s*-?[0-9]+\s+pts_time:\s*([0-9]+(?:\.[0-9]+)?)")
 _INTERVAL_LINE = re.compile(re.escape(INTERVAL_KEY) + r"=([0-9]+(?:\.[0-9]+)?)")
@@ -52,9 +57,17 @@ def stamp_text(ms: int) -> str:
     return f"{h:02d}:{m:02d}:{sec:02d}.{milli:03d}"
 
 
+ONE_VIDEO = "--video와 --video-sheets는 한 번씩만 준다. 한 번에 영상 하나를 검사하므로 여러 영상은 영상마다 나눠 실행한다"
+
+
+def single_video_args(*values: list | None) -> bool:
+    """--video, --video-sheets(argparse append)가 각각 한 번 이하인가. 두 번 이상이면 앞의 영상이 조용히 빠지지 않게 거절한다."""
+    return all(v is None or len(v) <= 1 for v in values)
+
+
 def is_sheet_name(name: str) -> bool:
-    """파일 이름이 SKILL.md의 ffmpeg 명령이 만드는 모음 사진의 이름인가(대소문자 무시)."""
-    return SHEET_PATTERN.fullmatch(Path(name).name.lower()) is not None
+    """파일 이름이 SKILL.md의 ffmpeg 명령이 만드는 모음 사진의 이름이거나 그 복사본의 이름인가(SHEET_NAME_LIKE)."""
+    return SHEET_NAME_LIKE.fullmatch(Path(name).name) is not None
 
 
 def to_ms(seconds: str) -> int:
@@ -179,7 +192,8 @@ def scan_folder(folder) -> dict:
         m = SHEET_PATTERN.fullmatch(name)
         if m is None:
             if is_sheet_name(name):
-                raise _fail(name, "모음 사진 이름은 소문자 qrsheet_번호.jpg다")
+                raise _fail(name, "모음 사진 이름은 소문자 qrsheet_번호.jpg다. 복사본이나 이름을 바꾼 사진이 섞였으면 빈 폴더에서"
+                                  " 다시 만든다")
             continue
         number = int(m.group(1))
         if not 1 <= number <= expected or name != f"qrsheet_{number:03d}.jpg":
