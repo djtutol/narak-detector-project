@@ -16,6 +16,7 @@ Last updated: 2026-12-21. This page describes how the current version of Narak D
 |---|---|---|
 | The full text of your post or subtitle file, including any personal data in it | To find passages that could cause trouble | The AI provider behind your app |
 | Images you hand over, including anyone or anything visible in them | The app's AI model looks at the image, copies out the text and checks whether a QR code is visible. It does not decode QR codes or open their links | Depends on where your app runs its model. If it runs on the provider's servers, the provider receives the image |
+| Frame sheets taken from a video (scenes with their time stamps) | You make them yourself with ffmpeg. The app's AI model looks at the sheets only to check whether a QR code is visible. The scripts only measure the video file's hash and size and do not decode the video | Same as images |
 | Image metadata such as shooting location, device and time | The scripts record only which kinds of metadata are present, not the values | The values stay in the original file. If your app sends that file to its provider, the metadata can go with it |
 | Publishing time, region, platform and audience, if you give them | To judge timing and context | The AI provider behind your app |
 | Web search queries (the skill asks for topic words only) | To find recent news that overlaps with your publishing time | The web search service your app uses |
@@ -46,6 +47,7 @@ Also recorded:
 
 - A hash of your text, and each image's file name, hash, size, format and kinds of metadata: to check that the files did not change during the review.
 - Whether a QR code was seen in each image, where it is and what it seems to be for: to point out what a person should check. If you scan a code yourself and describe it, leave out passwords, tokens, account numbers and links, and give only the kind, such as "Wi-Fi login". The agent is told not to copy such values, but the scripts do not guarantee it.
+- The video's file name, hash, size and length and the times of the extracted scenes (video QR check only): to confirm the sheets did not change and to state in the report what was looked at. The sheet folder you make (`narak-reports/<name>/sheets/`) holds the video's scenes as they are, so delete it too when you are done.
 - The person you say checked an image: recorded to show who checked it, so a name or role can remain in the draft and the report. You can give a role such as "editor" instead of a real name.
 - Paths in the conversation: the agent writes the path with the original file name to tell you where the results are.
 

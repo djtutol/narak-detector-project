@@ -8,6 +8,8 @@
 
 이미지도 자연어로 넘긴다: "이 썸네일 올려도 될까? ./thumb.png". 에이전트가 이미지를 보고 글자를 `narak-reports/<이름>/image-text.md`에 옮겨 적은 뒤 그 문서와 이미지(`--image`)로 스크립트를 돌린다.
 
+영상은 QR 코드만 본다: "이 영상에 QR 코드 찍힌 데 없는지 봐 줘: ./vlog.mp4". 에이전트가 운영체제에 맞는 ffmpeg 명령을 보여 주면, 빈 폴더 `narak-reports/<이름>/sheets/`에서 직접 실행해 장면 모음 사진을 만든다(2분 이하는 0.2초, 더 길면 0.5초 간격을 권한다. 명령은 `SKILL.md` 1단계의 "영상 속 QR 코드"에 있다). 에이전트가 그 사진을 보고 `--video`와 `--video-sheets`로 스크립트를 돌린다. 소리와 QR 코드가 아닌 화면은 보지 않는다.
+
 스킬이 받는 인자는 아래 형식이다. 슬래시 명령으로 부를 때의 이름은 설치 방식에 따라 다르다(폴더 복사는 `narak-detector`, 플러그인은 `narak-detector:narak-detector`로 보인다). 이 변경 뒤의 실제 세션에서 슬래시 호출은 어느 설치 방식으로도 확인하지 않았다.
 
 ```text
@@ -18,7 +20,7 @@
 
 결과는 현재 디렉터리의 `narak-reports/<확장자를 뺀 파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
 
-예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](../skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](../skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](../skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](../skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](../skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림), [`image-qr.report.md`](../skills/narak-detector/examples/image-qr.report.md)(QR 코드가 보이는 그림)다.
+예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](../skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](../skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](../skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](../skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](../skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림), [`image-qr.report.md`](../skills/narak-detector/examples/image-qr.report.md)(QR 코드가 보이는 그림)다. 영상 속 QR 코드의 합성 예시는 [`video-qr.report.md`](../skills/narak-detector/examples/video-qr.report.md)다(저장소에는 모음 사진만 있고 영상은 없다).
 
 ## 지원하는 입력
 
@@ -27,6 +29,7 @@
 | 텍스트·Markdown | `.md`, `.markdown`, `.txt`, 확장자 없는 파일 | 스크립트가 줄 단위로 읽고, 지적의 인용을 원문 줄과 대조한다. |
 | 자막 | `.srt`, `.vtt` (사람이 쓴 자막) | 칸마다 본문과 시간 구간을 뽑아 지적의 위치를 `00:08-00:15`처럼 적는다. 영상의 화면과 소리는 보지 않는다. |
 | 이미지 | PNG, JPEG (한 장 20MiB까지) | 에이전트의 모델이 이미지를 직접 보고, 글자는 문서로 옮겨 적고 화면의 문제는 이미지 영역 위치로 적는다. 스크립트는 OCR이나 얼굴 인식을 하지 않고 파일 형식, 해시, 메타데이터 종류만 확인한다. 화면 지적과 옮겨 적은 글자 속 식별자 지적은 판정을 high로 제한하고 사람 확인으로 넘긴다(예시 카드뉴스의 전화번호 지적은 `review_required`). 이미지마다 QR 코드가 보이는지도 확인한다. 내용은 해독하지 않으므로 사람이 직접 스캔해 봐야 한다. |
+| 영상 속 QR 코드 | 사용자가 ffmpeg로 만든 모음 사진 폴더(`--video-sheets`)와 영상 파일(`--video`) | 스크립트는 영상을 풀지 않고 해시와 크기만 잰다. 에이전트의 모델이 시각이 찍힌 4x4 모음 사진에서 QR 코드만 찾고, 찾은 QR 코드는 찍힌 시각의 구간(`00:00:02.000~00:00:03.200`)으로 적는다. 장면 사이, 간격보다 짧게 나온 QR 코드, 소리, QR 코드가 아닌 화면은 보지 않아 `no_material_risk_found`가 나오지 않는다. 모음 사진을 `--image`로 넘기면 받지 않는다. |
 
 ## 스크립트만 쓰기
 

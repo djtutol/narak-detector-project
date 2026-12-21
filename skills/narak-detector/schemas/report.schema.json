@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
   "title": "Narak Detector report",
-  "description": "나락 감지기 분석 결과(schema_version 0.9). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
+  "description": "나락 감지기 분석 결과(schema_version 0.10). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified, 영상 항목의 input.media[].qr_check는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.9"
+      "const": "0.10"
     },
     "status": {
       "type": "string",
@@ -644,7 +644,7 @@
         "image_id",
         "region"
       ],
-      "description": "이미지의 영역. image_id는 input.media의 이미지를 가리킨다.",
+      "description": "이미지의 영역. image_id는 input.media의 이미지를 가리킨다. 영상에서 뽑은 모음 사진의 영역에는 start_ms와 end_ms가 있어야 한다(schema_version 0.10, ADR 0018): QR 코드 등이 보인 첫 장면과 마지막 장면의 시각(사진에 찍힌 값, 밀리초)이고 start_ms <= end_ms다. 영역은 그 구간 안의 한 칸에 그린다.",
       "properties": {
         "kind": {
           "type": "string",
@@ -657,6 +657,14 @@
         },
         "region": {
           "$ref": "#/$defs/region"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -717,7 +725,7 @@
         "path",
         "sha256"
       ],
-      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다. format, size_bytes, metadata_kinds, file_verified는 이미지 입력(input.kind image)의 이미지에 쓴다(schema_version 0.8): extract_content.py --image가 기록한 값을 그대로 두고, file_verified는 calculate_status.py가 채운다. qr_check는 에이전트가 이미지를 보고 채운다(schema_version 0.9).",
+      "description": "미디어 파일 하나. 이미지(kind image)는 width와 height가 있어야 한다. 영상에서 뽑은 장면 이미지는 source_id(영상의 id)와 at_ms(영상 안의 시각, 밀리초)를 함께 적는다. path는 사람용 문자열로 보고서에서 개인정보 후보가 가려진다. format, size_bytes, metadata_kinds, file_verified는 이미지 입력(input.kind image)의 이미지에 쓴다(schema_version 0.8): extract_content.py --image가 기록한 값을 그대로 두고, file_verified는 calculate_status.py가 채운다. qr_check는 에이전트가 이미지를 보고 채운다(schema_version 0.9). 영상 속 QR 코드 확인(schema_version 0.10, ADR 0018)에서는 영상 항목(kind video)에 size_bytes, duration_ms, sampling이 있고 (extract_content.py --video-sheets가 기록한 값), qr_check와 file_verified는 calculate_status.py가 채운다. 그 영상에서 뽑은 모음 사진(kind image)에는 video_sheet가 있다.",
       "properties": {
         "id": {
           "type": "string",
@@ -774,7 +782,7 @@
         "size_bytes": {
           "type": "integer",
           "minimum": 1,
-          "description": "파일 크기(바이트)."
+          "description": "파일 크기(바이트). 이미지와 영상 속 QR 코드 확인의 영상에 쓴다."
         },
         "metadata_kinds": {
           "type": "array",
@@ -797,10 +805,99 @@
         },
         "file_verified": {
           "type": "boolean",
-          "description": "calculate_status.py가 채운다(초안 값은 덮어쓴다). 이번 계산에서 --image로 그 파일을 읽어 추출본의 기록과 같은 것을 확인했으면 true."
+          "description": "calculate_status.py가 채운다(초안 값은 덮어쓴다). 이번 계산에서 --image로 그 파일을 읽어 추출본의 기록과 같은 것을 확인했으면 true. 영상 속 QR 코드 확인의 영상은 --video로 읽어 해시와 크기가 같으면 true다."
         },
         "qr_check": {
-          "$ref": "#/$defs/qr_check"
+          "$ref": "#/$defs/qr_check",
+          "description": "이미지는 에이전트가 채운다(ADR 0017). 영상 속 QR 코드 확인의 영상은 calculate_status.py가 모음 사진마다의 결과로 채운다(초안 값은 쓰지 않는다, ADR 0018)."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "영상 길이(밀리초, duration.txt). 영상 속 QR 코드 확인의 영상에만 쓴다."
+        },
+        "sampling": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "interval_ms",
+            "frames",
+            "sheets",
+            "first_ms",
+            "last_ms",
+            "max_gap_ms",
+            "missing_sheets"
+          ],
+          "description": "ffmpeg가 뽑은 장면의 기록(times.txt). 장면 시각은 ffmpeg가 고른 프레임의 시각이고 장면 번호로 계산한 값이 아니다.",
+          "properties": {
+            "interval_ms": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "ffmpeg 명령에 준 간격(qr_interval)."
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "뽑은 장면 수."
+            },
+            "sheets": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "그 장면으로 만든 모음 사진 수(16장면에 한 장)."
+            },
+            "first_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "첫 장면 시각."
+            },
+            "last_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "마지막 장면 시각."
+            },
+            "max_gap_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "이웃한 두 장면 사이의 가장 긴 틈."
+            },
+            "missing_sheets": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": "폴더에 없던 모음 사진의 번호. 그 장면은 보지 않은 것이다."
+            }
+          }
+        },
+        "video_sheet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "video_id",
+            "number",
+            "times_ms"
+          ],
+          "description": "영상에서 뽑은 모음 사진(장면 16개를 4x4로 붙인 사진)과 영상의 연결. times_ms는 칸 순서(왼쪽 위부터 오른쪽으로)대로의 장면 시각이다.",
+          "properties": {
+            "video_id": {
+              "type": "string",
+              "pattern": "^M[0-9]{3}$",
+              "maxLength": 4
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "times_ms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -819,6 +916,24 @@
             "required": [
               "width",
               "height"
+            ],
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "duration_ms"
+                  ]
+                },
+                "description": "duration_ms는 영상에만 쓴다"
+              },
+              {
+                "not": {
+                  "required": [
+                    "sampling"
+                  ]
+                },
+                "description": "sampling은 영상에만 쓴다"
+              }
             ]
           },
           "else": {
@@ -866,14 +981,6 @@
               {
                 "not": {
                   "required": [
-                    "size_bytes"
-                  ]
-                },
-                "description": "size_bytes는 이미지에만 쓴다"
-              },
-              {
-                "not": {
-                  "required": [
                     "metadata_kinds"
                   ]
                 },
@@ -882,18 +989,79 @@
               {
                 "not": {
                   "required": [
-                    "file_verified"
+                    "video_sheet"
                   ]
                 },
-                "description": "file_verified는 이미지에만 쓴다"
+                "description": "video_sheet는 이미지(모음 사진)에만 쓴다"
               },
               {
-                "not": {
+                "if": {
                   "required": [
-                    "qr_check"
+                    "sampling"
                   ]
                 },
-                "description": "qr_check는 이미지에만 쓴다"
+                "then": {
+                  "required": [
+                    "duration_ms",
+                    "size_bytes"
+                  ]
+                },
+                "else": {
+                  "allOf": [
+                    {
+                      "not": {
+                        "required": [
+                          "size_bytes"
+                        ]
+                      },
+                      "description": "size_bytes는 이미지와 영상 속 QR 코드 확인의 영상에만 쓴다"
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "file_verified"
+                        ]
+                      },
+                      "description": "file_verified는 이미지와 영상 속 QR 코드 확인의 영상에만 쓴다"
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "qr_check"
+                        ]
+                      },
+                      "description": "qr_check는 이미지와 영상 속 QR 코드 확인의 영상에만 쓴다"
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "duration_ms"
+                        ]
+                      },
+                      "description": "duration_ms는 영상 속 QR 코드 확인의 영상에만 쓴다"
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "audio"
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "sampling"
+                    ]
+                  },
+                  "description": "sampling은 영상에만 쓴다"
+                }
               }
             ]
           }
@@ -931,7 +1099,7 @@
         "result",
         "finding_ids"
       ],
-      "description": "에이전트가 이 이미지에 QR 코드가 있는지 본 결과(ADR 0017). 이미지 입력에만 쓴다. extract_content.py가 not_checked로 만들고 에이전트가 이미지를 본 뒤 고친다. 빠뜨린 칸은 계산 단계가 not_checked로 본다. 실제로 봤는지와 QR 코드가 맞는지는 계산 단계가 확인하지 못한다.",
+      "description": "에이전트가 이 이미지에 QR 코드가 있는지 본 결과(ADR 0017). 이미지 입력에만 쓴다. 영상 속 QR 코드 확인에서는 모음 사진마다 에이전트가 채우고, 영상 항목의 값은 calculate_status.py가 모음 사진의 결과로 채운다(ADR 0018). extract_content.py가 not_checked로 만들고 에이전트가 이미지를 본 뒤 고친다. 빠뜨린 칸은 계산 단계가 not_checked로 본다. 실제로 봤는지와 QR 코드가 맞는지는 계산 단계가 확인하지 못한다.",
       "properties": {
         "result": {
           "type": "string",
@@ -944,7 +1112,7 @@
         },
         "finding_ids": {
           "type": "array",
-          "description": "found이면 찾은 QR 코드마다 쓴 화면 지적(image_region)의 ID. 다른 결과이면 빈 목록이다.",
+          "description": "found이면 찾은 QR 코드마다 쓴 화면 지적(image_region)의 ID. 다른 결과이면 빈 목록이다. 모음 사진이면 다른 모음 사진에 그린 지적이어도 그 시각 구간이 이 사진의 장면과 겹치면 적을 수 있고, 겹치면 적어야 한다.",
           "items": {
             "type": "string",
             "pattern": "^F[0-9]{3}$"

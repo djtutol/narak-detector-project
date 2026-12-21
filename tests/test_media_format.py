@@ -55,7 +55,7 @@ class ExampleFormatTests(unittest.TestCase):
     def test_schema_has_location_kinds_and_coverage(self):
         schema = load_schema()
         defs = schema["$defs"]
-        self.assertEqual(schema["properties"]["schema_version"]["const"], "0.9")  # 0.9: 이미지마다의 QR 코드 확인(ADR 0017)
+        self.assertEqual(schema["properties"]["schema_version"]["const"], "0.10")  # 0.10: 영상 속 QR 코드 확인(ADR 0018)
         for name in ("location_lines", "location_time_range", "location_frame", "location_image_region",
                      "region", "media_file", "derived_from", "coverage"):
             self.assertIn(name, defs)
@@ -103,7 +103,7 @@ class TextRegressionTests(unittest.TestCase):
 
     시험 자료는 main(schema_version 0.6)이 같은 초안으로 만든 보고서 JSON, Markdown, 결과 요약, 표준 오류다.
     0.6 초안은 고치지 않고 계산할 수 있어야 하므로(ADR 0010) 초안의 버전을 0.6으로 둔 것과 0.7로 바꾼 것을 모두 본다.
-    그 뒤의 버전(0.8 ADR 0013, 0.9 ADR 0017)도 이전 초안을 고치지 않고 받으므로 버전만 바꾼 것을 모두 본다. 보고서는 0.9다.
+    그 뒤의 버전(0.8 ADR 0013, 0.9 ADR 0017, 0.10 ADR 0018)도 이전 초안을 고치지 않고 받으므로 버전만 바꾼 것을 모두 본다. 보고서는 0.10이다.
     """
 
     CASES = {
@@ -122,14 +122,14 @@ class TextRegressionTests(unittest.TestCase):
         self.assertEqual(errors, [])
         expected = load_json(FIXTURES / f"{name}.report.json")
         self.assertEqual(expected["schema_version"], "0.6")
-        self.assertEqual(report["schema_version"], "0.9")
+        self.assertEqual(report["schema_version"], "0.10")
         self.assertEqual({**report, "schema_version": "0.6"}, expected)
         self.assertEqual(render(report), (FIXTURES / f"{name}.report.md").read_text(encoding="utf-8"))
         self.assertEqual(summary(report), summary(expected))
 
     def test_reports_equal_except_schema_version(self):
         for name in self.CASES:
-            for version in ("0.6", "0.7", "0.8", "0.9"):
+            for version in ("0.6", "0.7", "0.8", "0.9", "0.10"):
                 with self.subTest(case=name, draft_version=version):
                     self.check(name, version)
 
@@ -150,7 +150,7 @@ class TextRegressionTests(unittest.TestCase):
         skeleton = draft_skeleton(extract(SKILL_DIR / "examples" / "spend-10m.md"), {
             "analyzed_at": "2026-12-09T10:00:00+09:00", "publish_at": "2026-12-10T09:00:00+09:00",
             "publish_at_assumed": False, "timezone_assumed": False, "market": "KR", "platform": "x", "audience": None})
-        self.assertEqual(skeleton["schema_version"], "0.9")
+        self.assertEqual(skeleton["schema_version"], "0.10")
         self.assertEqual(set(skeleton["input"]), {"path", "line_count", "sha256"})
         self.assertNotIn("coverage", skeleton)
 
@@ -159,7 +159,7 @@ class TextRegressionTests(unittest.TestCase):
         draft["schema_version"] = "0.5"
         report, errors = run(draft)
         self.assertIsNone(report)
-        self.assertEqual(errors, ["$.schema_version: '0.5'는 '0.9'여야 한다"])
+        self.assertEqual(errors, ["$.schema_version: '0.5'는 '0.10'여야 한다"])
 
     def test_media_files_still_rejected_by_extractor(self):
         # .srt와 .vtt는 #45부터 받는다(tests/test_subtitle.py). 이미지(.png)는 #46부터 --image로 받고, 위치 인자로 넘기면
@@ -373,7 +373,7 @@ class LegacyReportTests(unittest.TestCase):
             p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
             res = cli("scripts/generate_report.py", str(p), "-o", str(Path(d) / "r.md"))
         self.assertEqual((res.returncode, res.stdout), (1, ""))
-        self.assertEqual(res.stderr, "schema: $.schema_version: '0.5'는 '0.9'여야 한다\n")
+        self.assertEqual(res.stderr, "schema: $.schema_version: '0.5'는 '0.10'여야 한다\n")
 
 
 class SourceVerificationWordingTests(unittest.TestCase):

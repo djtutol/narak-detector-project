@@ -1,0 +1,138 @@
+{
+  "path": "examples/video-qr.text.md",
+  "sha256": "ed51852a5d1f1558fd330a8d5f82d9b38fd91f2f9a1c20990ad27994a9a7821a",
+  "line_count": 5,
+  "char_count": 95,
+  "title": {
+    "line": 1,
+    "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+  },
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "text": "M001 video-qr.mp4 (영상)"
+    }
+  ],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "# 이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "n": 2,
+      "text": ""
+    },
+    {
+      "n": 3,
+      "text": "## M001 video-qr.mp4 (영상)"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "(영상 속 QR 코드만 확인했다. 영상의 글자와 장면은 옮겨 적지 않았다)"
+    }
+  ],
+  "video": {
+    "id": "M001",
+    "kind": "video",
+    "path": "video-qr.mp4",
+    "sha256": "c65983aa07257197919a9c011f8996024c71a81974f1cbacb904358d05a39b97",
+    "size_bytes": 12655,
+    "duration_ms": 6000,
+    "sampling": {
+      "interval_ms": 200,
+      "frames": 30,
+      "sheets": 2,
+      "first_ms": 0,
+      "last_ms": 5800,
+      "max_gap_ms": 200,
+      "missing_sheets": []
+    }
+  },
+  "images": [
+    {
+      "id": "M002",
+      "kind": "image",
+      "path": "qrsheet_001.jpg",
+      "sha256": "156faa1079cb490552cab959e0d7188cad54bdcbe653f685abdcec75f6f0e874",
+      "width": 1920,
+      "height": 1352,
+      "format": "jpeg",
+      "size_bytes": 255293,
+      "metadata_kinds": [],
+      "video_sheet": {
+        "video_id": "M001",
+        "number": 1,
+        "times_ms": [
+          0,
+          200,
+          400,
+          600,
+          800,
+          1000,
+          1200,
+          1400,
+          1600,
+          1800,
+          2000,
+          2200,
+          2400,
+          2600,
+          2800,
+          3000
+        ]
+      }
+    },
+    {
+      "id": "M003",
+      "kind": "image",
+      "path": "qrsheet_002.jpg",
+      "sha256": "2ec68d5252d5b1a2a9e841015401addb991a9e8669e3aca57ac9252227fda8bd",
+      "width": 1920,
+      "height": 1352,
+      "format": "jpeg",
+      "size_bytes": 205690,
+      "metadata_kinds": [],
+      "video_sheet": {
+        "video_id": "M001",
+        "number": 2,
+        "times_ms": [
+          3200,
+          3400,
+          3600,
+          3800,
+          4000,
+          4200,
+          4400,
+          4600,
+          4800,
+          5000,
+          5200,
+          5400,
+          5600,
+          5800
+        ]
+      }
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-21T00:26:36+00:00",
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "youtube",
+    "audience": "동네 구독자"
+  }
+}

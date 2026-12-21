@@ -1,0 +1,289 @@
+{
+  "status": "review_required",
+  "grade": "나락 주의보",
+  "max_severity": "high",
+  "confidence": "medium",
+  "schema_version": "0.10",
+  "analyzed_at": "2026-12-10T15:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "youtube",
+  "audience": "동네 구독자",
+  "input": {
+    "path": "examples/video-qr.text.md",
+    "line_count": 5,
+    "sha256": "ed51852a5d1f1558fd330a8d5f82d9b38fd91f2f9a1c20990ad27994a9a7821a",
+    "kind": "image",
+    "derived_from": {
+      "media_ids": [
+        "M001",
+        "M002",
+        "M003"
+      ],
+      "document_sha256": "ed51852a5d1f1558fd330a8d5f82d9b38fd91f2f9a1c20990ad27994a9a7821a",
+      "tool": "호스트 에이전트",
+      "tool_version": null,
+      "model": null,
+      "model_version": null,
+      "created_at": "2026-12-10T15:10:00+09:00",
+      "document_verified": true
+    },
+    "media": [
+      {
+        "id": "M001",
+        "kind": "video",
+        "path": "video-qr.mp4",
+        "sha256": "c65983aa07257197919a9c011f8996024c71a81974f1cbacb904358d05a39b97",
+        "size_bytes": 12655,
+        "duration_ms": 6000,
+        "sampling": {
+          "interval_ms": 200,
+          "frames": 30,
+          "sheets": 2,
+          "first_ms": 0,
+          "last_ms": 5800,
+          "max_gap_ms": 200,
+          "missing_sheets": []
+        },
+        "file_verified": false,
+        "qr_check": {
+          "result": "found",
+          "finding_ids": [
+            "F001"
+          ]
+        }
+      },
+      {
+        "id": "M002",
+        "kind": "image",
+        "path": "qrsheet_001.jpg",
+        "sha256": "156faa1079cb490552cab959e0d7188cad54bdcbe653f685abdcec75f6f0e874",
+        "width": 1920,
+        "height": 1352,
+        "format": "jpeg",
+        "size_bytes": 255293,
+        "metadata_kinds": [],
+        "video_sheet": {
+          "video_id": "M001",
+          "number": 1,
+          "times_ms": [
+            0,
+            200,
+            400,
+            600,
+            800,
+            1000,
+            1200,
+            1400,
+            1600,
+            1800,
+            2000,
+            2200,
+            2400,
+            2600,
+            2800,
+            3000
+          ]
+        },
+        "qr_check": {
+          "result": "found",
+          "finding_ids": [
+            "F001"
+          ]
+        },
+        "file_verified": true
+      },
+      {
+        "id": "M003",
+        "kind": "image",
+        "path": "qrsheet_002.jpg",
+        "sha256": "2ec68d5252d5b1a2a9e841015401addb991a9e8669e3aca57ac9252227fda8bd",
+        "width": 1920,
+        "height": 1352,
+        "format": "jpeg",
+        "size_bytes": 205690,
+        "metadata_kinds": [],
+        "video_sheet": {
+          "video_id": "M001",
+          "number": 2,
+          "times_ms": [
+            3200,
+            3400,
+            3600,
+            3800,
+            4000,
+            4200,
+            4400,
+            4600,
+            4800,
+            5000,
+            5200,
+            5400,
+            5600,
+            5800
+          ]
+        },
+        "qr_check": {
+          "result": "found",
+          "finding_ids": [
+            "F001"
+          ]
+        },
+        "file_verified": true
+      }
+    ]
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T15:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "동네 빵집 소식",
+      "매장 홍보 영상 논란"
+    ],
+    "query_violations": []
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 해당 없음.",
+      "finding_ids": []
+    },
+    "legal_ethical": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 영상에 입장권의 것으로 보이는 QR 코드가 잠깐 나온다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "QR 코드가 보인다",
+      "location": {
+        "kind": "image_region",
+        "image_id": "M002",
+        "region": {
+          "x": 1260,
+          "y": 793,
+          "width": 106,
+          "height": 106
+        },
+        "start_ms": 2000,
+        "end_ms": 3200
+      },
+      "category": "legal_ethical",
+      "severity": "high",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "personal_information"
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 추측: 위에 \"TICKET\"이라고 적힌 종이에 있어 입장권의 QR 코드로 보인다. 영상을 멈추면 다른 사람이 화면에서 스캔해 먼저 쓰거나 예매 정보를 볼 수 있다. 모르는 점: 담긴 내용, 누구의 표인지, 아직 쓸 수 있는 표인지.",
+      "evidence": [],
+      "counterargument": "이미 쓴 표이거나 견본이면 문제가 작다.",
+      "suggested_edit": "영상의 00:00:02.000부터 00:00:03.200 앞뒤를 직접 보고 휴대전화로 스캔해 무엇이 담겼는지 확인한다. 쓸 수 있는 표이면 그 구간에서 QR 코드 전체를 불투명하게 덮거나 입장권이 나오는 장면을 잘라 낸다. 이미 올렸으면 예매처에서 새로 발급받는다.",
+      "edit_reason": "QR 코드는 일부만 가리거나 흐리게 해도 읽힐 수 있고, 영상은 한 장면만 멈춰도 스캔할 수 있다.",
+      "judged_severity": "high"
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 가게의 새 빵 소식 영상에 탁자 위 입장권이 잠깐 나온다."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 쓸 수 있는 입장권을 그대로 올렸다고 지적할 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 표의 주인은 자기 입장권이 먼저 쓰일 수 있다고 걱정할 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] QR 코드에 담긴 내용은 확인하지 못했다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 입장권이 나오는 장면만 멈춰 캡처하면 QR 코드를 스캔할 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "personal_information"
+    ],
+    "sources": [
+      {
+        "reason": "personal_information",
+        "source": "F001"
+      }
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 영상과 QR 코드는 지어낸 것이다(tools/make_video_example.py로 만든 6초짜리 그림 영상, 저장소에는 모음 사진만 넣었다). QR 코드에는 문서용 예시 주소(example.com)가 들어 있다.",
+    "커뮤니티 실시간 여론(더쿠, 디시인사이드, 네이트판, X 등)은 일반 웹 검색으로 잘 잡히지 않는다. 이 보고서는 검색으로 확인한 공개 보도와 원문 분석에 근거한다.",
+    "화면 위치(장면 frame, 이미지 영역 image_region)의 지적(F001)은 코드가 화면을 확인할 수 없어 수동 검토로 넘겼고 판정 심각도를 high로 제한했다. 그 지적만으로는 공개 보류가 되지 않는다(ADR 0009 결정 3).",
+    "인용 대조의 기준 문서는 다른 도구가 미디어에서 만든 파생 문서다(input.derived_from). 계산 단계는 원문 파일(--content)을 읽어 그 해시가 초안에 적힌 파생 문서 해시(document_sha256)와 같은 것을 확인했다. 도구, 모델, 버전, 만든 시각은 초안에 적힌 기록이라 확인하지 못했고, 문서가 원본 미디어와 맞는지(오인식, 빠진 말)도 대조하지 않았다.",
+    "영상(M001)은 ffmpeg가 약 0.2초 간격으로 뽑은 장면 30개(모음 사진 2장)에서 QR 코드만 봤다. 소리와 QR 코드가 아닌 화면 내용(글자, 사람, 장면)은 검토하지 않았고 장면 사이는 보지 않아, 이 결과만으로 no_material_risk_found를 내지 않는다.",
+    "영상의 QR 코드 확인에서 놓칠 수 있는 것: 간격(0.2초)보다 짧게 나온 QR 코드, 모음 사진의 한 칸에서 작게 보이는 QR 코드(측정한 가장 작은 크기는 1920x1080 화면에서 한 변 약 70픽셀이고 그보다 작은 것은 시험하지 않았다), 빠르게 움직이거나 흐리거나 가려진 QR 코드. 찾지 못했다는 것은 이 장면들에서 찾지 못했다는 뜻이고 없다는 보장이 아니다. 반대로 QR 코드처럼 생긴 다른 무늬(위치 표시 네모만 흉내 낸 무늬, 무작위 격자 등)를 QR 코드로 적을 수도 있다.",
+    "모음 사진이 그 영상에서 나왔는지와 장면 시각 기록(times.txt)이 실제 영상과 맞는지는 계산 단계가 확인하지 못한다(영상을 풀지 않는다). 장면 시각은 모음 사진에 찍힌 값과 같은 기록이고, QR 코드는 앞뒤 장면 사이에도 나왔을 수 있다.",
+    "영상 파일(M001)은 계산 단계가 읽지 않아(--video를 넘기지 않았거나 열 수 없음) 추출본(video)에 적힌 해시와 대조하지 못했다.",
+    "모음 사진 2장(폴더에 있던 2장 중)은 계산 단계가 --video-sheets로 다시 읽어 해시, 크기, 장면 시각이 추출본과 같은 것을 확인했다.",
+    "이미지 메타데이터는 PNG의 eXIf·글자 덩어리(tEXt, zTXt, iTXt)·tIME·그 밖의 보조 덩어리와 JPEG의 화상 자료 앞 자리(EXIF, XMP, IPTC, 주석, 그 밖의 APP 자리)가 있는지와 EXIF의 일부 태그 번호만 확인했다. XMP, IPTC, 제조사 고유 자료의 내용, EXIF 값 자체의 유효성, 색 프로필(PNG iCCP, JPEG ICC_PROFILE)과 JFXX 안쪽, JPEG 화상 자료 뒤의 자료는 해석하지 않았다.",
+    "QR 코드가 있는지와 그 위치, 쓰임은 에이전트가 이미지를 눈으로 보고 적은 것이고 계산 단계는 확인하지 못했다. 작거나 흐리거나 가려진 QR은 놓칠 수 있어, 찾지 못했다는 것이 없다는 보장은 아니다. 이 스킬은 QR을 해독하지 않는다."
+  ],
+  "withheld_findings": []
+}
