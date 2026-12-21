@@ -25,6 +25,9 @@ ALLOWED: dict[str, set[str] | None] = {
     "templates": {".md"},
     "examples": {".md", ".json", ".srt", ".vtt", ".png", ".jpg"},  # 자막 예시 입력(#45, ADR 0011), 이미지 예시 입력(#46, ADR 0013)
 }
+# 한 단계 더 들어가는 폴더의 예외: 폴더 -> 둘 수 있는 확장자. 영상 속 QR 코드 확인의 예시 입력은 사용자가 넘기는 것과 같은
+# 모음 사진 폴더(모음 사진, times.txt, duration.txt)라 폴더째로 둔다(ADR 0018).
+ALLOWED_SUBDIRS: dict[str, set[str]] = {"examples/video-qr-sheets": {".jpg", ".txt"}}
 # 실행하면 생기는 파이썬 캐시(.gitignore에 있다)는 검사하지 않는다.
 IGNORED_DIRS = {"__pycache__"}
 
@@ -43,7 +46,11 @@ def disallowed(skill_dir: Path) -> list[str]:
             rel = p.relative_to(skill_dir)
             if IGNORED_DIRS & set(rel.parts):
                 continue
-            # 하위 폴더 없이 한 단계, 허용한 확장자만.
+            # 하위 폴더 없이 한 단계, 허용한 확장자만(ALLOWED_SUBDIRS의 폴더는 그 안의 파일 한 단계까지).
+            sub = ALLOWED_SUBDIRS.get("/".join(rel.parts[:2]))
+            if sub is not None and (p.is_dir() and len(rel.parts) == 2 or len(rel.parts) == 3 and p.is_file()
+                                    and p.suffix in sub):
+                continue
             if p.is_dir() or len(rel.parts) != 2 or p.suffix not in rule:
                 bad.append(rel.as_posix() + ("/" if p.is_dir() else ""))
     return sorted(bad)
@@ -77,6 +84,15 @@ class SkillFolderTests(unittest.TestCase):
             (d / "scripts" / "tests" / "test_x.py").write_text("x", encoding="utf-8")
             self.assertEqual(disallowed(d), ["README.md", "docs/", "references/notes.txt",
                                              "scripts/tests/", "scripts/tests/test_x.py"])
+            # 예외 폴더는 그 이름과 확장자, 한 단계만 받는다.
+            for rel in ("examples/video-qr-sheets/qrsheet_001.jpg", "examples/video-qr-sheets/times.txt",
+                        "examples/other/times.txt", "examples/video-qr-sheets/a.mp4",
+                        "examples/video-qr-sheets/deep/times.txt"):
+                (d / rel).parent.mkdir(parents=True, exist_ok=True)
+                (d / rel).write_text("x", encoding="utf-8")
+            self.assertEqual([x for x in disallowed(d) if x.startswith("examples/")],
+                             ["examples/other/", "examples/other/times.txt", "examples/video-qr-sheets/a.mp4",
+                              "examples/video-qr-sheets/deep/", "examples/video-qr-sheets/deep/times.txt"])
 
     def test_scripts_do_not_read_outside_skill_folder(self):
         # 스킬 폴더만 복사해도 돈다: 저장소 밖 임시 폴더에 복사한 스크립트로 보고서를 만든다.

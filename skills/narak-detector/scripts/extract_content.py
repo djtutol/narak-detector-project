@@ -21,6 +21,11 @@ lines에는 태그를 뺀 본문을 가려 쓴다. 텍스트·Markdown의 출력
 (narak_image. 값은 적지 않고, 경로는 파일 이름만 적는다). 초안 뼈대는 input.kind image, input.media, input.derived_from을
 적는다. 화소는 해석하지 않는다. 이미지 파일을 위치 인자로 넘기면 --image로 넘기라는 한 줄 오류(2)로 끝난다.
 
+영상 속 QR 코드 확인(ADR 0018): --video에 영상 파일을, --video-sheets에 SKILL.md의 ffmpeg 명령으로 만든 폴더(모음 사진
+qrsheet_001.jpg…, times.txt, duration.txt)를 함께 넘긴다. 영상은 SHA-256과 크기만 재고 풀지 않는다(narak_video). 추출본의
+video에 영상 길이와 장면 기록(간격, 장면 수, 첫·마지막 시각, 최대 틈, 빠진 모음 사진)을, images에 모음 사진마다의 이미지 기록과
+그 사진에 든 장면 시각(video_sheet)을 적는다. --image와 함께 쓰지 않는다. 모음 사진을 --image로 넘기면 한 줄 오류(2)다.
+
 종료 코드(ADR 0007, narak_cli): 0 성공, 2 실행 오류. 이 스크립트는 1을 쓰지 않는다.
 2이면 표준 출력은 비어 있다(예외: 표준 출력에 쓰다가 실패하면 이미 넘어간 바이트는 되돌릴 수 없다. narak_cli, docs/USAGE.md).
 표준 오류는 "usage:"로 시작하는 여러 줄(인자 오류)이거나 "오류: "로 시작하는 한 줄이다:
@@ -37,6 +42,7 @@ lines에는 태그를 뺀 본문을 가려 쓴다. 텍스트·Markdown의 출력
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import re
 import sys
@@ -66,6 +72,7 @@ from narak_lib import (
     utf8_stdio,
 )
 from narak_image import IMAGE_SUFFIXES, read_images
+from narak_video import is_sheet_name, read_video_sheets
 from narak_subtitle import SubtitleError, marked_spans, mask_marked, parse_subtitle, subtitle_format
 from narak_text import known_names, mask_pii, pii_spans, settled_spans
 
@@ -93,12 +100,25 @@ class UnsupportedInput(CliError, ValueError):
     """지원하지 않는 입력 형식(종료 코드 2)."""
 
 
-def extract(path: Path, images: list[str] | None = None) -> dict:
+def extract(path: Path, images: list[str] | None = None, video: str | None = None,
+            video_sheets: str | None = None) -> dict:
     """원문 파일에서 추출본을 만든다. 형식이 틀리면 UnsupportedInput, 읽을 수 없으면 FileReadError.
 
     images는 --image로 넘긴 이미지 파일 경로들이다. 있으면 path는 그 이미지의 글자를 옮겨 적은 문서(텍스트)이고, 추출본에
     images(narak_image.read_images)를 더한다. 받을 수 없는 이미지는 ImageError(2).
+    video와 video_sheets는 영상 파일과 그 모음 사진 폴더다(ADR 0018). 있으면 추출본에 video와 images(모음 사진)를 더한다.
+    받을 수 없는 폴더는 VideoSheetError(2).
     """
+    if (video is None) != (video_sheets is None):
+        raise UnsupportedInput("--video와 --video-sheets는 함께 넘긴다(영상 파일과 그 영상으로 만든 모음 사진 폴더)")
+    if video_sheets is not None and images:
+        raise UnsupportedInput("--video-sheets와 --image는 함께 쓰지 않는다. 영상과 이미지는 따로 검사한다")
+    for p in images or []:
+        if is_sheet_name(p):
+            raise UnsupportedInput(
+                f"{Path(p).name}은 영상에서 뽑은 모음 사진의 이름이다. 모음 사진은 --image로 넘기지 않고, 영상 파일을 --video로,"
+                " 모음 사진 폴더를 --video-sheets로 넘긴다(SKILL.md 1단계의 영상 속 QR 코드 확인)."
+            )
     suffix = path.suffix.lower()
     if suffix in IMAGE_SUFFIXES:
         raise UnsupportedInput(
@@ -108,17 +128,26 @@ def extract(path: Path, images: list[str] | None = None) -> dict:
     if suffix not in SUPPORTED_SUFFIXES:
         raise UnsupportedInput(
             f"{path.suffix} 파일은 아직 지원하지 않는다. 텍스트, Markdown, 자막(SRT, VTT)과 이미지(PNG, JPEG, --image)만"
-            " 다룬다 (영상·음성은 M2의 다음 단계)."
+            " 다룬다. 영상은 --video와 --video-sheets로 모음 사진 속 QR 코드만 확인한다(SKILL.md 1단계). 음성과 영상의 소리·화면"
+            " 전체는 M2의 다음 단계다."
         )
-    if images and subtitle_format(path.as_posix()) is not None:
-        raise UnsupportedInput("--image는 이미지의 글자를 옮겨 적은 텍스트 문서와 함께 쓴다. 자막 파일에는 쓰지 않는다.")
+    if (images or video_sheets is not None) and subtitle_format(path.as_posix()) is not None:
+        raise UnsupportedInput("--image와 --video-sheets는 이미지의 글자를 옮겨 적은 텍스트 문서와 함께 쓴다. 자막 파일에는 쓰지 않는다.")
+    if video is not None and Path(video).suffix.lower() in (SUPPORTED_SUFFIXES - {""}) | IMAGE_SUFFIXES:
+        raise UnsupportedInput("--video에는 영상 파일을 넘긴다")
     raw = read_bytes_file(path)
     decode_utf8(raw, path)  # UTF-8이 아니면 FileReadError
-    records = read_images(images) if images else None
+    video_record = None
+    if video_sheets is not None:
+        video_record, records = read_video_sheets(video_sheets, video)
+    else:
+        records = read_images(images) if images else None
     try:
         extracted = extract_bytes(raw, path.as_posix())
     except SubtitleError as e:  # 메시지에는 줄 번호와 고정된 설명만 있다(자막 본문을 싣지 않는다)
         raise SubtitleError(f"{e} ({path})") from e
+    if video_record is not None:
+        extracted["video"] = video_record
     if records is not None:
         extracted["images"] = records
     return extracted
@@ -311,10 +340,13 @@ def image_input(extracted: dict, meta: dict) -> dict:
     id 전부인지 확인한다(초안이 추출 단계의 기록을 바꿀 수 없게).
     """
     images = extracted["images"]
+    # 영상 속 QR 코드 확인(ADR 0018): 영상이 M001이고 모음 사진이 뒤따른다. 영상의 qr_check는 계산 단계가 모음 사진의
+    # 결과로 채우는 계산 필드라 뼈대에 두지 않는다.
+    video = [copy.deepcopy(extracted["video"])] if "video" in extracted else []
     return {
         "kind": "image",
         "derived_from": {
-            "media_ids": [m["id"] for m in images],
+            "media_ids": [m["id"] for m in video + images],
             "document_sha256": extracted["sha256"],
             "tool": HOST_AGENT_TOOL,
             "tool_version": None,
@@ -324,8 +356,7 @@ def image_input(extracted: dict, meta: dict) -> dict:
         },
         # qr_check는 추출 단계의 기록이 아니라 에이전트가 이미지를 보고 채우는 칸이다. 채우지 않으면 not_checked로 남아
         # 계산 단계가 빠뜨린 것을 알아챈다(ADR 0017).
-        "media": [dict(m, metadata_kinds=list(m["metadata_kinds"]), qr_check={"result": "not_checked", "finding_ids": []})
-                  for m in images],
+        "media": video + [dict(copy.deepcopy(m), qr_check={"result": "not_checked", "finding_ids": []}) for m in images],
     }
 
 
@@ -379,6 +410,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("input", help="텍스트, Markdown 또는 자막(.srt, .vtt) 파일. --image가 있으면 그 이미지의 글자를 옮겨 적은 문서")
     parser.add_argument("--image", action="append", default=None, metavar="PATH",
                         help="이미지 파일(PNG, JPEG). 여러 장이면 여러 번 준다. 경로는 파일 이름만 기록한다")
+    parser.add_argument("--video", metavar="PATH",
+                        help="영상 속 QR 코드 확인: 영상 파일(SHA-256과 크기만 잰다). --video-sheets와 함께 준다")
+    parser.add_argument("--video-sheets", metavar="DIR",
+                        help="SKILL.md의 ffmpeg 명령으로 만든 폴더(qrsheet_001.jpg…, times.txt, duration.txt)")
     parser.add_argument("--publish-at", help="공개 예정 시각(ISO-8601). 없으면 분석 시점으로 가정")
     parser.add_argument("--market", default="KR", help="대상 지역(기본 KR). KR이 아니면 --publish-at에 시간대를 넣는다")
     parser.add_argument("--platform", default="unspecified", help="플랫폼(blog, youtube, instagram 등)")
@@ -393,7 +428,7 @@ def _run(args) -> int:
     # 출력 경로가 폴더면 아무것도 쓰기 전에 끝낸다. 표준 출력은 파일 출력을 모두 쓴 뒤에 쓴다.
     check_output_path(args.output)
     check_output_path(args.draft_out)
-    extracted = extract(Path(args.input), args.image)
+    extracted = extract(Path(args.input), args.image, args.video, args.video_sheets)
 
     analyzed_at = now_utc()
     market = norm_market(args.market)

@@ -1288,7 +1288,7 @@ class DistinctionTests(unittest.TestCase):
         draft["schema_version"] = "0.7"
         report, errors = run(draft, ex, raw, images)
         self.assertEqual(errors, [])
-        self.assertEqual(report["schema_version"], "0.9")
+        self.assertEqual(report["schema_version"], "0.10")
 
     def test_metadata_reason_cannot_be_dropped(self):
         with tempfile.TemporaryDirectory() as d:

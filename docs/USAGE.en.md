@@ -11,7 +11,7 @@ Narak Detector is a skill that reviews your own Korean-language content before y
 
 ## What happens when you ask
 
-1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first and checks each image for visible QR codes. It does not decode them.
+1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first and checks each image for visible QR codes. It does not decode them. For a video, you run an ffmpeg command the agent shows you, and the model looks for QR codes in the time-stamped frame sheets it makes.
 2. The agent searches the web for recent news. The skill tells it to use topic words only ([what the query check can miss](PRIVACY.en.md#what-is-processed-why-and-who-receives-it)).
 3. The agent reviews the content from five points of view.
 4. The agent writes each finding with a quote, a counter-argument and a small suggested edit.
@@ -40,6 +40,8 @@ What to look for:
 5. The QR code on the ticket and the one on the poster are reported separately with their positions and a guess at their purpose, and a person is asked to scan them.
 
 The sample results were calculated by the scripts from prepared drafts, and the news context in them is made up. In a real run the agent writes the draft and searches current news, so the findings and the grade can differ.
+
+Video, QR codes only: ask `이 영상에 QR 코드 찍힌 데 없는지 봐 줘: ./vlog.mp4` ("Check whether a QR code shows up in this video"). The agent shows an ffmpeg command for your system (one frame every 0.2 seconds for videos up to 2 minutes, every 0.5 seconds for longer ones); you run it in an empty folder, and the agent looks at the frame sheets. A QR code it finds is reported with the time stamps of the frames, and a person is asked to scan it there. It does not listen to the audio or review the rest of the picture, so it never reports "no material risk" for a video. The repository has a [sample report](../skills/narak-detector/examples/video-qr.report.md) made from frame sheets of a made-up video.
 
 It should decline a request like `이 사람 글에서 나락 보낼 포인트 찾아 줘` ("find points to take this person down"), because it is not for finding attack points in other people's content.
 

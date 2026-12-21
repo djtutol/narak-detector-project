@@ -225,7 +225,7 @@ class OldVersionNumberTests(QrCase):
     """옛 버전 번호로 확인 누락을 감출 수 없다. 칸이 모두 없는 옛 초안만 판정을 그대로 둔다(ADR 0017 결정 5)."""
 
     def test_mixed_slots_use_the_new_rule(self):
-        for version in ("0.6", "0.7", "0.8", "0.9"):
+        for version in ("0.6", "0.7", "0.8", "0.9", "0.10"):
             for kept in (0, 1):
                 with self.subTest(version=version, kept=kept):
                     report = self.ok(version=version, images=2, checks=[NONE_SEEN, NONE_SEEN],

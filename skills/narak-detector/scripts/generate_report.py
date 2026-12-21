@@ -50,6 +50,7 @@ from narak_lib import (
     validate,
 )
 from narak_image import FORMAT_LABELS as IMAGE_FORMAT_LABELS, metadata_text
+from narak_video import stamp_text
 from narak_text import URL_MASK
 
 TEMPLATE_PATH = ROOT / "templates" / "report.md"
@@ -70,6 +71,9 @@ STATUS_TEXT = {
 STATUS_TEXT_COVERAGE = "근거 부족, 판단 보류(빠진 구간·장면을 검토한 뒤 재검사)"
 # 이미지의 QR 코드 확인을 빠뜨린 것이 판단 보류의 원인일 때(ADR 0017).
 STATUS_TEXT_QR = "근거 부족, 판단 보류(이미지에 QR 코드가 있는지 확인한 뒤 재검사)"
+# 영상 속 QR 코드 확인(ADR 0018). 영상은 뽑은 장면에서 QR 코드만 보므로 찾지 못해도 판단을 보류한다.
+STATUS_TEXT_VIDEO = "근거 부족, 판단 보류(영상은 뽑은 장면에서 QR 코드만 확인했다. 소리와 다른 화면 내용은 검토하지 않음)"
+STATUS_TEXT_VIDEO_QR = "근거 부족, 판단 보류(확인하지 못한 모음 사진이나 빠진 장면을 확인한 뒤 재검사)"
 NOT_COMPUTED = "계산되지 않음(calculate_status.py가 만든 보고서가 아니다)"
 DOCUMENT_VERIFIED_TEXT = {
     True: "**확인함.** 원문 파일(--content)을 읽어 그 해시가 위 파생 문서 해시와 같다.",
@@ -124,6 +128,7 @@ QR_RESULT_TEXT = {
     "not_checked": "확인하지 못함",
     None: "기록 없음",
 }
+VIDEO_FILE_VERIFIED_TEXT = {True: "계산 단계가 --video로 읽어 대조함", False: "계산 단계가 읽지 않아 대조하지 못함"}
 
 
 def cell(text) -> str:
@@ -153,6 +158,14 @@ def location_text(loc: dict, media: dict | None = None) -> str:
         parts = [f"{loc['image_id']} {code(image['path'])}" if "path" in image else loc["image_id"]]
         if kind == "frame" and "at_ms" in image:
             parts.insert(0, f"장면 {instant_text(image['at_ms'])}")
+        elif kind == "image_region" and "start_ms" in loc and "video_sheet" in image:
+            # 영상 모음 사진(ADR 0018): 시각은 사진에 찍힌 값이다. 영역은 그 사진의 한 칸이다.
+            span = stamp_text(loc["start_ms"])
+            if loc["end_ms"] != loc["start_ms"]:
+                span += f"~{stamp_text(loc['end_ms'])}"
+            parts.insert(0, f"영상 {span} (모음 사진")
+            parts.append(region_text(loc["region"]) + ")")
+            return " ".join(parts)
         elif kind == "image_region":
             parts.insert(0, "이미지")
         if "region" in loc:
@@ -187,6 +200,9 @@ def context_short(report: dict) -> bool:
 def status_text(report: dict) -> str:
     """상태 설명. 검토 범위 부족이나 QR 코드 미확인만으로 판단을 보류했으면 그것을 하라고 쓴다. 텍스트 입력의 문구는 그대로다."""
     if report["status"] == "insufficient_evidence" and not context_short(report):
+        video = video_item(report)
+        if video is not None and report.get("coverage") is None:
+            return STATUS_TEXT_VIDEO_QR if qr_result(video) == "not_checked" else STATUS_TEXT_VIDEO
         if coverage_short(report):
             return STATUS_TEXT_COVERAGE
         if any(qr_result(m) == "not_checked" for m in recorded_images(report)):
@@ -195,11 +211,28 @@ def status_text(report: dict) -> str:
 
 
 def recorded_images(report: dict) -> list[dict]:
-    """이미지 입력에서 추출 단계의 이미지 기록(IMAGE_RECORD_KEYS, ADR 0013)이 있는 미디어 항목."""
+    """이미지 입력에서 추출 단계의 이미지 기록(IMAGE_RECORD_KEYS, ADR 0013)이 있는 미디어 항목. 영상 모음 사진은 뺀다."""
     inp = report["input"]
     if inp.get("kind") != "image":
         return []
-    return [m for m in inp.get("media", []) if m["kind"] == "image" and all(k in m for k in IMAGE_RECORD_KEYS)]
+    return [m for m in inp.get("media", []) if m["kind"] == "image" and all(k in m for k in IMAGE_RECORD_KEYS)
+            and "video_sheet" not in m]
+
+
+def video_item(report: dict) -> dict | None:
+    """영상 속 QR 코드 확인의 영상 항목(kind video이고 sampling이 있는 것, ADR 0018)."""
+    inp = report["input"]
+    if inp.get("kind") != "image":
+        return None
+    return next((m for m in inp.get("media", []) if m["kind"] == "video" and "sampling" in m), None)
+
+
+def sheet_items(report: dict) -> list[dict]:
+    return [m for m in report["input"].get("media", []) if "video_sheet" in m]
+
+
+def interval_text(ms: int) -> str:
+    return f"{ms / 1000:g}초"
 
 
 def qr_result(m: dict) -> str | None:
@@ -207,11 +240,31 @@ def qr_result(m: dict) -> str | None:
 
 
 def qr_finding_ids(report: dict) -> list[str]:
+    video = video_item(report)
+    if video is not None:
+        return list(video.get("qr_check", {}).get("finding_ids", []))
     return [i for m in recorded_images(report) if "qr_check" in m for i in m["qr_check"]["finding_ids"]]
+
+
+def video_qr_text(video: dict) -> str:
+    """영상의 QR 코드 확인 결과 한 줄(결과 요약과 보고서에 쓴다)."""
+    result, s = qr_result(video), video["sampling"]
+    where = f"약 {interval_text(s['interval_ms'])} 간격으로 뽑은 장면 {s['frames']}개"
+    if result == "found":
+        ids = video["qr_check"]["finding_ids"]
+        return f"영상 있음 {len(ids)}개({', '.join(ids)})"
+    if result == "none_seen":
+        return f"영상 찾지 못함({where}에서. 없다는 보장은 아니다)"
+    if result == "not_checked":
+        return f"영상 확인하지 못함({where} 중 QR 코드를 확인하지 못한 장면이 있다)"
+    return "영상 계산되지 않음"
 
 
 def qr_summary(report: dict) -> str | None:
     """결과 요약의 QR 코드 확인 값. 이미지 입력이 아니면 None(줄을 쓰지 않는다)."""
+    video = video_item(report)
+    if video is not None:
+        return video_qr_text(video)
     results = [qr_result(m) for m in recorded_images(report)]
     if not results:
         return None
@@ -240,6 +293,10 @@ def qr_lines(images: list[dict]) -> list[str]:
 def coverage_summary(report: dict) -> str | None:
     """결과 요약의 검토 범위 값. 미디어 입력 형식이 아니면 None(줄을 쓰지 않는다)."""
     coverage = report.get("coverage")
+    video = video_item(report)
+    if coverage is None and video is not None:
+        return (f"영상은 약 {interval_text(video['sampling']['interval_ms'])} 간격으로 뽑은 장면에서 QR 코드만 봄(소리와 다른 화면"
+                " 내용은 보지 않음)")
     if coverage is None:
         return "기록 없음(음성·영상의 시간 범위를 적지 않았다)" if timed_media(report) else None
     if "complete" not in coverage:
@@ -257,10 +314,11 @@ def render_input(report: dict) -> str:
     kind = inp.get("kind", "text")
     if kind == "text" and not inp.get("derived_from") and not inp.get("media") and coverage is None:
         return ""
+    video = video_item(report)
     lines = [
         "## 입력과 검토 범위",
         "",
-        f"- 입력 종류: {INPUT_KIND_TEXT[kind]}",
+        f"- 입력 종류: {'영상에서 뽑은 모음 사진(QR 코드만 확인)' if video is not None else INPUT_KIND_TEXT[kind]}",
         f"- 인용 대조 기준 문서: {code(inp['path'])} ({inp['line_count']}줄, sha256 `{inp['sha256'][:12]}…`)",
     ]
     derived = inp.get("derived_from")
@@ -281,7 +339,10 @@ def render_input(report: dict) -> str:
     # 추출 단계의 이미지 기록(format, size_bytes, metadata_kinds, ADR 0013)이 있는 항목만 새 표시를 쓴다. 0.7까지의 선언형
     # 미디어 항목(영상·음성, 기록 필드가 없는 이미지)은 종전 표시 그대로다(파일을 읽지 않은 기록을 확인했다고 말하지 않는다).
     recorded = recorded_images(report)
-    declared = [m for m in media if m not in recorded]
+    sheets = sheet_items(report) if video is not None else []
+    declared = [m for m in media if m not in recorded and m not in sheets and m is not video]
+    if video is not None:
+        lines += video_lines(video, sheets)
     if recorded:
         lines.append("- 이미지 파일(형식, 크기, 해시, 메타데이터 종류는 extract_content.py가 파일에서 기록했다. 메타데이터의 값은 적지"
                      " 않는다):")
@@ -321,9 +382,47 @@ def render_input(report: dict) -> str:
             lines.append("- 검토 범위: 적힌 범위 전체를 검토했다.")
         else:
             lines.append("- 검토 범위: **부족하다.** 보지 않은 부분의 위험은 판정에 없어 `no_material_risk_found`를 내지 않는다.")
+    elif video is not None:
+        lines.append("- 검토 범위: **뽑은 장면에서 QR 코드만 봤다.** 장면 사이, 소리, QR 코드가 아닌 화면 내용은 검토하지 않아"
+                     " `no_material_risk_found`를 내지 않는다.")
     elif timed_media(report):
         lines.append("- 검토 범위: **기록 없음.** 음성·영상의 시간 범위를 적지 않아 전체를 봤다고 보지 않는다.")
     return "\n".join(lines)
+
+
+def video_lines(video: dict, sheets: list[dict]) -> list[str]:
+    """영상 속 QR 코드 확인의 입력 표시(ADR 0018). 모음 사진을 사진 몇 장처럼 보이지 않고 영상의 장면으로 보인다."""
+    s = video["sampling"]
+    verified = VIDEO_FILE_VERIFIED_TEXT.get(video.get("file_verified"), NOT_COMPUTED)
+    lines = [
+        f"- 영상: {video['id']} {code(video['path'])} (길이 {stamp_text(video['duration_ms'])}, {video['size_bytes']}바이트,"
+        f" sha256 `{video['sha256'][:12]}…`, {verified}). 영상 파일은 extract_content.py가 해시와 크기만 쟀고 풀지 않았다.",
+        f"  - 뽑은 장면(ffmpeg가 기록한 times.txt): 약 {interval_text(s['interval_ms'])} 간격 {s['frames']}개, 첫 장면"
+        f" {stamp_text(s['first_ms'])}, 마지막 장면 {stamp_text(s['last_ms'])}, 장면 사이 최대 틈 {interval_text(s['max_gap_ms'])}",
+    ]
+    done = sum(1 for m in sheets if m.get("file_verified") is True)
+    shape = f"{sheets[0]['width']}x{sheets[0]['height']}px" if sheets else "-"
+    lines.append(f"  - 모음 사진(장면 16개를 4x4로 붙인 JPEG, {shape}): {s['sheets']}장 중 폴더에 있던 {len(sheets)}장,"
+                 f" 계산 단계가 --video-sheets로 읽어 대조한 사진 {done}장")
+    if s["missing_sheets"]:
+        lines.append(f"  - **빠진 모음 사진: {', '.join(str(n) for n in s['missing_sheets'])}번째 장.** 그 장면은 보지 않았다.")
+    meta = [m["id"] for m in sheets if m["metadata_kinds"]]
+    if meta:
+        lines.append(f"  - 메타데이터가 있는 모음 사진: {', '.join(meta)}(값은 적지 않는다)")
+    checked = [m for m in sheets if qr_result(m) in ("found", "none_seen")]
+    frames = sum(len(m["video_sheet"]["times_ms"]) for m in checked)
+    lines.append(f"  - QR 코드를 확인한 장면: {frames} / {s['frames']} (QR 코드 확인을 적은 모음 사진의 장면)")
+    lines.append("- QR 코드 확인(에이전트가 모음 사진을 보고 적은 결과다. 계산 단계는 확인하지 못한다):")
+    result = qr_result(video)
+    item = f"  - {video_qr_text(video)}"
+    if result == "not_checked":
+        item = f"  - **{video_qr_text(video)}.** 확인하지 못한 모음 사진이나 빠진 장면을 사람이 봐야 한다."
+    lines.append(item)
+    counts = [(key, [m["id"] for m in sheets if qr_result(m) == key]) for key in ("found", "none_seen", "not_checked")]
+    parts = [f"{QR_RESULT_TEXT[key]} {len(ids)}장" + (f"({', '.join(ids)})" if key != "none_seen" and ids else "")
+             for key, ids in counts if ids]
+    lines.append(f"  - 모음 사진별: {', '.join(parts) or '없음'}")
+    return lines
 
 
 def render_timing(report: dict) -> str:
@@ -453,7 +552,15 @@ def render(report: dict) -> str:
     if mr["required"]:
         reasons = "\n".join(f"- {MANUAL_REASON_TEXT[r]}" for r in mr["reasons"])
         qr_ids = qr_finding_ids(report)
-        if qr_ids:
+        video = video_item(report)
+        if qr_ids and video is not None:
+            by_id = {f["id"]: f for f in report["findings"]}
+            where = ", ".join(f"{i} {location_text(by_id[i]['location'], media_index(report)).split(' (')[0]}"
+                              for i in qr_ids if i in by_id)
+            reasons += (f"\n- QR 코드({where}): 사람이 그 시각의 영상을 직접 보고 스캔해 담긴 내용을 확인합니다. 앞뒤로"
+                        f" {interval_text(video['sampling']['interval_ms'])} 안에도 나왔을 수 있습니다."
+                        " 이 스킬은 QR 코드를 해독하지 않습니다.")
+        elif qr_ids:
             reasons += (f"\n- QR 코드({', '.join(qr_ids)}): 사람이 직접 스캔해 담긴 내용을 확인합니다."
                         " 이 스킬은 QR 코드를 해독하지 않습니다.")
         manual_section = f"## ⚠ 수동 검토 필요\n\n등급과 별개로 사람이 확인해야 합니다.\n\n{reasons}\n"

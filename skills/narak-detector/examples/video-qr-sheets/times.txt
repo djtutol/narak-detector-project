@@ -1,0 +1,60 @@
+frame:0    pts:0       pts_time:0
+qr_interval=0.2
+frame:1    pts:2560    pts_time:0.2
+qr_interval=0.2
+frame:2    pts:5120    pts_time:0.4
+qr_interval=0.2
+frame:3    pts:7680    pts_time:0.6
+qr_interval=0.2
+frame:4    pts:10240   pts_time:0.8
+qr_interval=0.2
+frame:5    pts:12800   pts_time:1
+qr_interval=0.2
+frame:6    pts:15360   pts_time:1.2
+qr_interval=0.2
+frame:7    pts:17920   pts_time:1.4
+qr_interval=0.2
+frame:8    pts:20480   pts_time:1.6
+qr_interval=0.2
+frame:9    pts:23040   pts_time:1.8
+qr_interval=0.2
+frame:10   pts:25600   pts_time:2
+qr_interval=0.2
+frame:11   pts:28160   pts_time:2.2
+qr_interval=0.2
+frame:12   pts:30720   pts_time:2.4
+qr_interval=0.2
+frame:13   pts:33280   pts_time:2.6
+qr_interval=0.2
+frame:14   pts:35840   pts_time:2.8
+qr_interval=0.2
+frame:15   pts:38400   pts_time:3
+qr_interval=0.2
+frame:16   pts:40960   pts_time:3.2
+qr_interval=0.2
+frame:17   pts:43520   pts_time:3.4
+qr_interval=0.2
+frame:18   pts:46080   pts_time:3.6
+qr_interval=0.2
+frame:19   pts:48640   pts_time:3.8
+qr_interval=0.2
+frame:20   pts:51200   pts_time:4
+qr_interval=0.2
+frame:21   pts:53760   pts_time:4.2
+qr_interval=0.2
+frame:22   pts:56320   pts_time:4.4
+qr_interval=0.2
+frame:23   pts:58880   pts_time:4.6
+qr_interval=0.2
+frame:24   pts:61440   pts_time:4.8
+qr_interval=0.2
+frame:25   pts:64000   pts_time:5
+qr_interval=0.2
+frame:26   pts:66560   pts_time:5.2
+qr_interval=0.2
+frame:27   pts:69120   pts_time:5.4
+qr_interval=0.2
+frame:28   pts:71680   pts_time:5.6
+qr_interval=0.2
+frame:29   pts:74240   pts_time:5.8
+qr_interval=0.2

@@ -23,7 +23,8 @@ python -m unittest discover -s tests -v
 | `skills/narak-detector/scripts/` | 추출, 호스트 검색 보조(직접 수집하지 않음), 상태 계산, 보고서 생성 |
 | `skills/narak-detector/schemas/report.schema.json` | 보고서 JSON 스키마(현재 버전은 파일의 `schema_version`) |
 | `skills/narak-detector/templates/report.md` | Markdown 보고서 틀 |
-| `skills/narak-detector/examples/` | 예시 입력, 초안, 보고서 |
+| `skills/narak-detector/examples/` | 예시 입력, 초안, 보고서. `video-qr-sheets/`는 영상 속 QR 코드 예시의 모음 사진이다(영상은 넣지 않는다) |
+| `tools/` | 예시 이미지(`make_image_examples.py`)와 영상 모음 사진(`make_video_example.py`)을 다시 만드는 개발용 도구. 스킬의 의존성이 아니다 |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | Claude Code·Codex 플러그인과 마켓플레이스 매니페스트 |
 | `VERSION` | 스킬 버전(매니페스트의 `version`과 같아야 한다) |
 | `tests/` | 단위 테스트와 평가 사례 25개(가상, 정치 대칭 쌍 포함) |
@@ -33,6 +34,14 @@ python -m unittest discover -s tests -v
 | `docs/PRIVACY.md`, `docs/PRIVACY.en.md`, `docs/USAGE.en.md` | 디렉터리 소개에서 연결하는 개인정보 안내와 영어 사용 예([ADR 0016](adr/0016-directory-listing.md)) |
 | `docs/images/` | README 그림(밝은 화면용, 어두운 화면용 SVG) |
 | `CONTRIBUTING.md` | 기여 안내(평가 사례와 시험 자료 규칙) |
+
+## 영상 예시 다시 만들기
+
+`tools/make_video_example.py`는 표준 라이브러리로 6초짜리 합성 영상을 그리고, `SKILL.md`와 같은 필터로 ffmpeg를 돌려 `examples/video-qr-sheets/`와 추출본을 다시 만든다. ffmpeg(drawtext 포함)와 글꼴 파일이 필요하다. 만든 뒤 `AGENTS.md`의 명령으로 예시 보고서를 다시 만든다. ffmpeg 버전에 따라 JPEG 바이트가 달라질 수 있어 시험은 저장소의 모음 사진을 그대로 쓴다.
+
+```sh
+python tools/make_video_example.py skills/narak-detector/examples <ffmpeg 폴더> <글꼴 파일>
+```
 
 ## 공식 디렉터리 제출 준비
 
