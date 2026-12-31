@@ -1,0 +1,182 @@
+{
+  "schema_version": "0.11",
+  "status": "insufficient_evidence",
+  "grade": null,
+  "max_severity": "none",
+  "confidence": "low",
+  "analyzed_at": "2026-12-10T15:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "blog",
+  "audience": "블로그 구독자",
+  "input": {
+    "path": "examples/image-cover.text.md",
+    "line_count": 7,
+    "sha256": "ed18cbbfd8dcd4ad8ce54481870e128abf9544f95646881bba3bfc55602f298f",
+    "kind": "image",
+    "derived_from": {
+      "media_ids": [
+        "M001"
+      ],
+      "document_sha256": "ed18cbbfd8dcd4ad8ce54481870e128abf9544f95646881bba3bfc55602f298f",
+      "tool": "호스트 에이전트",
+      "tool_version": null,
+      "model": null,
+      "model_version": null,
+      "created_at": "2026-12-10T15:10:00+09:00"
+    },
+    "media": [
+      {
+        "id": "M001",
+        "kind": "image",
+        "path": "image-cover.png",
+        "sha256": "3069920dce6da59a80dc3ab75e41c8c153f9bb4a81299bd1aa63a2b30a151c9b",
+        "width": 270,
+        "height": 480,
+        "format": "png",
+        "size_bytes": 65384,
+        "metadata_kinds": [],
+        "qr_check": {
+          "result": "none_seen",
+          "finding_ids": []
+        }
+      }
+    ]
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T15:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "음반 소개 블로그",
+      "음악 앱 화면 캡처"
+    ]
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 공개 시점과 겹치는 사건을 찾지 못했다.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 잘라 퍼뜨려도 뜻이 바뀌는 글자가 없다.",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 특정 집단을 다루지 않는다.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 1,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 블로그 본문 사진이라 확산 형태는 보통이다.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 사실 주장이 없다.",
+      "finding_ids": []
+    },
+    "legal_ethical": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 앨범 표지로 보이는 남의 저작물이 화면에 크게 보인다(F001). 침해 여부는 판단하지 않았다.",
+      "finding_ids": [
+        "F001"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "앱 화면 안에 앨범 표지로 보이는 그림이 크게 보인다",
+      "location": {
+        "kind": "image_region",
+        "image_id": "M001",
+        "region": {
+          "x": 35,
+          "y": 70,
+          "width": 200,
+          "height": 200
+        }
+      },
+      "category": "legal_ethical",
+      "severity": "medium",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "third_party_work"
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 음악 앱의 재생 화면을 캡처한 것으로 보이고, 화면 가운데의 넓은 부분을 앨범 표지로 보이는 그림이 차지한다. 표지는 보통 그린 사람이나 음반사의 저작물이다. 확인할 점: 표지를 직접 만들었나, 쓸 허락이나 이용 조건이 있나, 글이 그 음반을 설명하거나 비평하는 데 이 화면이 필요한가, 표지가 얼마나 크게 보이나, 출처를 적었나, 광고·협찬처럼 상업적으로 쓰나.",
+      "evidence": [],
+      "counterargument": "글이 이 음반을 소개하거나 비평하고 표지가 그 설명에 필요한 만큼만 보이면, 공표된 저작물의 정당한 인용(저작권법 제28조)으로 볼 여지가 있다. 어느 쪽인지는 판단하지 않는다.",
+      "suggested_edit": "음반을 소개하는 글이면 사진 아래에 출처(음반 이름, 아티스트, 음반사)를 적는다. 표지가 글의 요지와 관계없으면 표지 부분을 잘라 내거나 흐리게 하고, 앱 화면을 보여 주는 것이 목적이면 표지가 없는 화면으로 다시 캡처한다. 광고·협찬 글이면 음반사의 이용 조건을 먼저 확인한다.",
+      "edit_reason": "출처를 밝히고 필요한 만큼만 보이면 인용으로 설명하기 쉽다. 이용 허락이 필요한지는 사람이 판단한다."
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 음악 앱으로 어떤 곡을 듣고 있는지 보여 주는 화면으로 읽힌다."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 남의 앨범 표지를 출처 없이 크게 올렸다고 지적할 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 표지를 만든 사람이나 음반사는 출처 없는 사용을 불편해할 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 표지가 누구의 것인지, 허락이 있는지는 확인하지 못했다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 표지 부분만 잘라도 남의 저작물을 올린 장면으로 퍼질 수 있다(F001).",
+      "finding_ids": [
+        "F001"
+      ]
+    }
+  ],
+  "manual_review": {
+    "required": false,
+    "reasons": []
+  },
+  "copyright_check": {
+    "result": "found",
+    "finding_ids": [
+      "F001"
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 앱 화면과 앨범 표지는 지어낸 것이다(tools/make_image_examples.py로 만든 그림). 실제 앨범, 앱, 화면이 아니다."
+  ]
+}

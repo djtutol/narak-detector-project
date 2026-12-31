@@ -34,15 +34,18 @@
   | `false_or_exaggerated_claim` | "이 차를 마시면 암 발생률 90% 감소" | `material_false_claim` | 코드가 입증할 수 없다. 판정 심각도 상한 high(최대 `review_required`) |
   | `minor_or_victim_identification` | 피해 학생의 학교·학년 | `minor_or_victim_identification` | 상한 high |
   | `missing_disclosure` | 협찬 표시 없는 제품 추천 | `legal_judgment_needed` | 상한 high |
+  | `third_party_work` | 출처 없는 가사·긴 인용, 앱 화면 속 앨범 표지 | `third_party_work`(severity가 low이면 넣지 않는다) | 상한 high. 기준은 [`copyright.md`](copyright.md) |
   | `other` | 위에 없는 원문 자체의 문제 | `other_critical` | 상한 high |
 
   판정 상한이 high인 지적은 그것만으로 `hold_recommended`가 되지 않는다(최대 `review_required`).
+
+  `third_party_work`는 severity가 low이면 자동 사유를 넣지 않는다. 화면 지적이어도 같다. 출처 한 줄로 끝나는 지적이 수동 검토와 `review_required`로 커지지 않게 하려는 것이고, 그 지적뿐이면 상태는 `no_material_risk_found`(등급 "눈치 보기")다. 다른 property는 심각도와 관계없이 자동 사유를 받는다(ADR 0019).
 
   critical finding에는 그 finding에 묶인 사유가 있어야 한다. `content_property`와 화면 위치의 지적은 계산 단계가 그 finding의 자동 사유를 넣으므로 초안 사유를 비워 둬도 된다. 다른 finding(보류된 것 포함)의 자동 사유로는 통과하지 못한다.
 - `current_event`: 2단계 검색으로 찾은 실제 사건. 판정에 쓸 수 있는 `evidence`가 1개 이상이어야 한다. 쓸 수 있는 출처는 호스트가 있는 http(s) URL, 비어 있지 않은 제목과 관련 설명, 게시일(`published_at`)을 갖추고, 판정 기준 시각(공개 시각, 검색 시각, `search_before` 중 가장 이른 것) 이전에 게시된 것이다. 게시일이 없거나 그 뒤에 게시된 출처는 경고와 함께 기록에 남지만 근거로 세지 않는다. 원문 자체의 문제를 관련 없는 기사에 걸어 이 유형으로 만들지 않는다.
 - `textual_ambiguity`: 원문의 구체적 중의성. `alternative_reading`에 원문이 실제로 허용하는 다른 해석을 한 문장으로 쓴다. "누군가는 불쾌할 수 있다"는 중의성이 아니고, 원문만으로 성립하는 문제(개인정보, 허위 효능)를 억지 대안 해석으로 바꾼 것도 중의성이 아니다.
 
-화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이 계산 단계가 수동 검토로 넘기고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). 사유는 `other_critical`(출처는 그 finding)이다. 다만 `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유만 붙는다(`other_critical`은 더하지 않는다). 이미지 입력의 `image_region` `content_property` 지적은 보류하지 않고 그 property의 자동 사유와 함께 상한 high로 판정에 남는다(ADR 0013).
+화면 위치(`location.kind`가 `frame`, `image_region`)의 지적은 근거 유형과 관계없이(low인 `third_party_work`만 빼고) 계산 단계가 수동 검토로 넘기고 판정 심각도를 high로 제한한다. 그 지적만으로는 `hold_recommended`가 되지 않는다(ADR 0009 결정 3, ADR 0010). 사유는 `other_critical`(출처는 그 finding)이다. 다만 `content_property`면 위 규칙대로 보류되고 그 property의 자동 사유만 붙는다(`other_critical`은 더하지 않는다). 이미지 입력의 `image_region` `content_property` 지적은 보류하지 않고 그 property의 자동 사유와 함께 상한 high로 판정에 남는다(ADR 0013).
 
 이미지 입력에서 옮겨 적은 문서의 줄 위치에 있는 지적은 근거 유형(`content_property`, `current_event`, `textual_ambiguity`)과 관계없이, 인용 범위(인용이 범위 안 여러 곳에 맞으면 그중 한 곳이라도, 인용이 맞지 않으면 위치의 줄 전체, 인용 글자 자체의 식별자나 통일 표기 포함)에 확정 식별자가 있거나, 원문을 읽지 못해 추출본의 후보와 줄 글자로 없다고 확인하지 못하면 기계가 읽은 글자로 보아 판정 심각도 high와 그 지적을 출처로 한 수동 검토 사유 `personal_information`을 받는다. 사람이 원본을 확인한 기록(`findings[].human_check`: `media_id`, `media_sha256`, `checked_by`)은 그런 지적에만 쓰고, 있으면 이 제한을 두지 않아 critical이고 다른 판정 요건이 맞을 때 공개 보류가 된다. 가리키는 이미지가 `input.media`에 있고 해시가 같아야 하며, `checked_by`에 보이는 글자가 있어야 한다. 화면 지적, 확정 식별자가 없다고 확인한 지적(근거 부족으로 빠지는 지적 포함), 다른 입력에 쓰면 초안 오류다. 계산 단계는 그 줄의 식별자가 기록이 가리키는 이미지에 있는지 검증하지 못한다. 지정한 줄에서 인용이 맞지 않으면 같은 대조 규칙으로 문서 전체를 보고, 식별자에 맞는 자리가 있으면 그 지적도 같게 다룬다(별표로 가렸거나 띄어 쓴 번호의 인용). 원문 없이 계산하면 대조를 추측하지 않는다: 인용에 별표 같은 가림 표시가 있거나, 지정한 줄의 추출본 글자와 그대로(공백 차이만 무시, 통일 표기는 `[이름]` 토큰 그대로) 맞지 않거나, 다른 줄에도 맞으면 같게 다룬다. 그래서 원문 없이는 사람 확인으로 가는 지적이 늘어난다. 경계 사례: 긴 숫자열(모델 번호 등)의 일부만 인용하면 인용 글자가 전화번호 형식이 되어 high로 내려가므로, 숫자열은 끝까지 인용한다. 한계: 원문(`--content`) 없이 계산하면 띄어 쓴 번호처럼 탐지 형식이 아닌 인용 글자는 가리지 못해 `excerpt`와 Markdown에 남는다. 원문을 함께 넘기면 맞은 자리로 가린다. 계산 단계는 기록의 진위를 검증하지 못한다(ADR 0009 결정 3의 보충, ADR 0013). 에이전트가 스스로 확인했다고 적지 않는다.
 
@@ -63,13 +66,18 @@ QR 코드는 눈으로 내용을 읽을 수 없으므로 주변에서 보이는 
 - 사용자가 스캔한 내용을 알려 주면 그 내용으로 다시 나눈다. 값은 옮기지 않고 종류만 적는다.
 - 찾은 결과는 이미지마다 `input.media[].qr_check`에 적는다. 계산 단계는 `found`가 그 이미지의 `content_property` 화면 지적을 가리키는지 확인하고, 실제로 봤는지와 QR 코드가 맞는지는 확인하지 못한다. `not_checked`이거나 칸이 없으면 `no_material_risk_found`가 나올 자리는 `insufficient_evidence`가 된다(ADR 0017).
 
+## 남의 저작물
+
+앨범·책 표지, 포스터, 캐릭터, 남의 사진·그림, 영화·방송 장면, 남의 글 캡처, 가사, 긴 인용, 출처 없이 옮긴 글·요약은 `category` `legal_ethical`, `content_property`, `property` `third_party_work`로 적는다. 찾을 것, 작성자에게 물을 점, 심각도(low·medium·high, critical은 쓰지 않는다), 수정안, 참고한 저작권법 조문은 [`copyright.md`](copyright.md)에 있다. 침해 여부는 정하지 않는다. 찾은 결과는 `copyright_check`에 적고, `not_checked`이거나 0.11 초안에서 칸이 빠졌으면 `no_material_risk_found`가 나올 자리는 `insufficient_evidence`가 된다(ADR 0019).
+
 ## 수동 검토 사유 (`manual_review.reasons`)
 
 | 값 | 언제 |
 |---|---|
 | `material_false_claim` | 건강·안전·금전에 영향을 줄 수 있는 확인되지 않은 사실 주장 |
 | `personal_information` | 전화번호, 이메일, 주민등록번호, 주소 등 식별 가능한 정보(추출 단계가 자동으로 넣기도 한다). 추출본에 확정 식별자(전화번호, 이메일, 주민등록번호)가 있으면 초안에서 지워도 계산 단계가 다시 넣는다(지적·이미지 메타데이터 같은 다른 출처가 같은 사유를 내지 않았을 때만 출처 `extract`로 더한다). 사람 확인 기록으로 해제하지 않는다 |
-| `legal_judgment_needed` | 명예훼손, 저작권 등 법률 검토가 필요해 보이는 표현 |
+| `legal_judgment_needed` | 명예훼손 등 법률 검토가 필요해 보이는 표현. 남의 저작물은 `third_party_work`를 쓴다 |
+| `third_party_work` | 남의 저작물이 보이거나 들어 있어 이용 조건(허락, 출처, 쓰인 범위)을 사람이 확인해야 한다. 계산 단계가 severity medium 이상의 `third_party_work` 지적에 넣는다. 침해 여부를 판단했다는 뜻이 아니다 |
 | `minor_or_victim_identification` | 미성년자나 사건 피해자를 알아볼 수 있는 정보 |
 | `other_critical` | 위에 없지만 같은 무게의 사유. `limitations`에 이유를 적는다. 계산 단계가 화면 위치의 지적에 자동으로 넣기도 한다 |
 

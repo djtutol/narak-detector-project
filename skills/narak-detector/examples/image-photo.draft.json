@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.10",
+  "schema_version": "0.11",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -198,6 +198,10 @@
     "reasons": [
       "personal_information"
     ]
+  },
+  "copyright_check": {
+    "result": "none_seen",
+    "finding_ids": []
   },
   "limitations": [
     "[합성 예시] 이 예시의 사진 역할 그림과 메타데이터(기기 이름, 촬영 시각, 촬영 위치)는 지어낸 것이다(tools/make_image_examples.py로 만든 그림)."

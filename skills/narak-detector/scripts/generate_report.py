@@ -74,6 +74,8 @@ STATUS_TEXT_QR = "근거 부족, 판단 보류(이미지에 QR 코드가 있는�
 # 영상 속 QR 코드 확인(ADR 0018). 영상은 뽑은 장면에서 QR 코드만 보므로 찾지 못해도 판단을 보류한다.
 STATUS_TEXT_VIDEO = "근거 부족, 판단 보류(영상은 뽑은 장면에서 QR 코드만 확인했다. 소리와 다른 화면 내용은 검토하지 않음)"
 STATUS_TEXT_VIDEO_QR = "근거 부족, 판단 보류(확인하지 못한 모음 사진이나 빠진 장면을 확인한 뒤 재검사)"
+# 남의 저작물 확인을 빠뜨린 것이 판단 보류의 원인일 때(ADR 0019).
+STATUS_TEXT_COPYRIGHT = "근거 부족, 판단 보류(남의 저작물이 보이거나 들어 있는지 확인한 뒤 재검사)"
 NOT_COMPUTED = "계산되지 않음(calculate_status.py가 만든 보고서가 아니다)"
 DOCUMENT_VERIFIED_TEXT = {
     True: "**확인함.** 원문 파일(--content)을 읽어 그 해시가 위 파생 문서 해시와 같다.",
@@ -85,6 +87,7 @@ MANUAL_REASON_TEXT = {
     "personal_information": "개인정보 노출 가능성",
     "legal_judgment_needed": "법률 검토가 필요한 표현(법률 판단은 제공하지 않음)",
     "minor_or_victim_identification": "미성년자·피해자 식별 가능성",
+    "third_party_work": "남의 저작물 이용 조건 확인(침해 여부는 판단하지 않음)",
     "other_critical": "기타 중대 사유",
 }
 
@@ -107,6 +110,7 @@ PROPERTY_TEXT = {
     "false_or_exaggerated_claim": "허위·과장 주장",
     "minor_or_victim_identification": "미성년자·피해자 식별",
     "missing_disclosure": "광고·협찬 표시 누락",
+    "third_party_work": "남의 저작물",
     "other": "기타",
 }
 
@@ -128,6 +132,13 @@ QR_RESULT_TEXT = {
     "not_checked": "확인하지 못함",
     None: "기록 없음",
 }
+# 남의 저작물 확인(copyright_check, ADR 0019). 찾지 못함이 "문제 없음"으로 읽히지 않게 늘 덧붙인다.
+COPYRIGHT_RESULT_TEXT = {
+    "found": "남의 저작물로 보이는 것 있음",
+    "none_seen": "찾지 못함(저작권 문제가 없다는 뜻이 아니다)",
+    "not_checked": "확인하지 못함",
+}
+COPYRIGHT_NOTE = "침해 여부는 판단하지 않았다"
 VIDEO_FILE_VERIFIED_TEXT = {True: "계산 단계가 --video로 읽어 대조함", False: "계산 단계가 읽지 않아 대조하지 못함"}
 
 
@@ -207,7 +218,38 @@ def status_text(report: dict) -> str:
             return STATUS_TEXT_COVERAGE
         if any(qr_result(m) == "not_checked" for m in recorded_images(report)):
             return STATUS_TEXT_QR
+        if report.get("copyright_check", {}).get("result") == "not_checked":
+            return STATUS_TEXT_COPYRIGHT
     return STATUS_TEXT[report["status"]]
+
+
+def copyright_summary(report: dict) -> str | None:
+    """결과 요약의 남의 저작물 확인 값. 이 칸이 없던 0.10까지의 보고서면 None(줄을 쓰지 않는다)."""
+    check = report.get("copyright_check")
+    if check is None:
+        return None
+    text = COPYRIGHT_RESULT_TEXT[check["result"]]
+    if check["finding_ids"]:
+        text += f" ({', '.join(check['finding_ids'])})"
+    return f"{text}. {COPYRIGHT_NOTE}"
+
+
+def render_copyright(report: dict) -> str:
+    """남의 저작물 확인 절. 이 칸이 없던 보고서는 빈 문자열이다."""
+    check = report.get("copyright_check")
+    if check is None:
+        return ""
+    kept = {f["id"] for f in report["findings"]}
+    ids = [i if i in kept else f"{i}(근거 부족으로 판정에서 뺌)" for i in check["finding_ids"]]
+    result = COPYRIGHT_RESULT_TEXT[check["result"]]
+    lines = ["## 남의 저작물 확인", "",
+             f"- 결과: {'**' + result + '.**' if check['result'] == 'not_checked' else result}"
+             + (f" ({', '.join(ids)})" if ids else "")]
+    if check["result"] == "not_checked":
+        lines.append("- 사람이 원문과 이미지에 남의 저작물이 보이거나 들어 있는지 봐야 한다.")
+    lines.append("- 에이전트가 원문과 이미지를 보고 적은 결과다. 침해 여부는 판단하지 않았다."
+                 + (" 확인할 점과 수정안은 각 지적에 있다." if ids else ""))
+    return "\n".join(lines)
 
 
 def recorded_images(report: dict) -> list[dict]:
@@ -533,6 +575,9 @@ def summary(report: dict) -> str:
     qr = qr_summary(report)
     if qr is not None:  # 이미지 입력에만 있다(ADR 0017)
         lines.append(f"- QR 코드 확인: {qr}")
+    copyright_text = copyright_summary(report)
+    if copyright_text is not None:  # 0.11부터(ADR 0019). 그 전 보고서의 요약은 그대로다
+        lines.append(f"- 남의 저작물 확인: {copyright_text}")
     lines += ["", DISCLAIMER]
     return "\n".join(lines) + "\n"
 
@@ -602,6 +647,7 @@ def render(report: dict) -> str:
         timing_section=render_timing(report),
         input_section=render_input(report),
         manual_review_section=manual_section,
+        copyright_section=render_copyright(report),
         dimension_rows="\n".join(rows),
         findings_section="\n\n".join(
             x for x in (render_findings(report["findings"], media_index(report)),

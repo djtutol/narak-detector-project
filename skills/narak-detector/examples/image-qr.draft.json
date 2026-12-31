@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.10",
+  "schema_version": "0.11",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -201,6 +201,10 @@
   "manual_review": {
     "required": true,
     "reasons": []
+  },
+  "copyright_check": {
+    "result": "none_seen",
+    "finding_ids": []
   },
   "limitations": [
     "[합성 예시] 이 예시의 그림과 QR 코드는 지어낸 것이다(tools/make_image_examples.py로 만든 그림). 두 QR 코드에는 문서용 예시 주소(example.com)가 들어 있다."

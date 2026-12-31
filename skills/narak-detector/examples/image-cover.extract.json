@@ -1,0 +1,76 @@
+{
+  "path": "examples/image-cover.text.md",
+  "sha256": "ed18cbbfd8dcd4ad8ce54481870e128abf9544f95646881bba3bfc55602f298f",
+  "line_count": 7,
+  "char_count": 80,
+  "title": {
+    "line": 1,
+    "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+  },
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "text": "M001 image-cover.png"
+    }
+  ],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "# 이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "n": 2,
+      "text": ""
+    },
+    {
+      "n": 3,
+      "text": "## M001 image-cover.png"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "NOW PLAYING"
+    },
+    {
+      "n": 6,
+      "text": "VELKORA"
+    },
+    {
+      "n": 7,
+      "text": "TRACK 01"
+    }
+  ],
+  "images": [
+    {
+      "id": "M001",
+      "kind": "image",
+      "path": "image-cover.png",
+      "sha256": "3069920dce6da59a80dc3ab75e41c8c153f9bb4a81299bd1aa63a2b30a151c9b",
+      "width": 270,
+      "height": 480,
+      "format": "png",
+      "size_bytes": 65384,
+      "metadata_kinds": []
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-31T18:52:46+00:00",
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "blog",
+    "audience": "블로그 구독자"
+  }
+}

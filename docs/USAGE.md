@@ -10,6 +10,10 @@
 
 영상은 QR 코드만 본다: "이 영상에 QR 코드 찍힌 데 없는지 봐 줘: ./vlog.mp4". 에이전트가 운영체제에 맞는 ffmpeg 명령을 보여 주면, 빈 폴더 `narak-reports/<이름>/sheets/`에서 직접 실행해 장면 모음 사진을 만든다(2분 이하는 0.2초, 더 길면 0.5초 간격을 권한다. 명령은 `SKILL.md` 1단계의 "영상 속 QR 코드"에 있다). 에이전트가 그 사진을 보고 `--video`와 `--video-sheets`로 스크립트를 돌린다. 소리와 QR 코드가 아닌 화면은 보지 않는다.
 
+그림이 든 글은 원고와 그림을 나눠 검사한다: "이 글이랑 그림들 올려도 될까? ./post.md ./img1.png ./img2.png". 에이전트가 원고는 텍스트로, 그림은 모아서 이미지로 따로 돌리고 두 결과 요약을 함께 알려 준다. 그림을 `--image`로 원고와 함께 넘기면 원고 전체가 기계가 옮겨 적은 글로 다뤄지기 때문이다.
+
+남의 저작물(앨범·책 표지, 포스터, 캐릭터, 남의 사진, 방송 장면, 가사, 긴 인용)이 보이면 지적하고, 직접 만든 것인지, 허락이나 출처가 있는지 같은 확인할 점과 고칠 방법을 적는다. 침해 여부는 정하지 않는다. 출처 한 줄이면 되는 가벼운 지적은 등급 "눈치 보기"로만 남고 수동 검토로 보내지 않는다.
+
 스킬이 받는 인자는 아래 형식이다. 슬래시 명령으로 부를 때의 이름은 설치 방식에 따라 다르다(폴더 복사는 `narak-detector`, 플러그인은 `narak-detector:narak-detector`로 보인다). 이 변경 뒤의 실제 세션에서 슬래시 호출은 어느 설치 방식으로도 확인하지 않았다.
 
 ```text
@@ -20,7 +24,7 @@
 
 결과는 현재 디렉터리의 `narak-reports/<확장자를 뺀 파일 이름>/report.json`과 `report.md`에 생긴다. 원문 파일은 바꾸지 않는다. 웹 검색을 쓸 수 없는 환경에서는 상태가 `insufficient_evidence`로 끝난다.
 
-예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](../skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](../skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](../skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](../skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](../skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림), [`image-qr.report.md`](../skills/narak-detector/examples/image-qr.report.md)(QR 코드가 보이는 그림)다. 영상 속 QR 코드의 합성 예시는 [`video-qr.report.md`](../skills/narak-detector/examples/video-qr.report.md)다(저장소에는 모음 사진만 있고 영상은 없다).
+예시 보고서: [`skills/narak-detector/examples/spend-10m.report.md`](../skills/narak-detector/examples/spend-10m.report.md) (명세 7장의 가상 사례). 자막 파일의 합성 예시는 [`subtitle.report.md`](../skills/narak-detector/examples/subtitle.report.md)(SRT)와 [`subtitle-live.report.md`](../skills/narak-detector/examples/subtitle-live.report.md)(VTT)다. 이미지의 합성 예시는 [`image-card.report.md`](../skills/narak-detector/examples/image-card.report.md)(글자 카드)와 [`image-photo.report.md`](../skills/narak-detector/examples/image-photo.report.md)(사진 역할의 그림), [`image-qr.report.md`](../skills/narak-detector/examples/image-qr.report.md)(QR 코드가 보이는 그림)다. 영상 속 QR 코드의 합성 예시는 [`video-qr.report.md`](../skills/narak-detector/examples/video-qr.report.md)다(저장소에는 모음 사진만 있고 영상은 없다). 남의 저작물의 합성 예시는 [`image-cover.report.md`](../skills/narak-detector/examples/image-cover.report.md)(앱 화면 속 앨범 표지)와 [`copyright-text.report.md`](../skills/narak-detector/examples/copyright-text.report.md)(출처 없는 긴 인용과 가사)다.
 
 ## 지원하는 입력
 

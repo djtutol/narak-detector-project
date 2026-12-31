@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL_DIR = ROOT / "skills" / "narak-detector"
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
-from calculate_status import LIMIT_DERIVED_DECLARED, LIMIT_DERIVED_VERIFIED, run  # noqa: E402
+from calculate_status import LIMIT_COPYRIGHT_SCOPE, LIMIT_DERIVED_DECLARED, LIMIT_DERIVED_VERIFIED, run  # noqa: E402
 from extract_content import draft_skeleton, extract  # noqa: E402
 from generate_report import location_text, render, summary  # noqa: E402
 from narak_lib import load_json, load_schema, span_text, validate  # noqa: E402
@@ -55,7 +55,7 @@ class ExampleFormatTests(unittest.TestCase):
     def test_schema_has_location_kinds_and_coverage(self):
         schema = load_schema()
         defs = schema["$defs"]
-        self.assertEqual(schema["properties"]["schema_version"]["const"], "0.10")  # 0.10: 영상 속 QR 코드 확인(ADR 0018)
+        self.assertEqual(schema["properties"]["schema_version"]["const"], "0.11")  # 0.11: 남의 저작물 확인(ADR 0019)
         for name in ("location_lines", "location_time_range", "location_frame", "location_image_region",
                      "region", "media_file", "derived_from", "coverage"):
             self.assertIn(name, defs)
@@ -103,7 +103,9 @@ class TextRegressionTests(unittest.TestCase):
 
     시험 자료는 main(schema_version 0.6)이 같은 초안으로 만든 보고서 JSON, Markdown, 결과 요약, 표준 오류다.
     0.6 초안은 고치지 않고 계산할 수 있어야 하므로(ADR 0010) 초안의 버전을 0.6으로 둔 것과 0.7로 바꾼 것을 모두 본다.
-    그 뒤의 버전(0.8 ADR 0013, 0.9 ADR 0017, 0.10 ADR 0018)도 이전 초안을 고치지 않고 받으므로 버전만 바꾼 것을 모두 본다. 보고서는 0.10이다.
+    그 뒤의 버전(0.8 ADR 0013, 0.9 ADR 0017, 0.10 ADR 0018)도 이전 초안을 고치지 않고 받으므로 버전만 바꾼 것을 모두 본다. 보고서는 0.11이다.
+    예시 초안은 0.11부터 남의 저작물 확인 칸(copyright_check)이 있다. 이전 버전의 초안에는 이 칸이 없었으므로 칸을 빼고 본다(ADR 0019).
+    0.11 초안에 "찾지 못함"을 적으면 그 칸, 한계 한 줄, 보고서의 절과 요약 한 줄만 더해진다(test_v011_draft_adds_only_the_copyright_record).
     """
 
     CASES = {
@@ -117,12 +119,13 @@ class TextRegressionTests(unittest.TestCase):
         draft_path, extract_path, content_path = self.CASES[name]
         draft = load_json(SKILL_DIR / draft_path)
         draft["schema_version"] = version
+        draft.pop("copyright_check", None)
         raw = (SKILL_DIR / content_path).read_bytes() if content_path else None
         report, errors = run(draft, load_json(SKILL_DIR / extract_path), raw)
         self.assertEqual(errors, [])
         expected = load_json(FIXTURES / f"{name}.report.json")
         self.assertEqual(expected["schema_version"], "0.6")
-        self.assertEqual(report["schema_version"], "0.10")
+        self.assertEqual(report["schema_version"], "0.11")
         self.assertEqual({**report, "schema_version": "0.6"}, expected)
         self.assertEqual(render(report), (FIXTURES / f"{name}.report.md").read_text(encoding="utf-8"))
         self.assertEqual(summary(report), summary(expected))
@@ -132,6 +135,25 @@ class TextRegressionTests(unittest.TestCase):
             for version in ("0.6", "0.7", "0.8", "0.9", "0.10"):
                 with self.subTest(case=name, draft_version=version):
                     self.check(name, version)
+
+    def test_v011_draft_adds_only_the_copyright_record(self):
+        # 남의 저작물을 찾지 못했다고 적은 0.11 초안: 판정과 다른 출력은 그대로이고 그 기록만 더해진다(ADR 0019).
+        for name in self.CASES:
+            with self.subTest(case=name):
+                draft_path, extract_path, content_path = self.CASES[name]
+                draft = load_json(SKILL_DIR / draft_path)
+                draft.update(schema_version="0.11", copyright_check={"result": "none_seen", "finding_ids": []})
+                raw = (SKILL_DIR / content_path).read_bytes() if content_path else None
+                report, errors = run(draft, load_json(SKILL_DIR / extract_path), raw)
+                self.assertEqual(errors, [])
+                expected = load_json(FIXTURES / f"{name}.report.json")
+                self.assertEqual(report.pop("copyright_check"), {"result": "none_seen", "finding_ids": []})
+                self.assertIn(str(LIMIT_COPYRIGHT_SCOPE), report["limitations"])
+                report["limitations"].remove(str(LIMIT_COPYRIGHT_SCOPE))
+                self.assertEqual({**report, "schema_version": "0.6"}, expected)
+                with_record = {**report, "copyright_check": {"result": "none_seen", "finding_ids": []}}
+                old_lines, new_lines = summary(expected).splitlines(), summary(with_record).splitlines()
+                self.assertEqual([x for x in new_lines if not x.startswith("- 남의 저작물 확인: ")], old_lines)
 
     def test_cli_legacy_draft_same_stderr_and_summary(self):
         # 0.6 초안 파일 그대로 CLI로 계산하고 보고서를 만든다. 종료 코드, 표준 오류, 결과 요약이 main과 같다.
@@ -150,7 +172,7 @@ class TextRegressionTests(unittest.TestCase):
         skeleton = draft_skeleton(extract(SKILL_DIR / "examples" / "spend-10m.md"), {
             "analyzed_at": "2026-12-09T10:00:00+09:00", "publish_at": "2026-12-10T09:00:00+09:00",
             "publish_at_assumed": False, "timezone_assumed": False, "market": "KR", "platform": "x", "audience": None})
-        self.assertEqual(skeleton["schema_version"], "0.10")
+        self.assertEqual(skeleton["schema_version"], "0.11")
         self.assertEqual(set(skeleton["input"]), {"path", "line_count", "sha256"})
         self.assertNotIn("coverage", skeleton)
 
@@ -159,7 +181,7 @@ class TextRegressionTests(unittest.TestCase):
         draft["schema_version"] = "0.5"
         report, errors = run(draft)
         self.assertIsNone(report)
-        self.assertEqual(errors, ["$.schema_version: '0.5'는 '0.10'여야 한다"])
+        self.assertEqual(errors, ["$.schema_version: '0.5'는 '0.11'여야 한다"])
 
     def test_media_files_still_rejected_by_extractor(self):
         # .srt와 .vtt는 #45부터 받는다(tests/test_subtitle.py). 이미지(.png)는 #46부터 --image로 받고, 위치 인자로 넘기면
@@ -373,7 +395,7 @@ class LegacyReportTests(unittest.TestCase):
             p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
             res = cli("scripts/generate_report.py", str(p), "-o", str(Path(d) / "r.md"))
         self.assertEqual((res.returncode, res.stdout), (1, ""))
-        self.assertEqual(res.stderr, "schema: $.schema_version: '0.5'는 '0.10'여야 한다\n")
+        self.assertEqual(res.stderr, "schema: $.schema_version: '0.5'는 '0.11'여야 한다\n")
 
 
 class SourceVerificationWordingTests(unittest.TestCase):

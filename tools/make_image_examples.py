@@ -1,4 +1,4 @@
-"""이미지 입력의 합성 예시 세 장을 만든다(이슈 #46, ADR 0013, 0017). 표준 라이브러리만 쓴다.
+"""이미지 입력의 합성 예시 네 장을 만든다(이슈 #46, ADR 0013, 0017, 0019). 표준 라이브러리만 쓴다.
 
 사용:
     python tools/make_image_examples.py skills/narak-detector/examples
@@ -11,6 +11,8 @@
   오른쪽 위는 탁자에 놓인 입장권의 QR 코드, 오른쪽 아래는 QR 코드가 아닌 체크무늬다. 두 QR 코드는 실제로 스캔되고 담긴 값은
   문서용 예시 주소(https://example.com/, https://example.com/ticket/demo)다. QR 코드의 점 배열은 저장소 밖의 도구로 만들어
   아래 상수로 옮겼다(이 파일은 QR 코드를 만들지 않는다).
+- image-cover.png: 음악 앱 화면을 캡처한 그림(270x480, 16색 팔레트 PNG). 가운데에 앨범 표지 역할의 그림(도형과 지어낸 제목
+  VELKORA)이 크게 보이고, 아래에 재생 막대와 버튼이 있다. 실제 앨범, 실제 앱, 실제 화면이 아니다(남의 저작물 확인의 예시).
 
 같은 명령은 어느 환경에서나 같은 바이트를 만든다: PNG는 압축하지 않은 deflate 블록(zlib 판에 따라 압축 결과가 달라지지
 않게), JPEG는 8x8 블록마다 평균 색 하나(DC 계수)만 담는 최소 부호화기다(tests/test_image.py가 다시 만들어 비교한다).
@@ -39,6 +41,7 @@ GLYPHS = {
     "5": "#####|#....|####.|....#|....#|#...#|.###.", "6": "..##.|.#...|#....|####.|#...#|#...#|.###.",
     "7": "#####|....#|...#.|..#..|.#...|.#...|.#...", "8": ".###.|#...#|#...#|.###.|#...#|#...#|.###.",
     "-": ".....|.....|.....|#####|.....|.....|.....", " ": ".....|.....|.....|.....|.....|.....|.....",
+    "Y": "#...#|#...#|.#.#.|..#..|..#..|..#..|..#..",
 }
 # QR 코드(버전 2, 25x25, 오류 정정 L)의 점 배열. 한 행이 16진수 하나이고 위 비트가 왼쪽 점이다(1이 검은 점).
 QR_SIZE = 25
@@ -136,6 +139,61 @@ def qr_png() -> bytes:
     for j in range(5):  # QR 코드가 아닌 체크무늬(깔개)
         for i in range(12):
             rect(262 + i * 16, 240 + j * 16, 16, 16, 1 if (i + j) % 2 else 3)
+    raw = bytearray()
+    for row in pixels:
+        raw.append(0)  # 필터 없음
+        for x in range(0, width, 2):
+            raw.append(row[x] << 4 | row[x + 1])
+    ihdr = struct.pack(">IIBBBBB", width, height, 4, 3, 0, 0, 0)
+    plte = b"".join(bytes(c) for c in palette)
+    return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"PLTE", plte)
+            + _chunk(b"IDAT", _stored_zlib(bytes(raw))) + _chunk(b"IEND", b""))
+
+
+def cover_png() -> bytes:
+    """음악 앱 화면 캡처 역할의 그림. 표지는 지어낸 도형과 제목이다."""
+    width, height = 270, 480
+    palette = [(18, 18, 24), (240, 240, 245), (120, 120, 135), (40, 70, 140), (235, 170, 60), (200, 60, 90),
+               (60, 160, 150), (250, 230, 200)]
+    pixels = [[0] * width for _ in range(height)]
+
+    def rect(x: int, y: int, w: int, h: int, color: int) -> None:
+        for yy in range(y, y + h):
+            pixels[yy][x:x + w] = [color] * w
+
+    def disc(cx: int, cy: int, r: int, color: int) -> None:
+        for yy in range(cy - r, cy + r + 1):
+            for xx in range(cx - r, cx + r + 1):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r:
+                    pixels[yy][xx] = color
+
+    def text(line: str, left: int, top: int, scale: int, color: int) -> None:
+        for ch in line:
+            for gy, row in enumerate(GLYPHS[ch].split("|")):
+                for gx, on in enumerate(row):
+                    if on == "#":
+                        rect(left + gx * scale, top + gy * scale, scale, scale, color)
+            left += 6 * scale
+
+    rect(0, 0, width, 18, 0)  # 상태 막대
+    rect(230, 6, 24, 8, 1)
+    text("NOW PLAYING", 69, 34, 2, 2)
+    # 앨범 표지 역할의 그림(x 35, y 70, 200x200): 바탕, 해 모양 원, 물결 띠, 제목
+    rect(35, 70, 200, 200, 3)
+    disc(135, 150, 52, 4)
+    disc(135, 150, 30, 5)
+    for i in range(4):
+        rect(35, 205 + i * 10, 200, 5, 6 if i % 2 == 0 else 7)
+    text("VELKORA", 72, 246, 3, 1)
+    text("TRACK 01", 87, 296, 2, 1)
+    rect(30, 340, 210, 4, 2)  # 재생 막대
+    rect(30, 340, 80, 4, 1)
+    disc(110, 342, 6, 1)
+    for cx in (75, 195):  # 이전·다음 버튼
+        rect(cx - 10, 392, 20, 16, 2)
+    disc(135, 400, 22, 1)  # 재생 버튼
+    rect(128, 389, 5, 22, 0)
+    rect(138, 389, 5, 22, 0)
     raw = bytearray()
     for row in pixels:
         raw.append(0)  # 필터 없음
@@ -275,6 +333,7 @@ def main(argv: list[str]) -> int:
     (out / "image-card.png").write_bytes(card_png())
     (out / "image-photo.jpg").write_bytes(photo_jpeg())
     (out / "image-qr.png").write_bytes(qr_png())
+    (out / "image-cover.png").write_bytes(cover_png())
     return 0
 
 

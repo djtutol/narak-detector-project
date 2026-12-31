@@ -17,6 +17,7 @@ from calculate_status import (  # noqa: E402
     LIMIT_TZ_ASSUMED,
     check_rules,
     compute,
+    reason_sources,
     run,
 )
 from generate_report import render  # noqa: E402
@@ -225,6 +226,29 @@ class ManualReviewTests(unittest.TestCase):
                 self.assertEqual(report["manual_review"]["required"], identified)
                 self.assertEqual(report["manual_review"]["sources"],
                                  [{"reason": "personal_information", "source": "extract"}] if identified else [])
+
+    def test_low_third_party_work_gets_no_automatic_reason(self):
+        # ADR 0019, 이슈 #20의 1·2번: 남의 저작물 지적은 low이면 자동 사유가 없다. 다른 property는 low여도 그대로 받는다.
+        for prop, severity, expected in (("third_party_work", "low", []),
+                                         ("third_party_work", "medium", ["third_party_work"]),
+                                         ("third_party_work", "critical", ["third_party_work"]),
+                                         ("other", "low", ["other_critical"]),
+                                         ("missing_disclosure", "low", ["legal_judgment_needed"])):
+            with self.subTest(prop=prop, severity=severity):
+                f = finding("F001", severity)
+                f["basis"] = {"type": "content_property", "property": prop}
+                draft = with_findings(f)
+                draft["manual_review"]["reasons"] = []
+                self.assertEqual([s["reason"] for s in reason_sources(draft)], expected)
+
+    def test_unchecked_copyright_is_insufficient(self):
+        # ADR 0019: 남의 저작물을 확인하지 않았으면 no_material_risk_found가 나올 자리는 insufficient_evidence다.
+        draft = base_draft()
+        draft["copyright_check"] = {"result": "not_checked", "finding_ids": []}
+        report = compute(draft)
+        self.assertEqual((report["status"], report["grade"]), ("insufficient_evidence", None))
+        draft["copyright_check"]["result"] = "none_seen"
+        self.assertEqual(compute(draft)["status"], "no_material_risk_found")
 
     def test_required_flag_follows_reasons(self):
         draft = base_draft()

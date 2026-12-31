@@ -707,14 +707,18 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
         p.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
         return p
 
-    def assert_summary(self, text: str, status: str, grade, severity: str, manual: bool = True, recheck: bool = True):
-        """요약의 일곱 줄(빈 줄 포함)을 모두 비교한다(이슈 #30)."""
+    COPYRIGHT_NONE_SEEN = "찾지 못함(저작권 문제가 없다는 뜻이 아니다). 침해 여부는 판단하지 않았다"
+
+    def assert_summary(self, text: str, status: str, grade, severity: str, manual: bool = True, recheck: bool = True,
+                       copyright: str = COPYRIGHT_NONE_SEEN):
+        """요약의 여덟 줄(빈 줄 포함)을 모두 비교한다(이슈 #30). 남의 저작물 확인 줄은 0.11부터다(ADR 0019)."""
         self.assertEqual(text.splitlines(), [
             "나락 감지기 결과",
             f"- 상태: `{status}` {STATUS_TEXT[status]}",
             "- 등급 (최고 심각도): " + ("-" if grade is None else f"{grade} (`{severity}`)"),
             "- 수동 검토: " + ("필요" if manual else "해당 없음"),
             "- 공개 직전 재검사: " + ("필요" if recheck else "필요 없음"),
+            f"- 남의 저작물 확인: {copyright}",
             "",
             DISCLAIMER,
         ])
@@ -781,7 +785,8 @@ class ReportSummaryTests(TempFileMixin, unittest.TestCase):
         for mode, text in (("-o 파일", to_file.stdout), ("-o 생략", to_stdout.stderr)):
             with self.subTest(mode=mode):
                 self.assert_summary(text, report["status"], report["grade"], report["max_severity"],
-                                    report["manual_review"]["required"], report["timing"]["recheck_before_publish"])
+                                    report["manual_review"]["required"], report["timing"]["recheck_before_publish"],
+                                    "확인하지 못함. 침해 여부는 판단하지 않았다")
                 for value in self.PII + ("원고", "narak-reports", d):
                     self.assertNotIn(value, text)
         self.assertEqual(to_file.stdout, to_stdout.stderr)  # 두 모드의 요약이 같다
@@ -894,7 +899,7 @@ class PathRuleTests(unittest.TestCase):
 
 class SchemaTests(unittest.TestCase):
     def test_schema_version(self):
-        self.assertEqual(load_schema()["properties"]["schema_version"]["const"], "0.10")
+        self.assertEqual(load_schema()["properties"]["schema_version"]["const"], "0.11")
 
     def test_schema_with_jsonschema_if_available(self):
         try:

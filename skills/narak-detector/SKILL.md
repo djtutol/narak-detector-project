@@ -19,6 +19,7 @@ argument-hint: "<파일 경로 또는 이미지 경로> [--publish-at ISO-8601] 
 | [`SKILL_DIR/references/source-policy.md`](references/source-policy.md) | 2단계: 검색어를 만들고, 출처를 고르고 기록할 때. 출처 기준과 맥락 소스별 한계가 있다 |
 | [`SKILL_DIR/references/red-team-personas.md`](references/red-team-personas.md) | 3단계를 시작할 때. 다섯 관점과 쓰는 방법이 있다 |
 | [`SKILL_DIR/references/risk-taxonomy.md`](references/risk-taxonomy.md) | 4단계: 후보의 범주·심각도를 정하고 근거를 연결할 때. 근거 유형 세 가지의 자세한 조건과 계산 단계가 검사하는 것이 여기에만 있다 |
+| [`SKILL_DIR/references/copyright.md`](references/copyright.md) | 3·4단계: 남의 저작물을 찾고, 작성자에게 물을 점, 심각도, 수정안을 정할 때. 참고한 저작권법 조문이 있다 |
 | [`SKILL_DIR/references/scoring-rubric.md`](references/scoring-rubric.md) | 4단계: 6개 항목의 단계를 매길 때. 5단계에서 상태가 왜 그렇게 나왔는지 설명할 때 |
 | [`SKILL_DIR/schemas/report.schema.json`](schemas/report.schema.json), [`SKILL_DIR/examples/spend-10m.draft.json`](examples/spend-10m.draft.json) | 4단계: 초안을 채울 때. 형식과 완성 예다 |
 
@@ -54,6 +55,8 @@ python3 SKILL_DIR/scripts/extract_content.py <파일> --publish-at <시각> --ma
 이미지 입력이면 아래 "이미지 입력" 절대로 옮겨 적은 문서를 먼저 만들고, 그 문서를 `<파일>`로, 이미지마다 `--image <이미지>`를 덧붙여 실행한다(`extract_content.py OUT/image-text.md --image <이미지1> --image <이미지2> …`). 이미지를 위치 인자로 넘기면 `오류: `로 끝난다.
 
 `--image`를 붙이면 함께 넘긴 문서 전체가 기계가 옮겨 적은 글로 다뤄진다(확정 식별자의 판정이 수동 검토까지로 제한된다). 문서가 그 이미지에서 나온 것인지는 스크립트가 확인하지 못한다. 사람이 직접 쓴 원고에는 `--image`를 붙이지 않는다.
+
+글과 이미지가 함께 있는 콘텐츠(그림이 든 블로그 글 등)는 두 번 나눠 돌린다. 원고는 텍스트 입력으로 `OUT`에서, 그림은 모두 모아 이미지 입력으로 `narak-reports/<이름>-images/`에서 1~5단계를 한다. 2단계 검색은 한 번만 하고 두 초안의 `freshness`에 같은 값을 적는다. 최종 응답에는 두 결과 요약을 모두 넣고 더 심각한 쪽을 앞에 둔다. 한쪽만 돌렸으면 다른 쪽은 검토하지 않았다고 알린다.
 
 `<지역>`은 사용자가 말한 대상 지역이다(말하지 않았으면 `KR`). 공개 시각을 모르면 묻지 말고 `--publish-at`을 **빼고** 실행한다(분석 시점을 공개 시각으로 기록하고 보고서에 가정으로 표시된다. 그 시각은 KR이면 KST, 그 밖의 지역이면 UTC로 적힌다). 기준 시간대는 KR이면 KST, 그 밖의 지역이면 공개 시각에 붙인 오프셋이다. 시간대 없는 시각은 KR에서만 KST로 가정하고, 다른 지역에서는 `extract_content.py`가 실패하므로 시간대를 붙여야 한다. 이후 단계는 이렇게 정규화된 공개 시각과 지역을 `OUT/draft.json`에서 읽는다.
 
@@ -214,7 +217,15 @@ python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft O
 
 사용자가 직접 스캔한 내용을 알려 줬으면 "사용자가 스캔해 알려 준 내용:"이라고 밝히고 근거로 쓴다. 값은 옮기지 않고 종류만 적는다(1단계의 이미지 입력).
 
-완료 기준: 다섯 관점 모두 `perspectives`에 요약이 있다(문제가 없으면 없다고 쓴다). 모든 후보에 원문 인용과 위치(텍스트는 줄, 자막 파일은 시간 구간, 이미지의 화면 지적은 이미지 영역)가 있다.
+#### 남의 저작물
+
+다섯 관점을 마친 뒤 원문과 모든 이미지에서 남의 저작물(표지, 포스터, 캐릭터, 남의 사진·그림, 영화·방송 장면, 남의 글 캡처, 가사, 긴 인용, 출처 없이 옮긴 글·요약)이 보이거나 들어 있는지 한 번 더 본다. 화면 캡처 안에 작게 든 것도 본다. 찾을 것, 물을 점, 심각도, 수정안은 [`SKILL_DIR/references/copyright.md`](references/copyright.md)에 있다.
+
+찾은 것마다 지적 하나를 쓰고 근거는 `content_property`, `basis.property`는 `third_party_work`로 한다. 침해 여부는 정하지 않는다: "침해다"도 "문제없다"도 쓰지 않고, 작성자가 답할 질문(직접 만든 것인가, 허락·이용 조건, 설명·비평에 필요한가, 쓰인 크기·양, 출처, 상업적 이용)과 최소 수정안을 적는다.
+
+결과는 초안 최상위의 `copyright_check`에 적는다(`found`이면 `third_party_work` 지적의 ID 전부, `none_seen`이면 `[]`, 다 보지 못했으면 `not_checked`). 뼈대의 기본값은 `not_checked`이고, 남으면 보고서에 "확인하지 못함"으로 나오고 `no_material_risk_found`가 나오지 않는다. 영상 속 QR 코드 확인은 QR 코드만 보므로 `not_checked`로 둔다.
+
+완료 기준: 다섯 관점 모두 `perspectives`에 요약이 있다(문제가 없으면 없다고 쓴다). 남의 저작물 확인 결과를 `copyright_check`에 적었다. 모든 후보에 원문 인용과 위치(텍스트는 줄, 자막 파일은 시간 구간, 이미지의 화면 지적은 이미지 영역)가 있다.
 
 ### 4. 판정과 수정안
 
@@ -226,7 +237,9 @@ python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft O
 
 QR 코드 지적의 `property`와 심각도는 [`SKILL_DIR/references/risk-taxonomy.md`](references/risk-taxonomy.md)의 "QR 코드" 절에서 정한다. 개인용으로 보이면 `personal_information`과 high, 쓰임을 모르면 `other`와 medium, 일부러 넣은 것으로 보이면 `other`와 low다.
 
-원문만으로 성립하는 문제를 관련 없는 기사(`current_event`)나 억지 대안 해석(`textual_ambiguity`)에 걸지 않는다.
+남의 저작물 지적의 심각도는 [`SKILL_DIR/references/copyright.md`](references/copyright.md)에서 정한다. 출처 한 줄이면 되는 것은 low(수동 검토 사유가 붙지 않는다), 눈에 띄게 쓰였고 허락을 모르면 medium, 콘텐츠의 주된 내용이거나 상업적 이용이면 high다. critical은 쓰지 않는다.
+
+원문만으로 성립하는 문제를 관련 없는 기사(`current_event`)나 억지 대안 해석(`textual_ambiguity`)에 걸지 않는다. 오래된 쟁점인 저작권 문제도 `current_event`로 걸지 않는다.
 
 셋 중 어느 것에도 연결할 수 없는 후보는 버린다(초안에 넣지 않는다). 연결했지만 계산 단계가 근거 부족으로 본 지적은 5단계에서 다룬다.
 
@@ -240,7 +253,9 @@ QR 코드 지적의 `property`와 심각도는 [`SKILL_DIR/references/risk-taxon
 
 이미지 입력의 초안은 뼈대의 `input.kind: image`, `input.derived_from`, `input.media`를 그대로 두고, `input.media`에서는 `qr_check`만 고친다. 계산 단계가 `input.kind`, `input.media`(추출본의 `images`와 같은지), `derived_from`의 문서 해시와 `media_ids`(추출본 id 전부를 그 순서대로)를 대조하고, 이것들을 바꾸면 초안 오류다(`derived_from`의 도구·모델·시각은 대조하지 않는다).
 
-완성 예는 [`examples/image-card.draft.json`](examples/image-card.draft.json)(글자 카드), [`examples/image-photo.draft.json`](examples/image-photo.draft.json)(사진), [`examples/image-qr.draft.json`](examples/image-qr.draft.json)(QR 코드)이다.
+완성 예는 [`examples/image-card.draft.json`](examples/image-card.draft.json)(글자 카드), [`examples/image-photo.draft.json`](examples/image-photo.draft.json)(사진), [`examples/image-qr.draft.json`](examples/image-qr.draft.json)(QR 코드), [`examples/image-cover.draft.json`](examples/image-cover.draft.json)(앱 화면 속 앨범 표지)이다.
+
+글의 남의 저작물(긴 인용, 가사)의 완성 예는 [`examples/copyright-text.draft.json`](examples/copyright-text.draft.json)이다.
 
 영상 속 QR 코드의 초안은 `input.media`의 첫 항목이 영상(`kind: video`, 장면 기록 `sampling`)이고 그 뒤가 모음 사진(`video_sheet`)이다. 모음 사진의 `qr_check`만 고치고 `coverage`는 쓰지 않는다(띄엄띄엄 뽑은 장면을 본 구간으로 적지 않는다).
 
@@ -291,6 +306,6 @@ python3 SKILL_DIR/scripts/generate_report.py OUT/report.json -o OUT/report.md
 
 규칙을 어긴 검색어 경고(순번과 사유만 나온다)가 나오면 `freshness.queries`를 지우거나 고치지 말고, 보고서에 남은 그대로 사용자에게 알린다. 사용자에게 알릴 때도 원문의 개인정보를 다시 적지 않는다.
 
-완료 기준: 두 명령이 종료 코드 0으로 끝났다. `generate_report.py`가 표준 출력에 낸 결과 요약(상태, 등급, 수동 검토, 재검사, 이미지면 QR 코드 확인, 마지막 줄의 면책 문구)을 고치거나 줄이지 말고 최종 응답에 그대로 넣는다. 면책 문구는 상태가 `no_material_risk_found`여도 빼지 않는다. 요약에는 경로가 없다. 그 뒤에 두 보고서 경로, 공개 타이밍, 주요 발견 사항(위치, 해석, 반론, 수정안), 한계를 덧붙인다.
+완료 기준: 두 명령이 종료 코드 0으로 끝났다. `generate_report.py`가 표준 출력에 낸 결과 요약(상태, 등급, 수동 검토, 재검사, 이미지면 QR 코드 확인, 남의 저작물 확인, 마지막 줄의 면책 문구)을 고치거나 줄이지 말고 최종 응답에 그대로 넣는다. 면책 문구는 상태가 `no_material_risk_found`여도 빼지 않는다. 요약에는 경로가 없다. 그 뒤에 두 보고서 경로, 공개 타이밍, 주요 발견 사항(위치, 해석, 반론, 수정안), 한계를 덧붙인다.
 
 두 보고서 경로는 작업 폴더 규칙대로 그대로 적고, 바로 뒤에 "경로에 원본 파일 이름이 들어 있으니 다른 사람에게 넘길 때는 경로를 빼고 결과 요약이나 보고서 파일만 넘긴다"는 뜻의 한 줄을 붙인다. 파일 이름에 개인정보가 보이지 않아도 붙인다(호칭 없는 이름은 찾을 수 없다). 경로를 결과 요약 안에 넣지 않는다.

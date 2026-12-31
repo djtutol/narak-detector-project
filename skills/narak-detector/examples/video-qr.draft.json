@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.10",
+  "schema_version": "0.11",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -251,6 +251,10 @@
   "manual_review": {
     "required": true,
     "reasons": []
+  },
+  "copyright_check": {
+    "result": "not_checked",
+    "finding_ids": []
   },
   "limitations": [
     "[합성 예시] 이 예시의 영상과 QR 코드는 지어낸 것이다(tools/make_video_example.py로 만든 6초짜리 그림 영상, 저장소에는 모음 사진만 넣었다). QR 코드에는 문서용 예시 주소(example.com)가 들어 있다."

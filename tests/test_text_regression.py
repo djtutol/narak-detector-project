@@ -39,11 +39,13 @@ FIXED_TIME = "<analyzed_at>"
 # 작업 폴더에 복사할 입력(작업 폴더 기준 이름 -> 원본)
 INPUTS = {
     "in/spend-10m.md": "examples/spend-10m.md",
-    "in/spend-10m.draft.json": "examples/spend-10m.draft.json",
-    "in/no-search.draft.json": "examples/no-search.draft.json",
     "in/spend-10m.extract.json": "examples/spend-10m.extract.json",
 }
+# 예시 초안은 0.11부터 남의 저작물 확인 칸(copyright_check)이 있다(ADR 0019). 이 비교는 그 전 초안을 그대로 받는지 보는 것이라
+# 0.10 예시 초안의 사본을 시험 자료로 둔다.
 FIXTURE_INPUTS = {
+    "in/spend-10m.draft.json": FIXTURE / "spend-10m.draft.json",
+    "in/no-search.draft.json": FIXTURE / "no-search.draft.json",
     "in/pii.md": ROOT / "tests" / "fixtures" / "report-v0.6" / "pii.md",
     "in/pii.draft.json": ROOT / "tests" / "fixtures" / "report-v0.6" / "pii.draft.json",
     "in/pii.extract.json": ROOT / "tests" / "fixtures" / "report-v0.6" / "pii.extract.json",
@@ -99,9 +101,11 @@ def _platform(text: str, paths: bool = False) -> str:
 
 
 # 이미지 입력(이슈 #46, ADR 0013)이 schema_version을 0.8로, QR 코드 확인(ADR 0017)이 0.9로, 영상 속 QR 코드 확인(ADR 0018)이
-# 0.10으로 올렸다. 시험 자료는 그 전 main의 출력(0.7)이라, 비교 전에 출력의 schema_version 0.10만 0.7로 바꾼다. 그 밖의 바이트는
-# 그대로 비교한다(바뀐 것이 schema_version 값뿐임을 확인한다).
-SCHEMA_RENAMED = {"0.10": "0.7"}
+# 0.10으로, 남의 저작물 확인(ADR 0019)이 0.11로 올렸다. 시험 자료는 그 전 main의 출력(0.7)이라, 비교 전에 출력의 schema_version
+# 0.11만 0.7로 바꾼다. 뼈대(--draft-out)에 생긴 남의 저작물 확인 칸의 기본값(확인하지 않음)도 뺀다. 그 밖의 바이트는 그대로
+# 비교한다(바뀐 것이 이 두 가지뿐임을 확인한다).
+SCHEMA_RENAMED = {"0.11": "0.7"}
+SKELETON_COPYRIGHT = {"result": "not_checked", "finding_ids": []}
 
 
 def _normalize(name: str, text: str) -> str:
@@ -119,6 +123,9 @@ def _normalize(name: str, text: str) -> str:
             data["meta"]["analyzed_at"] = FIXED_TIME
         if data.get("schema_version") in SCHEMA_RENAMED:
             data["schema_version"] = SCHEMA_RENAMED[data["schema_version"]]
+        if data.get("status") == "insufficient_evidence" and data.get("copyright_check") == SKELETON_COPYRIGHT \
+                and "findings" in data and "withheld_findings" not in data:
+            del data["copyright_check"]  # 뼈대에만 있다. 계산한 보고서(withheld_findings가 있다)에서는 빼지 않는다
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
