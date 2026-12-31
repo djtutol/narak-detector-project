@@ -56,7 +56,7 @@ python3 SKILL_DIR/scripts/extract_content.py <파일> --publish-at <시각> --ma
 
 `--image`를 붙이면 함께 넘긴 문서 전체가 기계가 옮겨 적은 글로 다뤄진다(확정 식별자의 판정이 수동 검토까지로 제한된다). 문서가 그 이미지에서 나온 것인지는 스크립트가 확인하지 못한다. 사람이 직접 쓴 원고에는 `--image`를 붙이지 않는다.
 
-글과 이미지가 함께 있는 콘텐츠(그림이 든 블로그 글 등)는 두 번 나눠 돌린다. 원고는 텍스트 입력으로 `OUT`에서, 그림은 모두 모아 이미지 입력으로 `narak-reports/<이름>-images/`에서 1~5단계를 한다. 2단계 검색은 한 번만 하고 두 초안의 `freshness`에 같은 값을 적는다. 최종 응답에는 두 결과 요약을 모두 넣고 더 심각한 쪽을 앞에 둔다. 한쪽만 돌렸으면 다른 쪽은 검토하지 않았다고 알린다.
+글과 이미지가 함께 있는 콘텐츠(그림이 든 블로그 글 등)는 두 번 나눠 돌린다. 원고는 텍스트 입력으로 `OUT`에서, 그림은 모두 모아 이미지 입력으로 `narak-reports/<이름>-images/`에서 1~5단계를 한다. 2단계 검색은 한 번만 하고 두 초안의 `freshness`에 같은 값을 적는다. 보낼 검색어는 원고와 `OUT/image-text.md` 양쪽으로 `check-queries`를 돌려(`--content`만 바꿔 두 번) 둘 다 통과한 것만 쓴다. 한쪽에만 있는 이름은 다른 쪽 검사로는 걸리지 않는다. 최종 응답에는 두 결과 요약을 모두 넣고 더 심각한 쪽을 앞에 둔다. 한쪽만 돌렸으면 다른 쪽은 검토하지 않았다고 알린다.
 
 `<지역>`은 사용자가 말한 대상 지역이다(말하지 않았으면 `KR`). 공개 시각을 모르면 묻지 말고 `--publish-at`을 **빼고** 실행한다(분석 시점을 공개 시각으로 기록하고 보고서에 가정으로 표시된다. 그 시각은 KR이면 KST, 그 밖의 지역이면 UTC로 적힌다). 기준 시간대는 KR이면 KST, 그 밖의 지역이면 공개 시각에 붙인 오프셋이다. 시간대 없는 시각은 KR에서만 KST로 가정하고, 다른 지역에서는 `extract_content.py`가 실패하므로 시간대를 붙여야 한다. 이후 단계는 이렇게 정규화된 공개 시각과 지역을 `OUT/draft.json`에서 읽는다.
 
@@ -237,7 +237,7 @@ python3 SKILL_DIR/scripts/search_support.py normalize OUT/sources.json --draft O
 
 QR 코드 지적의 `property`와 심각도는 [`SKILL_DIR/references/risk-taxonomy.md`](references/risk-taxonomy.md)의 "QR 코드" 절에서 정한다. 개인용으로 보이면 `personal_information`과 high, 쓰임을 모르면 `other`와 medium, 일부러 넣은 것으로 보이면 `other`와 low다.
 
-남의 저작물 지적의 심각도는 [`SKILL_DIR/references/copyright.md`](references/copyright.md)에서 정한다. 출처 한 줄이면 되는 것은 low(수동 검토 사유가 붙지 않는다), 눈에 띄게 쓰였고 허락을 모르면 medium, 콘텐츠의 주된 내용이거나 상업적 이용이면 high다. critical은 쓰지 않는다.
+남의 저작물 지적의 심각도는 [`SKILL_DIR/references/copyright.md`](references/copyright.md)에서 정한다. 출처 한 줄이면 되는 것은 low(수동 검토 사유가 붙지 않는다), 눈에 띄게 쓰였고 허락을 모르면 medium, 콘텐츠의 주된 내용이거나, 상업적 이용인데 허락을 확인하지 못했으면 high다. critical은 쓰지 않는다.
 
 원문만으로 성립하는 문제를 관련 없는 기사(`current_event`)나 억지 대안 해석(`textual_ambiguity`)에 걸지 않는다. 오래된 쟁점인 저작권 문제도 `current_event`로 걸지 않는다.
 

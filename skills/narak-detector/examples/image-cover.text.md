@@ -3,5 +3,5 @@
 ## M001 image-cover.png
 
 NOW PLAYING
-VELKORA
+SAMPLE COVER
 TRACK 01

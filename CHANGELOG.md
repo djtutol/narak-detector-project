@@ -20,7 +20,7 @@
 
 ### 변경
 
-- 보고서 스키마를 0.11로 올렸다. 초안 최상위에 `copyright_check`, `basis.property`에 `third_party_work`, 수동 검토 사유에 `third_party_work`가 생겼다. 남의 저작물 지적은 심각도가 low(출처 한 줄이면 되는 것)이면 수동 검토 사유를 붙이지 않아, 그것만으로는 `review_required`나 `other_critical`이 나오지 않는다(이슈 #20의 1, 2번). 다른 유형의 지적과 개인정보 규칙은 그대로다. `copyright_check`가 없는 0.6~0.10 초안은 고치지 않고 받으며 판정과 보고서가 바뀌지 않는다. (ADR 0019)
+- 보고서 스키마를 0.11로 올렸다. 초안 최상위에 `copyright_check`, `basis.property`에 `third_party_work`, 수동 검토 사유에 `third_party_work`가 생겼다. 남의 저작물 지적은 심각도가 low(출처 한 줄이면 되는 것)이면 수동 검토 사유를 붙이지 않아, 그것만으로는 `review_required`나 `other_critical`이 나오지 않는다(이슈 #20의 1, 2번). 다른 유형의 지적과 개인정보 규칙은 그대로다. `copyright_check`가 없는 0.6~0.10 초안은 고치지 않고 받으며, 판정, Markdown 보고서, 결과 요약이 바뀌지 않는다(보고서 JSON의 `schema_version`만 0.11로 적힌다). QR 코드 기록이 남의 저작물 지적을 가리키거나, 찾지 못함(`none_seen`)인데 초안 사유에 `third_party_work`가 있으면 초안 오류다. (ADR 0019)
 - 보고서 스키마를 0.10으로 올렸다. 영상 속 QR 코드 확인에서 `input.media`의 영상 항목에 `duration_ms`와 장면 기록 `sampling`이, 모음 사진에 `video_sheet`가, 이미지 영역 위치에 `start_ms`·`end_ms`가 생겼다. 0.6~0.9 초안은 고치지 않고 받는다. 텍스트, 자막, 이미지(이미지 속 QR 코드 포함)의 판정과 Markdown 보고서는 바뀌지 않는다. (ADR 0018)
 - M2의 단계 순서를 바꿔 영상 속 QR 코드 확인을 오디오(#6)와 자막 없는 영상(#7)보다 먼저 넣었다. (ADR 0018, ADR 0009 결정 5)
 - 보고서 스키마를 0.9로 올렸다. 이미지 입력의 `input.media[]`에 `qr_check`가 생겼다. 이 칸이 없는 0.6~0.8 초안은 고치지 않고 받으며 상태와 등급은 그대로다. 0.9 이미지 초안이나 칸이 하나라도 있는 초안에서 QR 코드 확인을 빠뜨리면 `no_material_risk_found` 대신 `insufficient_evidence`가 나온다. QR 코드가 하나라도 있으면 일부러 넣은 것이어도 수동 검토가 남고, 조사와 모든 이미지의 QR 코드 확인을 마쳤으면 `review_required` 이상이다. 텍스트와 자막의 판정은 바뀌지 않는다. (ADR 0017)

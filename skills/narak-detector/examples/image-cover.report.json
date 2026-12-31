@@ -19,13 +19,13 @@
   "input": {
     "path": "examples/image-cover.text.md",
     "line_count": 7,
-    "sha256": "ed18cbbfd8dcd4ad8ce54481870e128abf9544f95646881bba3bfc55602f298f",
+    "sha256": "3bbaa636c691a569ad4788ab431bc1e5b249aa92eeae8b12809e61c1c3377b79",
     "kind": "image",
     "derived_from": {
       "media_ids": [
         "M001"
       ],
-      "document_sha256": "ed18cbbfd8dcd4ad8ce54481870e128abf9544f95646881bba3bfc55602f298f",
+      "document_sha256": "3bbaa636c691a569ad4788ab431bc1e5b249aa92eeae8b12809e61c1c3377b79",
       "tool": "호스트 에이전트",
       "tool_version": null,
       "model": null,
@@ -38,7 +38,7 @@
         "id": "M001",
         "kind": "image",
         "path": "image-cover.png",
-        "sha256": "3069920dce6da59a80dc3ab75e41c8c153f9bb4a81299bd1aa63a2b30a151c9b",
+        "sha256": "190eaae11af4e8fad84b12b8c3081d78c5fbd800711696c3c1d00894db0eecbf",
         "width": 270,
         "height": 480,
         "format": "png",

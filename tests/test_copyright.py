@@ -208,7 +208,7 @@ class ImageTests(Case):
 
     def test_album_cover_screen_from_generated_image(self):
         report = self.ok(self.image([screen_finding()], found("F001"), image=cover_png(),
-                                    text="## M001 shot.png\n\nNOW PLAYING\nVELKORA\nTRACK 01\n"))
+                                    text="## M001 shot.png\n\nNOW PLAYING\nSAMPLE COVER\nTRACK 01\n"))
         self.assertEqual(self.verdict(report), ("review_required", "댓글창 주의", "medium", True))
         self.assertNotIn("other_critical", report["manual_review"]["reasons"])
 
@@ -223,6 +223,32 @@ class ImageTests(Case):
         self.assertEqual(self.verdict(report), ("no_material_risk_found", "눈치 보기", "low", False))
         self.assertIn(LIMIT_COPYRIGHT_LOW.format(ids="F001"), report["limitations"])
         self.assertFalse(any("화면 위치(" in x and "F001" in x for x in report["limitations"]))
+
+
+class ReviewFixTests(Case):
+    """PR #40 1차 검증에서 찾은 조합."""
+
+    def test_qr_check_cannot_point_at_a_copyright_finding(self):
+        # QR 코드의 수동 검토는 어떤 조합에서도 사라지지 않는다. low 저작물 지적을 QR 기록에 넣으면 사유 없이 평온해졌다.
+        draft = load_json(EXAMPLES / "image-cover.draft.json")
+        draft["findings"][0]["severity"] = "low"
+        draft["input"]["media"][0]["qr_check"] = found("F001")
+        report, errors = run(draft, load_json(EXAMPLES / "image-cover.extract.json"),
+                             (EXAMPLES / "image-cover.text.md").read_bytes(),
+                             {"image-cover.png": (EXAMPLES / "image-cover.png").read_bytes()})
+        self.assertIsNone(report)
+        self.assertTrue(any("QR 코드 지적 F001" in e and "third_party_work" in e for e in errors), errors)
+
+    def test_draft_reason_conflicting_with_none_seen_is_rejected(self):
+        report, errors = self.text([], NONE_SEEN, mutate=lambda d: d["manual_review"].update(reasons=["third_party_work"]))
+        self.assertIsNone(report)
+        self.assertTrue(any("copyright_check" in e and "third_party_work" in e for e in errors), errors)
+
+    def test_dropped_slot_keeps_withheld_finding_id(self):
+        bad = text_finding("F001", {"line": 3, "excerpt": "원문에 없는 문장을 인용했다"})
+        report = self.ok(self.text([bad], None, mutate=lambda d: d.pop("copyright_check")))
+        self.assertEqual([w["id"] for w in report["withheld_findings"]], ["F001"])
+        self.assertEqual(report["copyright_check"], {"result": "not_checked", "finding_ids": ["F001"]})
 
 
 class OtherRulesUnchangedTests(Case):

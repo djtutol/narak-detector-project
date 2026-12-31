@@ -872,6 +872,10 @@ def qr_rules(draft: dict) -> list[str]:
                               + ("(다른 모음 사진의 지적이면 그 시각 구간이 이 사진의 장면과 겹쳐야 한다)" if m["id"] in sheets else ""))
             elif f["basis"]["type"] != "content_property" or not f["basis"].get("property"):
                 errors.append(f"{where}: QR 코드 지적 {fid}의 근거는 property를 적은 content_property다")
+            elif f["basis"]["property"] == "third_party_work":
+                # low 저작물 지적은 수동 검토 사유가 없어, QR 코드 지적으로 쓰면 스캔하라는 수동 검토가 사라진다(ADR 0017, 0019).
+                errors.append(f"{where}: QR 코드 지적 {fid}의 property는 third_party_work가 아니다. QR 코드는"
+                              " personal_information이나 other로 적는다(risk-taxonomy.md의 QR 코드 절)")
     # 영상은 QR 코드만 보는 입력이라 모음 사진을 가리키는 화면 지적은 모두 QR 코드 지적이다. 지적에서 출발해, 그 지적이 보인
     # 시각 구간에 장면이 든 모음 사진은 모두 그 지적을 적게 한다(사진마다의 결과를 모두 none_seen으로 두고 지적만 남겨
     # 영상 요약이 "찾지 못함"이 되지 않게, 보고서의 장면별 결과가 서로 맞게).
@@ -916,6 +920,11 @@ def copyright_rules(draft: dict) -> list[str]:
         errors.append(f"{where}: result가 found이면 남의 저작물마다 지적을 쓰고 그 ID를 finding_ids에 적는다")
     if check["result"] == "none_seen" and ids:
         errors.append(f"{where}: result가 none_seen이면 finding_ids는 빈 목록이다. 남의 저작물을 찾았으면 found로 적는다")
+    mr = draft["manual_review"]
+    drafted = [x["reason"] for x in mr["sources"] if x["source"] == "draft"] if "sources" in mr else mr["reasons"]
+    if check["result"] == "none_seen" and "third_party_work" in drafted:
+        errors.append(f"{where}: result가 none_seen인데 초안의 manual_review.reasons에 third_party_work가 있다. 남의 저작물을"
+                      " 찾았으면 지적을 쓰고 found로 적고, 찾지 못했으면 그 사유를 지운다")
     return errors
 
 
@@ -1832,6 +1841,11 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
         check_text = None
     names = known_names(check_text or "")
     machine = {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []} if is_image_input(staged) else None
+    if "copyright_check" not in staged and not copyright_legacy:
+        # 0.11 초안에서 빠진 칸은 확인하지 않은 것이다. 근거 부족으로 보류될 지적의 ID도 남기도록 보류 전에 채운다(ADR 0019).
+        staged["copyright_check"] = {"result": "not_checked", "finding_ids": [
+            f["id"] for f in staged["findings"]
+            if f["basis"]["type"] == "content_property" and f["basis"].get("property") == "third_party_work"]}
     try:
         withheld = withhold(staged, source_text, cues, names, machine,
                             extracted if isinstance(extracted, dict) else None)
