@@ -1405,8 +1405,8 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
     input.sha256을 다시 만든 값과 대조했는지다(파생 문서 한계의 문장을 고른다). images_verified는 --image로 읽어 추출본과
     대조한 이미지 id, machine은 withhold가 적은 기계 인식 식별자 지적의 ID다(이미지 입력, ADR 0013). legacy는 QR 코드 확인 칸(qr_check)이 없던 0.8까지의
     초안인지다. run이 초안의 버전으로 정해 넘기고, 넘기지 않으면 빠진 칸은 확인하지 않은 것이다(ADR 0017).
-    copyright_legacy는 남의 저작물 확인 칸(copyright_check)이 없던 0.10까지의 초안인지다. 그 초안에 칸이 없으면 판정과 출력을
-    바꾸지 않는다. 0.11 초안에서 빠진 칸은 확인하지 않은 것이다(ADR 0019).
+    copyright_legacy는 남의 저작물 확인 칸(copyright_check)이 없던 0.10까지의 초안인지다. 그 초안에 칸이 없으면 판정은 바꾸지
+    않는다. Markdown과 요약은 그대로이고, JSON은 schema_version만 다르다. 0.11 초안에서 빠진 칸은 확인하지 않은 것이다(ADR 0019).
     """
     machine = machine or {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []}
     report = copy.deepcopy(draft)

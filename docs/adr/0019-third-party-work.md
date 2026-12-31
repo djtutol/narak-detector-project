@@ -51,7 +51,7 @@
 ### 6. 스키마 0.11과 이전 초안
 
 - `schema_version`을 0.11로 올린다. 선택 필드(`copyright_check`)와 열거값(`third_party_work`)만 더했으므로 0.6~0.10 초안과 보고서는 고치지 않고 받는다.
-- 0.10까지의 초안에 `copyright_check`가 없으면 판정과 출력을 바꾸지 않는다. Markdown과 결과 요약은 그대로이고, 보고서 JSON은 `schema_version`이 늘 현재 버전(0.11)으로 적히는 것만 다르다. 이 칸이 없던 초안이기 때문이다. 칸이 있으면 버전 번호와 관계없이 그 값을 쓴다. 0.11 초안에서 칸을 지우면 확인하지 않은 것으로 본다.
+- 0.10까지의 초안에 `copyright_check`가 없으면 판정을 바꾸지 않는다. Markdown과 결과 요약은 그대로이고, 보고서 JSON은 `schema_version`이 늘 현재 버전(0.11)으로 적히는 것만 다르다. 이 칸이 없던 초안이기 때문이다. 칸이 있으면 버전 번호와 관계없이 그 값을 쓴다. 0.11 초안에서 칸을 지우면 확인하지 않은 것으로 본다.
 
 고르지 않은 방법:
 
@@ -72,4 +72,4 @@
 - `scripts/narak_lib.py`(property, 사유, low 예외, 버전), `scripts/calculate_status.py`(사유, 검사, 판정, 한계), `scripts/extract_content.py`(뼈대), `scripts/generate_report.py`와 `templates/report.md`(요약 줄, 절), `schemas/report.schema.json`(0.11)을 고쳤다.
 - 예시 `image-cover`(앱 화면 속 앨범 표지)와 `copyright-text`(출처 없는 긴 인용과 가사, 출처가 있는 짧은 인용)를 더했고, 다른 예시 초안에 `copyright_check`를 적어 다시 만들었다.
 - QR 코드 기록(`qr_check`)이 `third_party_work` 지적을 가리키면 초안 오류다. low 저작물 지적은 사유가 없어 QR 코드의 수동 검토가 사라지기 때문이다. `copyright_check`가 `none_seen`인데 초안 사유에 `third_party_work`가 있으면 서로 맞지 않아 초안 오류다. 0.11 초안에서 빠진 칸은 근거 부족 보류 전에 채워, 보류된 지적의 ID도 남는다.
-- 시험: `tests/test_copyright.py`, `tests/test_status.py`. 0.10 초안의 출력이 `schema_version` 말고 그대로인지는 `tests/test_text_regression.py`와 `tests/test_media_format.py`가 본다.
+- 시험: `tests/test_copyright.py`, `tests/test_status.py`. 0.10 초안의 Markdown과 요약이 그대로이고 JSON은 `schema_version`만 다른지는 `tests/test_text_regression.py`와 `tests/test_media_format.py`가 본다.
