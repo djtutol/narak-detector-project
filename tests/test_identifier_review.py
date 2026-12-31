@@ -116,6 +116,8 @@ def complete(draft: dict, *findings: dict) -> dict:
     if draft["input"].get("kind") == "image":  # QR 코드 확인(ADR 0017)도 마친 것으로 둔다. 빠뜨린 경우는 gap "qr"이 본다
         for m in draft["input"]["media"]:
             m["qr_check"] = {"result": "none_seen", "finding_ids": []}
+    # 남의 저작물 확인(ADR 0019)도 마친 것으로 둔다. 이 시험의 입력에는 남의 저작물이 없다.
+    draft["copyright_check"] = {"result": "none_seen", "finding_ids": []}
     draft["findings"] = list(findings)
     for f in findings:
         dim = draft["dimensions"][f["category"]]

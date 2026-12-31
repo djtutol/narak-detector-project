@@ -207,7 +207,8 @@ class ControlTests(unittest.TestCase):
         cases = [("spend-10m", "spend-10m.md", None), ("media-format", "media-format.transcript.md", None),
                  ("subtitle", "subtitle.srt", None), ("subtitle-live", "subtitle-live.vtt", None),
                  ("image-card", "image-card.text.md", "image-card.png"), ("image-photo", "image-photo.text.md", "image-photo.jpg"),
-                 ("image-qr", "image-qr.text.md", "image-qr.png")]
+                 ("image-qr", "image-qr.text.md", "image-qr.png"), ("image-cover", "image-cover.text.md", "image-cover.png"),
+                 ("copyright-text", "copyright-text.md", None)]
         with tempfile.TemporaryDirectory() as d:
             for name, content, image in cases:
                 with self.subTest(example=name):

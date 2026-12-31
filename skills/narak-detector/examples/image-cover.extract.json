@@ -1,0 +1,76 @@
+{
+  "path": "examples/image-cover.text.md",
+  "sha256": "3bbaa636c691a569ad4788ab431bc1e5b249aa92eeae8b12809e61c1c3377b79",
+  "line_count": 7,
+  "char_count": 85,
+  "title": {
+    "line": 1,
+    "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+  },
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "text": "이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "text": "M001 image-cover.png"
+    }
+  ],
+  "pii_candidates": [],
+  "injection_suspects": [],
+  "lines": [
+    {
+      "n": 1,
+      "text": "# 이미지 속 글자 (에이전트가 옮겨 적음)"
+    },
+    {
+      "n": 2,
+      "text": ""
+    },
+    {
+      "n": 3,
+      "text": "## M001 image-cover.png"
+    },
+    {
+      "n": 4,
+      "text": ""
+    },
+    {
+      "n": 5,
+      "text": "NOW PLAYING"
+    },
+    {
+      "n": 6,
+      "text": "SAMPLE COVER"
+    },
+    {
+      "n": 7,
+      "text": "TRACK 01"
+    }
+  ],
+  "images": [
+    {
+      "id": "M001",
+      "kind": "image",
+      "path": "image-cover.png",
+      "sha256": "190eaae11af4e8fad84b12b8c3081d78c5fbd800711696c3c1d00894db0eecbf",
+      "width": 270,
+      "height": 480,
+      "format": "png",
+      "size_bytes": 65384,
+      "metadata_kinds": []
+    }
+  ],
+  "meta": {
+    "analyzed_at": "2026-12-31T19:15:53+00:00",
+    "publish_at": "2026-12-10T18:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "market": "KR",
+    "platform": "blog",
+    "audience": "블로그 구독자"
+  }
+}

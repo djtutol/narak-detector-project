@@ -21,6 +21,8 @@ images(SHA-256, 크기, 형식, 메타데이터 종류)와 대조하고, 다르�
 추출본(pii_candidates)에 확정 식별자(전화번호, 이메일, 주민등록번호)가 있으면 초안이 수동 검토 사유를 비워도
 personal_information 사유를 남긴다. 초안·지적·이미지 메타데이터 같은 다른 출처가 그 사유를 내지 않았을 때만 출처 "extract"로
 더한다. 추출기가 확정한 신호는 초안이 약하게 만들 수 없다(이슈 #65, ADR 0014).
+남의 저작물 확인(copyright_check, ADR 0019)은 모든 입력에서 받는다. not_checked이거나 0.11 초안에서 칸이 빠졌으면 한계에
+적고 no_material_risk_found를 내지 않는다. property third_party_work 지적은 심각도 low이면 수동 검토 사유를 받지 않는다.
 
 상태는 가중 평균이 아니라 가장 심각한 발견 사항(finding)으로 정한다.
 숫자 점수는 쓰지 않는다(ADR 0002). 산술은 정수와 시각 비교뿐이다.
@@ -58,6 +60,8 @@ from narak_lib import (
     CONFIDENCE_ORDER,
     CONTENT_PROPERTY_REASON,
     LEGACY_SCHEMA_VERSIONS,
+    LOW_SEVERITY_NO_REASON_PROPERTIES,
+    PRE_COPYRIGHT_SCHEMA_VERSIONS,
     PRE_QR_SCHEMA_VERSIONS,
     RECHECK_GAP,
     REQUIRED_WINDOWS,
@@ -205,6 +209,20 @@ DERIVED_LIMITATIONS = (str(LIMIT_DERIVED_VERIFIED), str(LIMIT_DERIVED_DECLARED))
 LIMIT_SCREEN = ToolText(
     "화면 위치(장면 frame, 이미지 영역 image_region)의 지적({ids})은 코드가 화면을 확인할 수 없어 수동 검토로 넘겼고"
     " 판정 심각도를 {cap}로 제한했다. 그 지적만으로는 공개 보류가 되지 않는다(ADR 0009 결정 3)."
+)
+# 남의 저작물 확인(copyright_check, ADR 0019). 서식 자리에는 finding ID만 들어간다.
+LIMIT_COPYRIGHT_SCOPE = ToolText(
+    "남의 저작물(표지, 포스터, 캐릭터, 남의 사진·그림, 영화·방송 장면, 남의 글 캡처, 가사, 긴 인용, 출처 없이 옮긴 글·요약)이"
+    " 보이거나 들어 있는지는 에이전트가 원문과 이미지를 보고 적은 것이고 계산 단계는 확인하지 못했다. 이 스킬은 저작물 인식"
+    " 서비스를 쓰지 않고 침해 여부를 판단하지 않는다. 찾지 못했다는 것이 저작권 문제가 없다는 뜻이 아니다."
+)
+LIMIT_COPYRIGHT_NOT_CHECKED = ToolText(
+    "남의 저작물이 보이거나 들어 있는지 확인하지 못했다(copyright_check). 그런 것이 있어도 이 판정에 들어 있지 않아"
+    " no_material_risk_found를 내지 않는다."
+)
+LIMIT_COPYRIGHT_LOW = ToolText(
+    "심각도 low인 남의 저작물 지적({ids})은 출처 적기처럼 작성자가 직접 고칠 수 있는 것으로 보아 수동 검토 사유를 붙이지"
+    " 않았다. 화면 지적이어도 같다(ADR 0019)."
 )
 LIMIT_MEDIA_UNVERIFIED = ToolText(
     "미디어 파일(input.media)의 해시와 크기는 초안에 적힌 값이다. 계산 단계는 미디어 파일을 읽지 않아 파일과 대조하지"
@@ -854,6 +872,10 @@ def qr_rules(draft: dict) -> list[str]:
                               + ("(다른 모음 사진의 지적이면 그 시각 구간이 이 사진의 장면과 겹쳐야 한다)" if m["id"] in sheets else ""))
             elif f["basis"]["type"] != "content_property" or not f["basis"].get("property"):
                 errors.append(f"{where}: QR 코드 지적 {fid}의 근거는 property를 적은 content_property다")
+            elif f["basis"]["property"] == "third_party_work":
+                # low 저작물 지적은 수동 검토 사유가 없어, QR 코드 지적으로 쓰면 스캔하라는 수동 검토가 사라진다(ADR 0017, 0019).
+                errors.append(f"{where}: QR 코드 지적 {fid}의 property는 third_party_work가 아니다. QR 코드는"
+                              " personal_information이나 other로 적는다(risk-taxonomy.md의 QR 코드 절)")
     # 영상은 QR 코드만 보는 입력이라 모음 사진을 가리키는 화면 지적은 모두 QR 코드 지적이다. 지적에서 출발해, 그 지적이 보인
     # 시각 구간에 장면이 든 모음 사진은 모두 그 지적을 적게 한다(사진마다의 결과를 모두 none_seen으로 두고 지적만 남겨
     # 영상 요약이 "찾지 못함"이 되지 않게, 보고서의 장면별 결과가 서로 맞게).
@@ -866,6 +888,43 @@ def qr_rules(draft: dict) -> list[str]:
             if _sheet_overlap(f, m, sheets) and fid not in check["finding_ids"]:
                 errors.append(f"input.media {m['id']}의 qr_check: QR 코드 지적 {fid}가 보인 시각 구간에 이 모음 사진의 장면이 있다."
                               " result를 found로 적고 finding_ids에 그 지적을 넣는다")
+    return errors
+
+
+def copyright_rules(draft: dict) -> list[str]:
+    """남의 저작물 확인(copyright_check)의 규칙(ADR 0019). 실제로 봤는지와 남의 저작물이 맞는지는 확인하지 못한다.
+
+    finding_ids는 property가 third_party_work인 지적 전부다(빠뜨리거나 다른 지적을 넣으면 오류). found이면 하나 이상,
+    none_seen이면 빈 목록이다. not_checked는 다 보기 전에 찾은 지적을 함께 적을 수 있다. 칸이 없으면 보지 않는다.
+    """
+    check = draft.get("copyright_check")
+    if check is None:
+        return []
+    where, ids = "copyright_check", check["finding_ids"]
+    errors = []
+    if duplicates(ids):
+        errors.append(f"{where}: finding_ids가 중복된다")
+    by_id = {f["id"]: f for f in draft["findings"]}
+    marked = [f["id"] for f in draft["findings"]
+              if f["basis"]["type"] == "content_property" and f["basis"].get("property") == "third_party_work"]
+    for fid in ids:
+        f = by_id.get(fid)
+        if f is None:
+            errors.append(f"{where}: 없는 finding {fid}를 가리킨다")
+        elif fid not in marked:
+            errors.append(f"{where}: {fid}의 근거가 property third_party_work인 content_property가 아니다")
+    missing = [fid for fid in marked if fid not in ids]
+    if missing:
+        errors.append(f"{where}: 남의 저작물 지적({', '.join(missing)})을 finding_ids에 넣는다")
+    if check["result"] == "found" and not ids:
+        errors.append(f"{where}: result가 found이면 남의 저작물마다 지적을 쓰고 그 ID를 finding_ids에 적는다")
+    if check["result"] == "none_seen" and ids:
+        errors.append(f"{where}: result가 none_seen이면 finding_ids는 빈 목록이다. 남의 저작물을 찾았으면 found로 적는다")
+    mr = draft["manual_review"]
+    drafted = [x["reason"] for x in mr["sources"] if x["source"] == "draft"] if "sources" in mr else mr["reasons"]
+    if check["result"] == "none_seen" and "third_party_work" in drafted:
+        errors.append(f"{where}: result가 none_seen인데 초안의 manual_review.reasons에 third_party_work가 있다. 남의 저작물을"
+                      " 찾았으면 지적을 쓰고 found로 적고, 찾지 못했으면 그 사유를 지운다")
     return errors
 
 
@@ -1023,7 +1082,8 @@ def check_rules(draft: dict) -> list[str]:
     for p in draft["perspectives"]:
         check_refs(f"perspectives.{p['persona']}", p.get("finding_ids", []))
     check_refs("timing", draft["timing"]["related_finding_ids"])
-    return errors + media_rules(draft) + subtitle_rules(draft) + human_check_rules(draft) + qr_rules(draft)
+    return (errors + media_rules(draft) + subtitle_rules(draft) + human_check_rules(draft) + qr_rules(draft)
+            + copyright_rules(draft))
 
 
 def reason_sources(draft: dict) -> list[dict]:
@@ -1036,7 +1096,9 @@ def reason_sources(draft: dict) -> list[dict]:
     for f in draft["findings"]:
         prop = f["basis"].get("property") if f["basis"]["type"] == "content_property" else None
         if prop:
-            sources.append({"reason": CONTENT_PROPERTY_REASON[prop], "source": f["id"]})
+            # 출처 한 줄로 끝나는 남의 저작물 지적(low)은 화면 지적이어도 사유를 받지 않는다(ADR 0019, 이슈 #20의 1번).
+            if not low_without_reason(f):
+                sources.append({"reason": CONTENT_PROPERTY_REASON[prop], "source": f["id"]})
         elif location_kind(f["location"]) in SCREEN_LOCATION_KINDS:
             # 화면 지적은 근거 유형과 관계없이 사람이 본다. content_property는 위의 자동 사유가 이미 그 finding에 묶인다.
             sources.append({"reason": SCREEN_REASON, "source": f["id"]})
@@ -1047,6 +1109,12 @@ def reason_sources(draft: dict) -> list[dict]:
                 sources.append({"reason": "personal_information", "source": m["id"]})
     unique = {(s["reason"], s["source"]): s for s in sources}
     return list(unique.values())
+
+
+def low_without_reason(f: dict) -> bool:
+    """심각도 low라 자동 사유를 받지 않는 content_property 지적인가(LOW_SEVERITY_NO_REASON_PROPERTIES, ADR 0019)."""
+    return (f["basis"]["type"] == "content_property" and f["basis"].get("property") in LOW_SEVERITY_NO_REASON_PROPERTIES
+            and f["severity"] == "low")
 
 
 # 추출본이 확정한 식별자의 수동 검토 사유 출처(이슈 #65). 초안이 사유를 비워도 남는다.
@@ -1330,13 +1398,15 @@ def judged_severity(f: dict, proven: bool = False) -> str:
 
 def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] = (), *,
             source_verified: bool = False, images_verified: set | None = None, machine: dict | None = None,
-            legacy: bool = False) -> dict:
+            legacy: bool = False, copyright_legacy: bool = False) -> dict:
     """초안을 받아 계산 필드를 채운 보고서를 돌려준다. 입력은 바꾸지 않는다.
 
     check_text가 있으면 실제로 보낸 검색어를 그 원문 기준으로 다시 검사한다. source_verified는 원문 파일을 읽어
     input.sha256을 다시 만든 값과 대조했는지다(파생 문서 한계의 문장을 고른다). images_verified는 --image로 읽어 추출본과
     대조한 이미지 id, machine은 withhold가 적은 기계 인식 식별자 지적의 ID다(이미지 입력, ADR 0013). legacy는 QR 코드 확인 칸(qr_check)이 없던 0.8까지의
     초안인지다. run이 초안의 버전으로 정해 넘기고, 넘기지 않으면 빠진 칸은 확인하지 않은 것이다(ADR 0017).
+    copyright_legacy는 남의 저작물 확인 칸(copyright_check)이 없던 0.10까지의 초안인지다. 그 초안에 칸이 없으면 판정은 바꾸지
+    않는다. Markdown과 요약은 그대로이고, JSON은 schema_version만 다르다. 0.11 초안에서 빠진 칸은 확인하지 않은 것이다(ADR 0019).
     """
     machine = machine or {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []}
     report = copy.deepcopy(draft)
@@ -1412,8 +1482,12 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
               and f["id"] not in machine["unconfirmed"]]
     if capped:
         limitations.append(LIMIT_UNPROVABLE.format(ids=", ".join(capped), cap=UNPROVABLE_SEVERITY_CAP))
-    if screen:
-        limitations.append(LIMIT_SCREEN.format(ids=", ".join(screen), cap=UNPROVABLE_SEVERITY_CAP))
+    low_kept = [f["id"] for f in findings if low_without_reason(f)]
+    screen_reviewed = [i for i in screen if i not in low_kept]
+    if screen_reviewed:
+        limitations.append(LIMIT_SCREEN.format(ids=", ".join(screen_reviewed), cap=UNPROVABLE_SEVERITY_CAP))
+    if low_kept:
+        limitations.append(LIMIT_COPYRIGHT_LOW.format(ids=", ".join(low_kept)))
     loose = machine.get("loose", [])
     identified = [i for i in machine["unconfirmed"] if i not in loose]
     if identified:
@@ -1476,11 +1550,22 @@ def compute(draft: dict, check_text: str | None = None, names: tuple[str, ...] =
         limitations.append(LIMIT_MEDIA_UNVERIFIED)
     if subtitle_format(report["input"]["path"]) is not None:
         limitations.append(LIMIT_SUBTITLE)
+    copyright_checked = True
+    if "copyright_check" not in report and not copyright_legacy:
+        marked = [f["id"] for f in findings
+                  if f["basis"]["type"] == "content_property" and f["basis"].get("property") == "third_party_work"]
+        report["copyright_check"] = {"result": "not_checked", "finding_ids": marked}
+    if "copyright_check" in report:
+        limitations.append(LIMIT_COPYRIGHT_SCOPE)
+        if report["copyright_check"]["result"] == "not_checked":
+            copyright_checked = False
+            limitations.append(LIMIT_COPYRIGHT_NOT_CHECKED)
 
     grade, status = SEVERITY_OUTCOME[max_severity]
-    if insufficient or (not (coverage_complete and qr_checked) and status == "no_material_risk_found"):
-        # 검토 범위가 모자라거나(ADR 0010) 이미지의 QR 코드 확인을 빠뜨렸으면(ADR 0017) 위험을 찾지 못했다고 말하지 않는다.
-        # 찾은 위험(review_required 이상)은 그대로 둔다.
+    if insufficient or (not (coverage_complete and qr_checked and copyright_checked)
+                        and status == "no_material_risk_found"):
+        # 검토 범위가 모자라거나(ADR 0010) 이미지의 QR 코드 확인(ADR 0017)이나 남의 저작물 확인(ADR 0019)을 빠뜨렸으면
+        # 위험을 찾지 못했다고 말하지 않는다. 찾은 위험(review_required 이상)은 그대로 둔다.
         grade, status, confidence = None, "insufficient_evidence", "low"
 
     reasons = report["manual_review"]["reasons"]
@@ -1688,8 +1773,9 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
             return None, [problem]
     staged = isolate_evidence({**COMPUTED_PLACEHOLDERS, **draft})
     legacy = staged.get("schema_version") in PRE_QR_SCHEMA_VERSIONS
+    copyright_legacy = staged.get("schema_version") in PRE_COPYRIGHT_SCHEMA_VERSIONS
     if staged.get("schema_version") in LEGACY_SCHEMA_VERSIONS:
-        # 0.6~0.9 초안은 고치지 않고 받는다. 보고서는 현재 버전이다(ADR 0010, 0013, 0017, 0018)
+        # 0.6~0.10 초안은 고치지 않고 받는다. 보고서는 현재 버전이다(ADR 0010, 0013, 0017, 0018, 0019)
         staged["schema_version"] = SCHEMA_VERSION
     if isinstance(staged.get("limitations"), list):  # 초안의 한계는 라이브러리로 상수를 넘겨도 초안의 글이다
         staged["limitations"] = [str(x) if isinstance(x, ToolText) else x for x in staged["limitations"]]
@@ -1755,6 +1841,11 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
         check_text = None
     names = known_names(check_text or "")
     machine = {"unconfirmed": [], "confirmed": [], "unused": [], "fallback": [], "loose": []} if is_image_input(staged) else None
+    if "copyright_check" not in staged and not copyright_legacy:
+        # 0.11 초안에서 빠진 칸은 확인하지 않은 것이다. 근거 부족으로 보류될 지적의 ID도 남기도록 보류 전에 채운다(ADR 0019).
+        staged["copyright_check"] = {"result": "not_checked", "finding_ids": [
+            f["id"] for f in staged["findings"]
+            if f["basis"]["type"] == "content_property" and f["basis"].get("property") == "third_party_work"]}
     try:
         withheld = withhold(staged, source_text, cues, names, machine,
                             extracted if isinstance(extracted, dict) else None)
@@ -1771,7 +1862,8 @@ def run(draft: dict, extracted: dict | None = None, raw: bytes | None = None,
         if confirmed_identifiers(extracted, raw if source_text is not None else None, staged["input"]["path"]):
             add_identifier_source(staged["manual_review"])
         report = compute(staged, check_text, names, source_verified=source_text is not None,
-                         images_verified=images_verified, machine=machine, legacy=legacy)
+                         images_verified=images_verified, machine=machine, legacy=legacy,
+                         copyright_legacy=copyright_legacy)
     except SOURCE_ERRORS as e:  # 시간대 없는 비 KR 공개 시각 등 초안 수준의 값
         return None, [str(e)]
     report["withheld_findings"] = withheld

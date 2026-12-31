@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.10",
+  "schema_version": "0.11",
   "status": "insufficient_evidence",
   "grade": null,
   "confidence": "low",
@@ -167,6 +167,10 @@
   "manual_review": {
     "required": false,
     "reasons": []
+  },
+  "copyright_check": {
+    "result": "none_seen",
+    "finding_ids": []
   },
   "limitations": [
     "이 예시는 명세 7장의 가상 사례이며 출처는 실제 기사가 아니다.",

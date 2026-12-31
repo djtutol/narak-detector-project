@@ -31,7 +31,7 @@ The plugin does not ask for passwords, API keys, payment details or an account.
 
 ## What is stored, and for how long
 
-The scripts write files only to the output paths they are given. When the agent runs the skill, that is `narak-reports/<file name without extension>/` under your current folder. Nothing deletes the files automatically, so they stay until you delete them. Checking a file with the same name again can overwrite the earlier results.
+The scripts write files only to the output paths they are given. When the agent runs the skill, that is `narak-reports/<file name without extension>/` under your current folder. Nothing deletes the files automatically, so they stay until you delete them. Checking a file with the same name again can overwrite the earlier results. When a post with pictures is checked in two runs (manuscript and pictures), the pictures' results go to a separate `narak-reports/<name>-images/` folder.
 
 | File | What it holds | Masking |
 |---|---|---|

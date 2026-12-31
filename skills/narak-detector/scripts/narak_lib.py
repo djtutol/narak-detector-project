@@ -21,17 +21,21 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "report.schema.json"
 
-SCHEMA_VERSION = "0.10"
+SCHEMA_VERSION = "0.11"
 # 고치지 않고 받는 이전 schema_version. 버전마다 선택 필드만 더했으므로 이전 문서는 현재 버전의 문서로 그대로 유효하다
 # (다만 input.kind가 image인 초안은 0.8부터 --image로 만든 추출본이 있어야 계산한다. ADR 0013. 0.9는 이미지마다의 QR 코드
 # 확인 칸 qr_check를 더했고, 이 칸이 없는 0.8까지의 이미지 초안은 판정을 바꾸지 않고 기록이 없다고만 적는다. ADR 0017.
 # 0.10은 영상에서 뽑은 모음 사진의 기록(영상의 duration_ms·sampling, 모음 사진의 video_sheet, 영역 위치의 start_ms·end_ms)을
-# 더했다. ADR 0018).
+# 더했다. ADR 0018. 0.11은 남의 저작물 확인 칸 copyright_check, property third_party_work, 수동 검토 사유 third_party_work를
+# 더했고, 이 칸이 없는 0.10까지의 초안은 판정을 바꾸지 않는다(Markdown과 요약은 그대로, JSON은 schema_version만
+# 다르다). ADR 0019).
 # calculate_status.py는 이 버전의 초안을, generate_report.py는 이 버전의 보고서를 현재 버전으로 보고 검증한다.
 # 계산 단계가 쓰는 보고서는 늘 SCHEMA_VERSION이다(ADR 0010).
-LEGACY_SCHEMA_VERSIONS = ("0.6", "0.7", "0.8", "0.9")
+LEGACY_SCHEMA_VERSIONS = ("0.6", "0.7", "0.8", "0.9", "0.10")
 # QR 코드 확인 칸(qr_check)이 생기기 전의 버전(ADR 0017).
 PRE_QR_SCHEMA_VERSIONS = ("0.6", "0.7", "0.8")
+# 남의 저작물 확인 칸(copyright_check)이 생기기 전의 버전(ADR 0019).
+PRE_COPYRIGHT_SCHEMA_VERSIONS = ("0.6", "0.7", "0.8", "0.9", "0.10")
 
 KST = timezone(timedelta(hours=9))
 
@@ -68,8 +72,12 @@ CONTENT_PROPERTY_REASON = {
     "false_or_exaggerated_claim": "material_false_claim",
     "minor_or_victim_identification": "minor_or_victim_identification",
     "missing_disclosure": "legal_judgment_needed",
+    "third_party_work": "third_party_work",
     "other": "other_critical",
 }
+# 심각도가 low이면 자동 사유를 넣지 않는 property(ADR 0019, 이슈 #20의 1번). 출처 한 줄로 끝나는 지적이 수동 검토와
+# review_required로 커지지 않게 한다. 다른 property는 심각도와 관계없이 그대로 사유를 받는다(판정이 느슨해지지 않는다).
+LOW_SEVERITY_NO_REASON_PROPERTIES = ("third_party_work",)
 UNPROVABLE_SEVERITY_CAP = "high"
 
 # 검색 시점이 공개 시각보다 이만큼 넘게 이르면 공개 직전 재검사를 요구한다.

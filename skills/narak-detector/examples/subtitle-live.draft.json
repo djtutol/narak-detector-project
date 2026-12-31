@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.10",
+  "schema_version": "0.11",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -132,6 +132,10 @@
     "reasons": [
       "personal_information"
     ]
+  },
+  "copyright_check": {
+    "result": "none_seen",
+    "finding_ids": []
   },
   "limitations": [
     "[합성 예시] 이 예시의 자막과 인물, 가게, 번호는 지어낸 것이다."

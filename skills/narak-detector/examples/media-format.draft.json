@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.10",
+  "schema_version": "0.11",
   "status": "insufficient_evidence",
   "grade": null,
   "max_severity": "none",
@@ -236,6 +236,10 @@
   "manual_review": {
     "required": false,
     "reasons": []
+  },
+  "copyright_check": {
+    "result": "none_seen",
+    "finding_ids": []
   },
   "limitations": [
     "[합성 예시] 이 예시의 미디어 파일, 해시, 도구 이름은 형식을 보이려고 지어낸 값이다."

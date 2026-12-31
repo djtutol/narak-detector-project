@@ -11,7 +11,7 @@ Narak Detector is a skill that reviews your own Korean-language content before y
 
 ## What happens when you ask
 
-1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first and checks each image for visible QR codes. It does not decode them. For a video, you run an ffmpeg command the agent shows you, and the model looks for QR codes in the time-stamped frame sheets it makes.
+1. A script reads your file and lists its lines, possible personal data and suspicious instructions. For an image, the AI model looks at the picture and copies out the text first and checks each image for visible QR codes. It does not decode them. For a video, you run an ffmpeg command the agent shows you, and the model looks for QR codes in the time-stamped frame sheets it makes. The model also looks for other people's works (album or book covers, posters, characters, other people's photos, TV or film scenes, lyrics, long quotes) in the text and images. For a post with pictures, the agent checks the manuscript as text and the pictures as images in two separate runs.
 2. The agent searches the web for recent news. The skill tells it to use topic words only ([what the query check can miss](PRIVACY.en.md#what-is-processed-why-and-who-receives-it)).
 3. The agent reviews the content from five points of view.
 4. The agent writes each finding with a quote, a counter-argument and a small suggested edit.
@@ -30,6 +30,7 @@ All inputs are fictional and are in the [examples folder](../skills/narak-detect
 | 3 | `이 카드 이미지 올려도 될까? ./image-card.png` | Is it OK to post this card image? | [image-card.png](../skills/narak-detector/examples/image-card.png) | `review_required`, `high`, 2 findings ([report](../skills/narak-detector/examples/image-card.report.md)) |
 | 4 | `이 라이브 자막 공개 전 검사 좀 해 줘: ./subtitle-live.vtt` | Check these live-stream subtitles before they go public | [subtitle-live.vtt](../skills/narak-detector/examples/subtitle-live.vtt) | `hold_recommended`, `critical`, 1 finding ([report](../skills/narak-detector/examples/subtitle-live.report.md)) |
 | 5 | `이 사진 올려도 될까? ./image-qr.png` | Is it OK to post this picture? | [image-qr.png](../skills/narak-detector/examples/image-qr.png) | `review_required`, `high`, 2 findings ([report](../skills/narak-detector/examples/image-qr.report.md)) |
+| 6 | `이 앱 화면 캡처 블로그에 올려도 될까? ./image-cover.png` | Is it OK to put this app screenshot on my blog? | [image-cover.png](../skills/narak-detector/examples/image-cover.png) | `review_required`, `medium`, 1 finding ([report](../skills/narak-detector/examples/image-cover.report.md)) |
 
 What to look for:
 
@@ -38,6 +39,7 @@ What to look for:
 3. The phone number on the card is masked as `[전화번호]` in the report, and a person is asked to check it.
 4. A phone number read out in the subtitles leads to the advice to hold publication.
 5. The QR code on the ticket and the one on the poster are reported separately with their positions and a guess at their purpose, and a person is asked to scan them.
+6. The made-up album cover in the music app screen is reported with questions to answer (did you make it, do you have permission, is it needed for the post, how large is it, did you credit it, is the use commercial) and edits such as crediting, cropping or blurring. It never says whether this infringes copyright. A light finding that only needs a credit line stays at the lowest grade and is not sent to manual review.
 
 The sample results were calculated by the scripts from prepared drafts, and the news context in them is made up. In a real run the agent writes the draft and searches current news, so the findings and the grade can differ.
 

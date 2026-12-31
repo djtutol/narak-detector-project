@@ -400,6 +400,8 @@ def draft_skeleton(extracted: dict, meta: dict) -> dict:
         "findings": [],
         "perspectives": [],
         "manual_review": {"required": bool(reasons), "reasons": reasons},
+        # 남의 저작물 확인(ADR 0019). 기본값이 확인하지 않음이라 에이전트가 빠뜨리면 계산 단계가 알아챈다.
+        "copyright_check": {"result": "not_checked", "finding_ids": []},
         "limitations": limitations,
     }
 

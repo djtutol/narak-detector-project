@@ -41,4 +41,8 @@ jobs:
           python scripts/generate_report.py examples/image-photo.report.json -o examples/image-photo.report.md
           python scripts/calculate_status.py examples/image-qr.draft.json --extract examples/image-qr.extract.json --content examples/image-qr.text.md --image examples/image-qr.png -o examples/image-qr.report.json
           python scripts/generate_report.py examples/image-qr.report.json -o examples/image-qr.report.md
+          python scripts/calculate_status.py examples/image-cover.draft.json --extract examples/image-cover.extract.json --content examples/image-cover.text.md --image examples/image-cover.png -o examples/image-cover.report.json
+          python scripts/generate_report.py examples/image-cover.report.json -o examples/image-cover.report.md
+          python scripts/calculate_status.py examples/copyright-text.draft.json --extract examples/copyright-text.extract.json --content examples/copyright-text.md -o examples/copyright-text.report.json
+          python scripts/generate_report.py examples/copyright-text.report.json -o examples/copyright-text.report.md
           git diff --exit-code examples/

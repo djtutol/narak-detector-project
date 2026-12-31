@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/djtutol/narak-detector-project/schemas/report.schema.json",
   "title": "Narak Detector report",
-  "description": "나락 감지기 분석 결과(schema_version 0.10). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified, 영상 항목의 input.media[].qr_check는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
+  "description": "나락 감지기 분석 결과(schema_version 0.11). status, grade, max_severity, confidence, manual_review.required, manual_review.sources, findings[].judged_severity, timing.recheck_before_publish, freshness.query_violations, withheld_findings, coverage.unreviewed_ranges, coverage.complete, input.derived_from.document_verified, input.media[].file_verified, 영상 항목의 input.media[].qr_check는 scripts/calculate_status.py가 계산한다. 사람용 문자열의 개인정보 후보는 통일 표기([이름], [전화번호], [이메일], [주민등록번호])로 가려 쓰고, 출처 URL은 개인정보가 든 경로·쿼리·프래그먼트를 [가림]으로 바꾼 표시용이다.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.10"
+      "const": "0.11"
     },
     "status": {
       "type": "string",
@@ -340,6 +340,7 @@
               "personal_information",
               "legal_judgment_needed",
               "minor_or_victim_identification",
+              "third_party_work",
               "other_critical"
             ]
           }
@@ -362,6 +363,7 @@
                   "personal_information",
                   "legal_judgment_needed",
                   "minor_or_victim_identification",
+                  "third_party_work",
                   "other_critical"
                 ]
               },
@@ -370,6 +372,34 @@
                 "minLength": 1
               }
             }
+          }
+        }
+      }
+    },
+    "copyright_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "finding_ids"
+      ],
+      "description": "에이전트가 원문과 이미지에서 남의 저작물(표지, 포스터, 캐릭터, 남의 사진·그림, 영화·방송 장면, 남의 글 캡처, 가사, 긴 인용, 출처 없이 옮긴 글·요약)이 보이거나 들어 있는지 본 결과(schema_version 0.11, ADR 0019). extract_content.py가 not_checked로 만들고 에이전트가 고친다. 0.11 초안에서 빠뜨린 칸은 calculate_status.py가 not_checked로 채운다. not_checked이면 no_material_risk_found가 나올 자리는 insufficient_evidence가 된다. 침해 여부를 판단한 결과가 아니고, 실제로 봤는지는 계산 단계가 확인하지 못한다.",
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "found",
+            "none_seen",
+            "not_checked"
+          ],
+          "description": "found(남의 저작물로 보이는 것이 있다), none_seen(입력 전체를 봤고 찾지 못했다. 저작권 문제가 없다는 뜻이 아니다), not_checked(보지 않았거나 다 보지 못했다)."
+        },
+        "finding_ids": {
+          "type": "array",
+          "description": "property가 third_party_work인 지적의 ID 전부. none_seen이면 빈 목록이고, found이면 하나 이상이다. not_checked이면 다 보기 전에 찾은 지적을 적는다.",
+          "items": {
+            "type": "string",
+            "pattern": "^F[0-9]{3}$"
           }
         }
       }
@@ -1329,9 +1359,10 @@
             "false_or_exaggerated_claim",
             "minor_or_victim_identification",
             "missing_disclosure",
+            "third_party_work",
             "other"
           ],
-          "description": "content_property의 종류. personal_information만 코드가 입증한다(인용 범위에 개인정보 후보). 나머지는 계산 단계가 대응 수동 검토 사유(material_false_claim, minor_or_victim_identification, legal_judgment_needed, other_critical)를 넣고, 그 finding만으로는 판정 심각도가 high를 넘지 않는다."
+          "description": "content_property의 종류. personal_information만 코드가 입증한다(인용 범위에 개인정보 후보). 나머지는 계산 단계가 대응 수동 검토 사유(material_false_claim, minor_or_victim_identification, legal_judgment_needed, third_party_work, other_critical)를 넣고, 그 finding만으로는 판정 심각도가 high를 넘지 않는다. third_party_work(남의 저작물이 보이거나 들어 있음, schema_version 0.11)는 severity가 low이면 사유를 넣지 않는다(ADR 0019)."
         }
       },
       "allOf": [

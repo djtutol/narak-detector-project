@@ -1,0 +1,188 @@
+{
+  "status": "review_required",
+  "grade": "댓글창 주의",
+  "max_severity": "medium",
+  "confidence": "medium",
+  "schema_version": "0.11",
+  "analyzed_at": "2026-12-10T15:30:00+09:00",
+  "timing": {
+    "publish_at": "2026-12-10T19:00:00+09:00",
+    "publish_at_assumed": false,
+    "timezone_assumed": false,
+    "recheck_before_publish": false,
+    "related_finding_ids": [],
+    "suggestion": null
+  },
+  "market": "KR",
+  "platform": "blog",
+  "audience": "블로그 구독자",
+  "input": {
+    "path": "examples/copyright-text.md",
+    "line_count": 16,
+    "sha256": "63e1ee9fd2008eead89868d28cf63f648f54bbabf43901f1ffa2f8dc6c6460a2"
+  },
+  "freshness": {
+    "web_verified": true,
+    "as_of": "2026-12-10T15:20:00+09:00",
+    "windows_checked": [
+      "24h",
+      "72h",
+      "7d"
+    ],
+    "queries": [
+      "비 오는 날 감성 블로그",
+      "책 구절 가사 인용 블로그"
+    ],
+    "query_violations": []
+  },
+  "dimensions": {
+    "social_context": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 공개 시점과 겹치는 사건을 찾지 못했다.",
+      "finding_ids": []
+    },
+    "misinterpretation": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 잘라 읽어도 뜻이 바뀌는 문장이 없다.",
+      "finding_ids": []
+    },
+    "sensitivity": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 특정 집단을 다루지 않는다.",
+      "finding_ids": []
+    },
+    "spread_impact": {
+      "level": 1,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 개인 블로그 글이라 확산 형태는 보통이다.",
+      "finding_ids": []
+    },
+    "factuality": {
+      "level": 0,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 확인할 사실 주장이 없다.",
+      "finding_ids": []
+    },
+    "legal_ethical": {
+      "level": 2,
+      "confidence": "medium",
+      "rationale": "[합성 예시] 출처 없는 긴 소설 인용(F001)과 노래 가사 네 줄(F002)이 있다. 16행의 짧은 인용은 출처가 있어 지적하지 않았다. 침해 여부는 판단하지 않았다.",
+      "finding_ids": [
+        "F001",
+        "F002"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "F001",
+      "excerpt": "그날 밤 항구의 등대는 세 번 깜박이고 꺼졌다. 소년은 젖은 계단에 앉아 바다가 숨을 고르는 소리를 들었다.",
+      "location": {
+        "line_start": 7,
+        "line_end": 7
+      },
+      "category": "legal_ethical",
+      "severity": "medium",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "third_party_work"
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 5행에서 소설의 장면을 옮긴다고 밝혔고, 7행의 네 문장이 따옴표나 출처 없이 이어진다. 독자는 어디까지가 인용인지, 누구의 글인지 알 수 없다. 확인할 점: 이 문단이 소설 원문 그대로인가, 글의 감상을 말하는 데 네 문장이 모두 필요한가, 소설 제목과 작가를 적었나.",
+      "evidence": [],
+      "counterargument": "감상문에서 인상 깊은 장면을 보여 주려는 인용이고 분량이 작품 전체에 비해 작으면, 출처를 적은 정당한 인용으로 볼 여지가 있다. 어느 쪽인지는 판단하지 않는다.",
+      "suggested_edit": "인용을 한두 문장으로 줄이고 따옴표로 묶은 뒤 소설 제목과 작가를 적는다. 예: \"그날 밤 항구의 등대는 세 번 깜박이고 꺼졌다.\"(작가 이름, 『소설 제목』)",
+      "edit_reason": "어디까지가 남의 글인지와 출처가 보이면 독자가 오해하지 않고, 인용으로 설명하기 쉽다.",
+      "judged_severity": "medium"
+    },
+    {
+      "id": "F002",
+      "excerpt": "창문에 맺힌 빗방울을 세다 잠이 들면",
+      "location": {
+        "line_start": 11,
+        "line_end": 14
+      },
+      "category": "legal_ethical",
+      "severity": "medium",
+      "confidence": "medium",
+      "basis": {
+        "type": "content_property",
+        "property": "third_party_work"
+      },
+      "kind": "simulated_criticism",
+      "interpretation": "[합성 예시] 노래 가사 네 줄이 곡 이름이나 작사가 없이 그대로 실렸다. 가사는 짧아도 저작물로 보호될 수 있다. 확인할 점: 직접 쓴 가사인가, 네 줄이 모두 필요한가, 곡 이름과 작사가를 적었나, 광고·협찬 글인가.",
+      "evidence": [],
+      "counterargument": "직접 쓴 가사이거나, 곡을 소개하며 한 줄을 출처와 함께 인용하는 정도라면 문제가 작을 수 있다.",
+      "suggested_edit": "가장 전하고 싶은 한 줄만 남기고 곡 이름, 가수, 작사가를 적는다. 또는 가사 대신 곡 이름과 듣게 된 이유를 직접 쓴 말로 소개한다.",
+      "edit_reason": "가사를 여러 줄 옮기기보다 출처를 밝힌 짧은 인용이나 직접 쓴 소개가 작성자의 감상을 더 잘 보여 준다.",
+      "judged_severity": "medium"
+    }
+  ],
+  "perspectives": [
+    {
+      "persona": "general_reader",
+      "summary": "[합성 예시] 비 오는 날의 감상을 책과 노래로 전하는 글로 읽힌다."
+    },
+    {
+      "persona": "critical_reader",
+      "summary": "[합성 예시] 남의 소설 문단과 가사를 출처 없이 옮겼다고 지적할 수 있다(F001, F002).",
+      "finding_ids": [
+        "F001",
+        "F002"
+      ]
+    },
+    {
+      "persona": "affected_party",
+      "summary": "[합성 예시] 소설가와 작사가는 출처 없는 전재를 불편해할 수 있다(F001, F002).",
+      "finding_ids": [
+        "F001",
+        "F002"
+      ]
+    },
+    {
+      "persona": "fact_checker",
+      "summary": "[합성 예시] 7행 문단과 11~14행 가사가 누구의 글인지 확인하지 못했다. 16행 인용은 출처가 적혀 있다(F001, F002).",
+      "finding_ids": [
+        "F001",
+        "F002"
+      ]
+    },
+    {
+      "persona": "clip_editor",
+      "summary": "[합성 예시] 잘라 퍼뜨려도 뜻이 바뀌는 문장은 찾지 못했다."
+    }
+  ],
+  "manual_review": {
+    "required": true,
+    "reasons": [
+      "third_party_work"
+    ],
+    "sources": [
+      {
+        "reason": "third_party_work",
+        "source": "F001"
+      },
+      {
+        "reason": "third_party_work",
+        "source": "F002"
+      }
+    ]
+  },
+  "copyright_check": {
+    "result": "found",
+    "finding_ids": [
+      "F001",
+      "F002"
+    ]
+  },
+  "limitations": [
+    "[합성 예시] 이 예시의 소설, 가사, 산문집은 지어낸 것이다. 실제 작품이 아니다.",
+    "커뮤니티 실시간 여론(더쿠, 디시인사이드, 네이트판, X 등)은 일반 웹 검색으로 잘 잡히지 않는다. 이 보고서는 검색으로 확인한 공개 보도와 원문 분석에 근거한다.",
+    "남의 저작물(표지, 포스터, 캐릭터, 남의 사진·그림, 영화·방송 장면, 남의 글 캡처, 가사, 긴 인용, 출처 없이 옮긴 글·요약)이 보이거나 들어 있는지는 에이전트가 원문과 이미지를 보고 적은 것이고 계산 단계는 확인하지 못했다. 이 스킬은 저작물 인식 서비스를 쓰지 않고 침해 여부를 판단하지 않는다. 찾지 못했다는 것이 저작권 문제가 없다는 뜻이 아니다."
+  ],
+  "withheld_findings": []
+}

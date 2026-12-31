@@ -24,6 +24,8 @@ $manual_review_section
 
 $findings_section
 
+$copyright_section
+
 ## 항목별 평가
 
 | 평가 항목 | 단계 (0~3) | 신뢰도 | 관련 발견 | 근거 요약 |
